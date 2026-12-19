@@ -242,10 +242,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const currentUserName =
     typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
       ? user.user_metadata.full_name.trim()
-      : user?.email?.toLowerCase().includes('yogeshwari')
-      ? 'Nikhil Sakhare'
-      : user?.email?.toLowerCase().includes('nilu')
-      ? 'Nilesh Sakhare'
       : role === 'Owner'
       ? 'Shop Owner'
       : 'Store Worker';
@@ -264,10 +260,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const res = await setRegistrationSetting(
         nextVal,
         role,
-        user?.email || 'yogeshwaridairy9896@gmail.com',
+        user?.email || 'owner@quickerstore.app',
         typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name
           ? user.user_metadata.full_name
-          : 'Nikhil Sakhare (Shop Owner)'
+          : 'Shop Owner'
       );
       if (res.success) {
         setIsRegistrationAllowed(nextVal);

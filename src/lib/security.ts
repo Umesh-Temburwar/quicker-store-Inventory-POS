@@ -1,5 +1,5 @@
 /**
- * Yogeshwari Dairy Products - Cryptographic Security & Anti-Tamper Service
+ * Quicker Store - Cryptographic Security & Anti-Tamper Service
  * 
  * Provides:
  * 1. SHA-256 salted hash verification for Master Security Passcode.
@@ -427,7 +427,7 @@ export async function changeMasterPasscode(
         .from('admin_audit_logs')
         .insert({
           admin_name: actor?.name || 'Counter User',
-          admin_email: actor?.email || 'yogeshwaridairy9896@gmail.com',
+          admin_email: actor?.email || 'owner@quickerstore.app',
           admin_role: actor?.role || 'Owner',
           action_type: 'PRODUCT_UPDATED',
           title: 'Master Passcode Changed',
@@ -474,7 +474,6 @@ export function revokeSessionSecurity(): void {
 
 /**
  * Issues a valid session token upon verified hardware biometric (fingerprint) authentication.
- * Dedicated for Nilesh Sakhare mobile fingerprint sensor verification.
  */
 export async function grantBiometricSecurityUnlock(): Promise<boolean> {
   try {

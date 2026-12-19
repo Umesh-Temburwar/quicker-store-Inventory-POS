@@ -1,12 +1,14 @@
 import React from 'react';
 import { useStore, AppView } from '../context/StoreContext';
-import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { getEffectiveUserAccess, canAccessView } from '../lib/permissions';
 import { smoothScrollToTop, getMainScrollTop } from '../utils/scrollUtils';
 import { triggerHaptic } from '../services/hapticService';
 import { 
   House, 
   Package, 
   ShoppingCart, 
+  ShoppingBag,
   BookOpen, 
   Grid2X2 
 } from 'lucide-react';
@@ -22,7 +24,8 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
   isMobileSidebarOpen = false,
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
-  const { language } = useLanguage();
+  const { role, workerProfile } = useAuth();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
 
   const isTabActive = (tabId: string) => {
     if (tabId === 'dashboard') {
@@ -43,7 +46,7 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
     return false;
   };
 
-  const tabs: Array<{
+  const allTabs: Array<{
     id: AppView | 'menu';
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -68,6 +71,16 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
       icon: ShoppingCart,
     },
     {
+      id: 'ecommerce-orders',
+      label: 'Orders',
+      icon: ShoppingBag,
+      badgeCount:
+        metrics.pendingOnlineOrdersCount && metrics.pendingOnlineOrdersCount > 0
+          ? metrics.pendingOnlineOrdersCount
+          : undefined,
+      badgeColor: 'bg-amber-500 text-white',
+    },
+    {
       id: 'udhar',
       label: 'Khata',
       icon: BookOpen,
@@ -81,6 +94,24 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
     },
   ];
 
+  // Show only tabs permitted for the user; include Orders tab on mobile if worker handles orders without dashboard
+  const tabs = allTabs.filter((tab) => {
+    if (tab.id === 'menu') return true;
+    if (tab.id === 'ecommerce-orders') {
+      return !canAccessView('dashboard', userAccess) && canAccessView('ecommerce-orders', userAccess);
+    }
+    return canAccessView(tab.id, userAccess);
+  });
+
+  const gridColsClass =
+    tabs.length <= 2
+      ? 'grid-cols-2'
+      : tabs.length === 3
+      ? 'grid-cols-3'
+      : tabs.length === 4
+      ? 'grid-cols-4'
+      : 'grid-cols-5';
+
   return (
     <nav 
       aria-label="Mobile Navigation"
@@ -88,7 +119,7 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
         isMobileSidebarOpen ? 'opacity-0 pointer-events-none translate-y-full' : 'opacity-100 translate-y-0'
       }`}
     >
-      <div className="max-w-md mx-auto grid grid-cols-5 items-center h-[58px] px-1">
+      <div className={`max-w-md mx-auto grid ${gridColsClass} items-center h-[58px] px-1`}>
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = isTabActive(tab.id);

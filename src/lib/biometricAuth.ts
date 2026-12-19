@@ -1,5 +1,5 @@
 /**
- * YOGESHWARI DAIRY ERP - BIOMETRIC FINGERPRINT AUTHENTICATION SERVICE
+ * QUICKER STORE ERP - BIOMETRIC FINGERPRINT AUTHENTICATION SERVICE
  * Provides hardware-level mobile fingerprint / Touch ID authentication
  * for both Shop Owner and Admin profiles via Web Authentication API (WebAuthn).
  */
@@ -50,14 +50,10 @@ export async function authenticateUserFingerprint(
     };
   }
 
-  const cleanEmail = (profile?.email || 'nilusakhare2003@gmail.com').trim().toLowerCase();
-  const displayName = (profile?.displayName || 'Yogeshwari Dairy User').trim();
+  const cleanEmail = (profile?.email || 'staff@quickerstore.app').trim().toLowerCase();
+  const displayName = (profile?.displayName || 'Quicker Store User').trim();
   const safeEmailKey = cleanEmail.replace(/[^a-z0-9]/g, '_').slice(0, 48) || 'user';
-  const isLegacyNilesh = cleanEmail.includes('nilu') || cleanEmail.includes('nilesh');
-
-  const STORAGE_KEY = isLegacyNilesh
-    ? 'ydo_nilesh_webauthn_cred_id'
-    : `ydo_webauthn_cred_${safeEmailKey}`;
+  const STORAGE_KEY = `ydo_webauthn_cred_${safeEmailKey}`;
 
   // 32-byte cryptographic random challenge
   const challenge = new Uint8Array(32);
@@ -106,7 +102,7 @@ export async function authenticateUserFingerprint(
       publicKey: {
         challenge,
         rp: {
-          name: 'Yogeshwari Dairy ERP'
+          name: 'Quicker Store ERP'
         },
         user: {
           id: userId,
@@ -160,8 +156,8 @@ export async function authenticateNileshFingerprint(): Promise<{
   error?: string;
 }> {
   return authenticateUserFingerprint({
-    email: 'nilusakhare2003@gmail.com',
-    displayName: 'Nilesh Sakhare (Admin)'
+    email: 'staff@quickerstore.app',
+    displayName: 'Store Worker'
   });
 }
 

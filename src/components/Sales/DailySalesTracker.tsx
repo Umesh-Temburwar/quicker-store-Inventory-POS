@@ -33,12 +33,14 @@ import { ReturnProductModal } from '../Returns/ReturnProductModal';
 import { CompactPageHeader, CompactStatStrip } from '../Common/CompactPageHeader';
 import { LoadOlderHistoryButton } from '../Common/LoadOlderHistoryButton';
 import { useAuth } from '../../context/AuthContext';
+import { getEffectiveUserAccess } from '../../lib/permissions';
 import { CustomerGender, CustomerAgeGroup, PaymentMode, SaleItem } from '../../types';
 
 export const DailySalesTracker: React.FC = () => {
   const { filteredSales, metrics, setActiveView, returns, deleteSale, updateSale } = useStore();
   const { t, language, tr } = useLanguage();
-  const { role, ownerAvatarUrl } = useAuth();
+  const { role, workerProfile, ownerAvatarUrl } = useAuth();
+  const isOwnerAccount = getEffectiveUserAccess(role, workerProfile).isOwnerAccount;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<string>('All');
@@ -143,8 +145,8 @@ export const DailySalesTracker: React.FC = () => {
     const matchesGender = selectedGender === 'All' || sale.customer_gender === selectedGender;
     const matchesAgeGroup = selectedAgeGroup === 'All' || sale.customer_age_group === selectedAgeGroup;
     const matchesAdmin = selectedAdminSlot === 'All' ||
-      (selectedAdminSlot === '1' && (sale.admin_slot === 1 || sale.created_by_email === 'nilusakhare2003@gmail.com' || (!sale.admin_slot && sale.created_by_role !== 'Owner'))) ||
-      (selectedAdminSlot === 'Owner' && (sale.created_by_role === 'Owner' || sale.created_by_email === 'yogeshwaridairy9896@gmail.com' || (sale.admin_slot === null && sale.created_by_name?.toLowerCase().includes('nikhil'))));
+      (selectedAdminSlot === '1' && (sale.admin_slot === 1 || (!sale.admin_slot && sale.created_by_role !== 'Owner'))) ||
+      (selectedAdminSlot === 'Owner' && (sale.created_by_role === 'Owner' || sale.admin_slot === null));
 
     return matchesSearch && matchesMode && matchesGender && matchesAgeGroup && matchesAdmin;
   });
@@ -174,7 +176,7 @@ export const DailySalesTracker: React.FC = () => {
 
     return {
       title: 'Daily Sales & Cash/Online Ledger Report',
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: 'Selected Period Sales & Collections',
       language,
       kpis: [
@@ -193,7 +195,7 @@ export const DailySalesTracker: React.FC = () => {
           return [
             s.invoice_no + (sRefund > 0 ? ` (Return -₹${sRefund})` : ''),
             dateTimeFormatted,
-            s.counter_name ? `${s.counter_name} (${s.created_by_name || 'Admin'})` : (s.created_by_role === 'Owner' ? 'Owner Master Counter (Nikhil Sakhare)' : 'Counter 1 (Nilesh Sakhare)'),
+            s.counter_name ? `${s.counter_name} (${s.created_by_name || 'Admin'})` : (s.created_by_role === 'Owner' ? 'Owner Master Counter' : 'Counter 1'),
             s.customer_name + (s.customer_phone ? ` (${s.customer_phone})` : ''),
             s.payment_mode === 'Cash' ? ('Cash') :
             s.payment_mode === 'Online_UPI' ? ('Online UPI') :
@@ -240,7 +242,7 @@ export const DailySalesTracker: React.FC = () => {
 
     return {
       title: `${'Sales Invoice'} (${sale.invoice_no})`,
-      subtitle: `${'Yogeshwari Dairy Products'} | FSSAI: 21524012000341`,
+      subtitle: 'Quicker Store Tax / Retail Invoice',
       periodText: `${'Invoice No.'}: ${sale.invoice_no} | ${'Bill Date & Time'}: ${dateTimeFormatted}`,
       createdAt: sale.created_at,
       language,
@@ -295,33 +297,37 @@ export const DailySalesTracker: React.FC = () => {
           ariaLabel: 'New Bill in POS'
         }}
         moreTitle={'Sales Reports & Export'}
-        moreActions={[
-          {
-            id: 'view-pdf',
-            label: 'View Sales PDF',
-            icon: <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-            onClick: handleViewSalesPDF
-          },
-          {
-            id: 'print',
-            label: 'Print Report',
-            icon: <Printer className="w-4 h-4 text-slate-500 dark:text-[#8FA69C]" />,
-            onClick: handlePrintSalesPDF
-          },
-          {
-            id: 'csv',
-            label: 'Export CSV / Excel',
-            icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-            onClick: () => exportSalesToCSV(filteredSales, language)
-          },
-          {
-            id: 'download-pdf',
-            label: 'Download PDF',
-            icon: <Download className="w-4 h-4" />,
-            onClick: handleDownloadSalesPDF,
-            tone: 'primary'
-          }
-        ]}
+        moreActions={
+          isOwnerAccount
+            ? [
+                {
+                  id: 'view-pdf',
+                  label: 'View Sales PDF',
+                  icon: <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: handleViewSalesPDF
+                },
+                {
+                  id: 'print',
+                  label: 'Print Report',
+                  icon: <Printer className="w-4 h-4 text-slate-500 dark:text-[#8FA69C]" />,
+                  onClick: handlePrintSalesPDF
+                },
+                {
+                  id: 'csv',
+                  label: 'Export CSV / Excel',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                  onClick: () => exportSalesToCSV(filteredSales, language)
+                },
+                {
+                  id: 'download-pdf',
+                  label: 'Download PDF',
+                  icon: <Download className="w-4 h-4" />,
+                  onClick: handleDownloadSalesPDF,
+                  tone: 'primary'
+                }
+              ]
+            : undefined
+        }
       />
 
       {/* 2. Slim 4-Stat Summary Strip */}
@@ -506,7 +512,13 @@ export const DailySalesTracker: React.FC = () => {
 
                         {/* Admin Slot & Counter Badge */}
                         {(() => {
-                          const isOwnerSale = sale.created_by_role === 'Owner' || (sale.admin_slot === null && Boolean(sale.created_by_name?.toLowerCase().includes('nikhil')));
+                          const isOwnerSale = sale.created_by_role === 'Owner' || sale.admin_slot === null;
+                          const counterText =
+                            !isOwnerAccount && isOwnerSale
+                              ? 'Store Owner Counter'
+                              : `${sale.counter_name || (isOwnerSale ? 'Owner Master Counter' : 'Counter 1')} • ${
+                                  sale.created_by_name || (isOwnerSale ? 'Shop Owner' : 'Counter Staff')
+                                }`;
                           return (
                             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                               isOwnerSale
@@ -518,8 +530,8 @@ export const DailySalesTracker: React.FC = () => {
                               ) : (
                                 <span>👤</span>
                               )}
-                              <span>📍 {sale.counter_name || (isOwnerSale ? 'Owner Master Counter' : 'Counter 1')} • {sale.created_by_name || (isOwnerSale ? 'Nikhil Sakhare' : 'Nilesh Sakhare')}</span>
-                              {sale.created_by_email && (
+                              <span>📍 {counterText}</span>
+                              {isOwnerAccount && sale.created_by_email && (
                                 <span className="text-[10px] font-normal opacity-75 hidden sm:inline">({sale.created_by_email})</span>
                               )}
                             </span>
@@ -612,23 +624,27 @@ export const DailySalesTracker: React.FC = () => {
                           <Eye className="w-4 h-4" />
                         </button>
 
-                        {/* Edit Bill Button */}
-                        <button
-                          onClick={() => openEditModal(sale)}
-                          className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
-                          title={'Edit Bill'}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
+                        {isOwnerAccount && (
+                          <>
+                            {/* Edit Bill Button (Owner only) */}
+                            <button
+                              onClick={() => openEditModal(sale)}
+                              className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                              title={'Edit Bill'}
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
 
-                        {/* Delete Bill Button */}
-                        <button
-                          onClick={() => setSaleToDelete(sale)}
-                          className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          title={'Delete Bill'}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                            {/* Delete Bill Button (Owner only) */}
+                            <button
+                              onClick={() => setSaleToDelete(sale)}
+                              className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title={'Delete Bill'}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
 
                         <button
                           onClick={() => toggleExpand(sale.id)}

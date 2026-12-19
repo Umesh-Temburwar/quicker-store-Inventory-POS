@@ -5,6 +5,7 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
 import { LoginPage } from './components/Auth/LoginPage';
 import { SplashScreen } from './components/Common/SplashScreen';
 import { Navbar } from './components/Navbar';
@@ -51,6 +52,8 @@ const EcommerceOrdersView = React.lazy(() => import('./components/Admin/Ecommerc
 
 const MainContent: React.FC = () => {
   const { activeView, setActiveView } = useStore();
+  const { role, workerProfile } = useAuth();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
@@ -96,20 +99,27 @@ const MainContent: React.FC = () => {
     });
   };
 
-  // Global Keyboard Shortcuts (F1, F2, F3, F4)
+  // Enforce strict view access: redirect workers away from unpermitted / Owner-only views immediately
+  useEffect(() => {
+    if (!canAccessView(activeView, userAccess)) {
+      setActiveView(getDefaultAllowedView(userAccess));
+    }
+  }, [activeView, userAccess, setActiveView]);
+
+  // Global Keyboard Shortcuts (F1, F2, F3, F4) scoped to permitted actions
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F1') {
         e.preventDefault();
         setIsShortcutsOpen((prev) => !prev);
-      } else if (e.key === 'F2') {
+      } else if (e.key === 'F2' && canAccessView('pos', userAccess)) {
         e.preventDefault();
         setActiveView('pos');
-      } else if (e.key === 'F3') {
+      } else if (e.key === 'F3' && (userAccess.hasOwnerUiAccess || userAccess.permissions.inventory_edit)) {
         e.preventDefault();
         setProductToEdit(null);
         setIsAddProductOpen(true);
-      } else if (e.key === 'F4') {
+      } else if (e.key === 'F4' && canAccessView('udhar', userAccess)) {
         e.preventDefault();
         setActiveView('udhar');
       }
@@ -117,7 +127,7 @@ const MainContent: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setActiveView]);
+  }, [setActiveView, userAccess]);
 
   // Handle hardware / browser Back button when modals or mobile drawers are open
   useEffect(() => {
@@ -272,9 +282,10 @@ const MainContent: React.FC = () => {
         return;
       }
 
-      // 4. If on any secondary view, navigate back to 'dashboard'
-      if (activeView !== 'dashboard') {
-        setActiveView('dashboard');
+      // 4. If on any secondary view, navigate back to the user's default allowed view
+      const defaultView = getDefaultAllowedView(userAccess);
+      if (activeView !== defaultView) {
+        setActiveView(defaultView);
         return;
       }
 
@@ -306,6 +317,7 @@ const MainContent: React.FC = () => {
     isChangePasscodeOpen,
     isAppDownloadOpen,
     isShortcutsOpen,
+    userAccess,
   ]);
 
   const handleEditProduct = (prod: Product) => {
@@ -372,9 +384,9 @@ const MainContent: React.FC = () => {
 
       {/* Top Header (Fixed 64px, nothing clipped or overflowing) */}
       <Navbar
-        onOpenSettings={() => setActiveView('settings')}
-        onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}
-        onOpenAppDownload={() => setIsAppDownloadOpen(true)}
+        onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+        onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
+        onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
         isSidebarCollapsed={isSidebarCollapsed}
         onToggleSidebarCollapse={handleToggleSidebarCollapse}
         onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
@@ -389,10 +401,10 @@ const MainContent: React.FC = () => {
           onToggleCollapse={handleToggleSidebarCollapse}
           isMobileOpen={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onOpenAppDownload={() => setIsAppDownloadOpen(true)}
-          onOpenSettings={() => setActiveView('settings')}
-          onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}
-          onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
+          onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
+          onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+          onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
+          onOpenChangePasscode={userAccess.hasOwnerUiAccess ? () => setIsChangePasscodeOpen(true) : undefined}
         />
 
         {/* Main Content Area - padding lives on the inner wrapper so sticky bars pin flush at scrollport top (y = 0) with zero gap */}
@@ -403,7 +415,7 @@ const MainContent: React.FC = () => {
           <div className="w-full px-2.5 sm:px-6 pt-2.5 sm:pt-6 pb-32 sm:pb-28 lg:pb-6">
             <Suspense fallback={<ViewFallbackSkeleton />}>
               <div key={activeView} className="w-full animate-view-enter">
-              {activeView === 'dashboard' && (
+              {activeView === 'dashboard' && canAccessView('dashboard', userAccess) && (
                 <DashboardView
                   onOpenAddProduct={() => {
                     setProductToEdit(null);
@@ -412,11 +424,11 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'pos' && <BillingCounter />}
+              {activeView === 'pos' && canAccessView('pos', userAccess) && <BillingCounter />}
 
-              {activeView === 'sales' && <DailySalesTracker />}
+              {activeView === 'sales' && canAccessView('sales', userAccess) && <DailySalesTracker />}
 
-              {activeView === 'inventory' && (
+              {activeView === 'inventory' && canAccessView('inventory', userAccess) && (
                 <ProductList
                   onOpenAddProduct={() => {
                     setProductToEdit(null);
@@ -426,21 +438,21 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'reorder' && <ReorderNeedsView />}
+              {activeView === 'reorder' && canAccessView('reorder', userAccess) && <ReorderNeedsView />}
 
-              {activeView === 'expiry' && <ExpiryDashboard />}
+              {activeView === 'expiry' && canAccessView('expiry', userAccess) && <ExpiryDashboard />}
 
-              {activeView === 'purchases' && <PurchaseTracker />}
+              {activeView === 'purchases' && canAccessView('purchases', userAccess) && <PurchaseTracker />}
 
-              {activeView === 'damages' && <DamageTracker />}
+              {activeView === 'damages' && canAccessView('damages', userAccess) && <DamageTracker />}
 
-              {activeView === 'udhar' && <KhataBook />}
+              {activeView === 'udhar' && canAccessView('udhar', userAccess) && <KhataBook />}
 
-              {activeView === 'expenses' && <ExpenseTracker />}
+              {activeView === 'expenses' && canAccessView('expenses', userAccess) && <ExpenseTracker />}
 
-              {activeView === 'analytics' && <ProfitReport />}
+              {activeView === 'analytics' && canAccessView('analytics', userAccess) && <ProfitReport />}
 
-              {activeView === 'returns' && (
+              {activeView === 'returns' && canAccessView('returns', userAccess) && (
                 <ReturnsTracker
                   onOpenReturnModal={() => {
                     setReturnPrefill({});
@@ -449,7 +461,7 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'settings' && (
+              {activeView === 'settings' && userAccess.hasOwnerUiAccess && (
                 <SettingsPage
                   onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
                   onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}
@@ -463,9 +475,9 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'image-health' && <ImageHealthView />}
-              {activeView === 'supplier-pdf-import' && <SupplierPdfImportView />}
-              {activeView === 'ecommerce-orders' && <EcommerceOrdersView />}
+              {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
+              {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
+              {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
             </div>
           </Suspense>
           </div>

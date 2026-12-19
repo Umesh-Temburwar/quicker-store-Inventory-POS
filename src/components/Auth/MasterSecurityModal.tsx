@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import ydoLogo from '../../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { useAuth } from '../../context/AuthContext';
+import { getWorkerDisplayRole } from '../../lib/permissions';
 import {
   Lock,
   Eye,
@@ -35,9 +37,11 @@ const triggerHaptic = (pattern: number | number[] = 14) => {
 };
 
 export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen, onVerified }) => {
+  const activeStore = useActiveStoreProfile();
   const {
     user,
     role,
+    workerProfile,
     unlockSecurity,
     unlockSecurityWithBiometrics,
     signOut,
@@ -45,21 +49,25 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
     unlockMethod
   } = useAuth();
 
-  const isAdminUser =
-    role === 'Admin' ||
-    user?.email?.toLowerCase().includes('nilu') ||
-    user?.email?.toLowerCase().includes('nilesh') ||
-    (typeof user?.user_metadata?.full_name === 'string' &&
-      user.user_metadata.full_name.toLowerCase().includes('nilesh'));
+  const isOwnerUser = role === 'Owner' && (workerProfile === null || workerProfile.isStoreOwner);
+  const isAdminUser = !isOwnerUser;
 
   const userName =
     typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
       ? user.user_metadata.full_name.trim()
-      : isAdminUser
-      ? 'Nilesh Sakhare'
-      : 'Nikhil Sakhare';
+      : isOwnerUser
+      ? 'Shop Owner'
+      : 'Store Worker';
 
-  const roleTitle = role === 'Owner' ? 'Owner' : 'Admin';
+  const roleTitle = isOwnerUser
+    ? 'Shop Owner'
+    : getWorkerDisplayRole(workerProfile?.staffRole);
+
+  const pillLabel = isOwnerUser
+    ? 'Shop Owner'
+    : userName !== 'Store Worker'
+    ? `${userName} • ${roleTitle}`
+    : roleTitle;
   const allowFingerprint = unlockMethod === 'both' || unlockMethod === 'fingerprint';
 
   const [passcode, setPasscode] = useState('');
@@ -383,22 +391,12 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
       <div className="relative z-10 w-full max-w-[400px] mx-auto flex-1 flex flex-col justify-between px-4 sm:px-5 pt-[calc(env(safe-area-inset-top,0px)+20px)] pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
         {/* 1. Top Branding & Verified Role Pill */}
         <header className="flex flex-col items-center text-center">
-          <div className="w-[clamp(56px,10.5dvh,72px)] h-[clamp(56px,10.5dvh,72px)] rounded-full bg-white p-0.5 ring-2 ring-emerald-500/60 shadow-[0_0_32px_rgba(16,185,129,0.28)] motion-reduce:shadow-none overflow-hidden shrink-0">
-            <img
-              src={ydoLogo}
-              alt="Yogeshwari Dairy"
-              className="w-full h-full object-cover rounded-full"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith('/YDO_logo.png')) {
-                  target.src = '/YDO_logo.png';
-                }
-              }}
-            />
+          <div className="p-2 rounded-2xl bg-white/10 border border-emerald-500/40 shadow-[0_0_32px_rgba(16,185,129,0.28)] motion-reduce:shadow-none shrink-0">
+            <QuickerStoreLogo size="lg" showWordmark={false} />
           </div>
 
           <h1 className="mt-2.5 text-xl font-bold text-white tracking-tight leading-tight">
-            Yogeshwari Dairy
+            {activeStore.name || 'Quicker Store'}
           </h1>
           <p className="mt-0.5 text-sm text-slate-400 leading-tight">
             POS Security Gate
@@ -413,7 +411,7 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
                 className="w-full h-full object-cover"
               />
             </div>
-            <span className="text-xs font-semibold text-white">{roleTitle}</span>
+            <span className="text-xs font-semibold text-white">{pillLabel}</span>
             <BadgeCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
           </div>
         </header>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import ydoLogo from '../../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from './QuickerStoreLogo';
 import { useLanguage } from '../../context/LanguageContext';
 import { isNativePlatform } from '../../services/capacitorService';
 import { 
@@ -105,18 +105,8 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
           
           {/* Brand Header */}
           <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white p-1 border-2 border-emerald-500/50 shadow-md ring-4 ring-emerald-500/10 shrink-0 overflow-hidden flex items-center justify-center">
-              <img 
-                src={ydoLogo} 
-                alt="Yogeshwari Dairy Logo" 
-                className="w-full h-full rounded-xl object-cover scale-105"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (!target.src.endsWith('/YDO_logo.png')) {
-                    target.src = '/YDO_logo.png';
-                  }
-                }}
-              />
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 p-1 border border-emerald-500/30 shadow-md shrink-0 overflow-hidden flex items-center justify-center">
+              <QuickerStoreLogo size="lg" showWordmark={false} />
             </div>
             <div className="min-w-0 flex-1">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/40 mb-1">
@@ -124,7 +114,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
                 <span>{'Official Mobile App'}</span>
               </span>
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                {'Yogeshwari Dairy Mobile App'}
+                {'Quicker Store Mobile App'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium line-clamp-1">
                 {'Instant billing, offline cash sync & full screen mode'}
@@ -138,7 +128,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>
                 {isNativePlatform()
-                  ? 'Running official Yogeshwari Dairy Android APK (v1.0.0) with native camera and offline storage.'
+                  ? 'Running official Quicker Store Android APK with native camera and offline storage.'
                   : 'App successfully installed! You can now launch it directly from your home screen.'}
               </span>
             </div>

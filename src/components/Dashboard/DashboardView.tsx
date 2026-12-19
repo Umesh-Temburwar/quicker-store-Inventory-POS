@@ -6,6 +6,7 @@ import { BestSellersWidget } from './BestSellersWidget';
 import { OwnerAdminCounterWidget } from './OwnerAdminCounterWidget';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
+import { getEffectiveUserAccess, canAccessView } from '../../lib/permissions';
 import { 
   ShoppingCart, 
   Truck, 
@@ -26,7 +27,8 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }) => {
   const { setActiveView } = useStore();
-  const { user, role } = useAuth();
+  const { user, role, workerProfile } = useAuth();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
 
   const { greeting, formattedDate } = React.useMemo(() => {
     const hour = new Date().getHours();
@@ -40,42 +42,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }
     return { greeting: g, formattedDate: d };
   }, []);
 
-  const userName = 
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
-      ? 'Nikhil'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
-      ? 'Nilesh'
-      : (user?.user_metadata?.full_name?.split(' ')[0] || 'Nikhil');
+  const userName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim().split(' ')[0]
+      : role === 'Owner'
+      ? 'Owner'
+      : 'Admin';
 
   const quickActions = [
-    {
-      id: 'new-sale',
-      label: 'New Sale (POS)',
-      icon: ShoppingCart,
-      isPrimary: true,
-      action: () => setActiveView('pos')
-    },
-    {
-      id: 'add-stock',
-      label: 'Add Stock',
-      icon: Truck,
-      isPrimary: false,
-      action: () => setActiveView('purchases')
-    },
-    {
-      id: 'add-product',
-      label: 'Add Product',
-      icon: Plus,
-      isPrimary: false,
-      action: onOpenAddProduct
-    },
-    {
-      id: 'khata',
-      label: 'Khata',
-      icon: BookOpen,
-      isPrimary: false,
-      action: () => setActiveView('udhar')
-    }
+    ...(canAccessView('pos', userAccess)
+      ? [{
+          id: 'new-sale',
+          label: 'New Sale (POS)',
+          icon: ShoppingCart,
+          isPrimary: true,
+          action: () => setActiveView('pos')
+        }]
+      : []),
+    ...(canAccessView('purchases', userAccess)
+      ? [{
+          id: 'add-stock',
+          label: 'Add Stock',
+          icon: Truck,
+          isPrimary: false,
+          action: () => setActiveView('purchases')
+        }]
+      : []),
+    ...(userAccess.hasOwnerUiAccess || userAccess.permissions.inventory_edit
+      ? [{
+          id: 'add-product',
+          label: 'Add Product',
+          icon: Plus,
+          isPrimary: false,
+          action: onOpenAddProduct
+        }]
+      : []),
+    ...(canAccessView('udhar', userAccess)
+      ? [{
+          id: 'khata',
+          label: 'Khata',
+          icon: BookOpen,
+          isPrimary: false,
+          action: () => setActiveView('udhar')
+        }]
+      : [])
   ];
 
   return (
@@ -95,8 +105,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }
           </span>
         </div>
 
-        {/* 4 Equal Quick Action Tiles (Min 64px height, replaces separate header buttons) */}
-        <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        {/* Equal Quick Action Tiles */}
+        {quickActions.length > 0 && (
+          <div className={`grid gap-2 sm:gap-3 ${quickActions.length === 1 ? 'grid-cols-1' : quickActions.length === 2 ? 'grid-cols-2' : quickActions.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
           {quickActions.map((qa) => {
             const Icon = qa.icon;
             return (
@@ -117,14 +128,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }
               </button>
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* 3, 4, 5. HERO CARD (Net Profit), KPI GRID (2 columns, 6 cards), ATTENTION CARD */}
       <MetricsOverview />
 
-      {/* 6. OWNER CONTROL CENTER (Collapsible, Operator cards & Live Audit stream) */}
-      <OwnerAdminCounterWidget />
+      {/* 6. OWNER CONTROL CENTER (Strictly visible to Shop Owner accounts only) */}
+      {userAccess.hasOwnerUiAccess && <OwnerAdminCounterWidget />}
 
       {/* 7. Analytical Visuals: Sales Trend & Payment Breakdown */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 sm:gap-4">

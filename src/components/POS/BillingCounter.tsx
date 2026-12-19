@@ -314,7 +314,7 @@ export const BillingCounter: React.FC = () => {
     inStockCount
   } = useStore();
   const { t, language, tr } = useLanguage();
-  const { role, adminSlot, user, ownerAvatarUrl } = useAuth();
+  const { role, adminSlot, user, workerProfile, ownerAvatarUrl } = useAuth();
   const [previewImageProduct, setPreviewImageProduct] = useState<Product | null>(null);
   const [categoryPhotos, setCategoryPhotos] = useState<Record<string, string>>({});
 
@@ -329,28 +329,33 @@ export const BillingCounter: React.FC = () => {
   }, []);
 
   const activeOperator = useMemo(() => {
-    const isMr = language === 'mr';
-    const isHi = language === 'hi';
     const email = (user?.email || '').toLowerCase().trim();
+    const isWorker = role === 'Admin' || adminSlot === 1 || (workerProfile !== null && !workerProfile.isStoreOwner);
+    const displayName =
+      typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+        ? user.user_metadata.full_name.trim()
+        : isWorker
+        ? 'Counter Staff'
+        : 'Shop Owner';
 
-    if (email === 'nilusakhare2003@gmail.com' || role === 'Admin' || adminSlot === 1) {
+    if (isWorker) {
       return {
         role: 'Admin' as const,
         slot: 1 as const,
-        email: 'nilusakhare2003@gmail.com',
-        name: 'Nilesh Sakhare',
-        counter: 'Counter 1 - Main Billing'
+        email: email || 'staff@quickerstore.app',
+        name: displayName,
+        counter: workerProfile?.counterName || 'Counter 1 - Main Billing'
       };
     }
 
     return {
       role: 'Owner' as const,
       slot: null,
-      email: 'yogeshwaridairy9896@gmail.com',
-      name: 'Nikhil Sakhare',
+      email: email || 'owner@quickerstore.app',
+      name: displayName,
       counter: 'Owner Master Counter'
     };
-  }, [role, adminSlot, user?.email, language]);
+  }, [role, adminSlot, user?.email, user?.user_metadata?.full_name, workerProfile]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebounce(searchQuery, 120);
@@ -1198,7 +1203,7 @@ export const BillingCounter: React.FC = () => {
               ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border border-teal-200 dark:border-teal-900/40' 
               : 'bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40'
           }`}>
-            {activeOperator.role === 'Owner' || activeOperator.email === 'yogeshwaridairy9896@gmail.com' ? (
+            {activeOperator.role === 'Owner' ? (
               <img src={ownerAvatarUrl} alt="" className="w-4 h-4 rounded-full object-cover border border-amber-400 shrink-0" />
             ) : (
               <span>👤</span>
@@ -2297,7 +2302,7 @@ export const BillingCounter: React.FC = () => {
             <div className="bg-white p-2 sm:p-3 rounded-2xl border-2 border-emerald-500/40 shadow-md inline-block max-w-[280px] sm:max-w-[320px] mx-auto overflow-hidden">
               <img
                 src="/QR.jpg"
-                alt="Yogeshwari Dairy Official UPI QR Code"
+                alt="Quicker Store Official UPI QR Code"
                 className="w-full max-h-[300px] sm:max-h-[340px] object-contain rounded-xl"
               />
             </div>

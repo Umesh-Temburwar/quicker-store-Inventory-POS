@@ -38,9 +38,10 @@ interface ProductDetailBottomSheetProps {
   onConfirmAdjust: (product: Product, delta: number, batchInfo?: StockBatchInput) => void;
   onOpenFullStockIn: (product: Product) => void;
   onOpenBatches: (product: Product) => void;
-  onEdit: (product: Product) => void;
-  onDelete: (product: Product) => void;
+  onEdit?: (product: Product) => void;
+  onDelete?: (product: Product) => void;
   onPreviewImage: (product: Product) => void;
+  canEditStock?: boolean;
 }
 
 export const ProductDetailBottomSheet: React.FC<ProductDetailBottomSheetProps> = ({
@@ -55,7 +56,8 @@ export const ProductDetailBottomSheet: React.FC<ProductDetailBottomSheetProps> =
   onOpenBatches,
   onEdit,
   onDelete,
-  onPreviewImage
+  onPreviewImage,
+  canEditStock = true
 }) => {
   const [mode, setMode] = useState<'in' | 'out'>(initialMode);
   const [qty, setQty] = useState<number>(1);
@@ -367,6 +369,8 @@ export const ProductDetailBottomSheet: React.FC<ProductDetailBottomSheetProps> =
             )}
 
             {/* Confirm CTA */}
+            {canEditStock && (
+            <>
             <div className="flex items-center justify-between text-xs pt-1">
               <span className="text-slate-500 dark:text-[#8FA69C]">
                 {'New Stock:'}
@@ -411,21 +415,26 @@ export const ProductDetailBottomSheet: React.FC<ProductDetailBottomSheetProps> =
                 </button>
               )}
             </div>
+            </>
+            )}
           </div>
 
           {/* Admin Secondary Actions (Edit, Photo/URL, Delete) */}
+          {canEditStock && (onEdit || onDelete) && (
           <div className="grid grid-cols-3 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEdit(product);
-              }}
-              className="min-h-[44px] rounded-xl bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] text-slate-800 dark:text-[#E7F0EC] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] cursor-pointer"
-            >
-              <Edit3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>{'Edit'}</span>
-            </button>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEdit(product);
+                }}
+                className="min-h-[44px] rounded-xl bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] text-slate-800 dark:text-[#E7F0EC] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] cursor-pointer"
+              >
+                <Edit3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{'Edit'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -436,22 +445,25 @@ export const ProductDetailBottomSheet: React.FC<ProductDetailBottomSheetProps> =
               <span>{'Photo/URL'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const msg =
-                  `Delete "${displayName}"?`;
-                if (window.confirm(msg)) {
-                  onClose();
-                  onDelete(product);
-                }
-              }}
-              className="min-h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200/70 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>{'Delete'}</span>
-            </button>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  const msg =
+                    `Delete "${displayName}"?`;
+                  if (window.confirm(msg)) {
+                    onClose();
+                    onDelete(product);
+                  }
+                }}
+                className="min-h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200/70 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{'Delete'}</span>
+              </button>
+            )}
           </div>
+          )}
         </div>
       </div>
     </div>

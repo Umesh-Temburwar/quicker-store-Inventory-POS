@@ -23,14 +23,14 @@ const ACTIVE_STORE_CACHE_KEY = 'quicker_active_store_profile_v1';
 export const DEFAULT_ACTIVE_STORE_PROFILE: ActiveStoreProfile = {
   code: PLATFORM_BRANDING.activeStore.id,
   name: PLATFORM_BRANDING.activeStore.name,
-  phone: '+91 93708 69896',
-  email: 'yogeshwaridairy9896@gmail.com',
-  address: 'Mandi Bazar, Mangalwar Peth Road, Ambajogai',
+  phone: '',
+  email: 'support@quickerstore.app',
+  address: 'Store Partner Counter',
   city: PLATFORM_BRANDING.activeStore.city,
-  state: 'Maharashtra',
+  state: 'India',
   pincode: PLATFORM_BRANDING.activeStore.pincode,
   gst_number: null,
-  logo_url: '/YDO_logo.jpg',
+  logo_url: '/quicker-store-icon.svg',
   delivery_eta: '15-25 mins',
   is_open: true,
 };
@@ -44,7 +44,14 @@ export const getCachedActiveStoreProfile = (): ActiveStoreProfile => {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ActiveStoreProfile>;
       if (parsed && parsed.name && parsed.code) {
-        cachedStoreProfile = { ...DEFAULT_ACTIVE_STORE_PROFILE, ...parsed };
+        const sanitizedName = /yogeshwari/i.test(parsed.name) ? PLATFORM_BRANDING.appName : parsed.name;
+        const sanitizedCode = /yogeshwari/i.test(parsed.code) ? PLATFORM_BRANDING.activeStore.id : parsed.code;
+        cachedStoreProfile = {
+          ...DEFAULT_ACTIVE_STORE_PROFILE,
+          ...parsed,
+          name: sanitizedName,
+          code: sanitizedCode,
+        };
         return cachedStoreProfile;
       }
     }
@@ -81,25 +88,40 @@ export const fetchActiveStoreProfile = async (explicitStoreId?: string | null): 
     if (targetStoreId) {
       query = query.eq('id', targetStoreId);
     } else {
-      query = query.eq('code', PLATFORM_BRANDING.activeStore.id);
+      query = query.limit(1);
     }
 
     const { data, error } = await query.maybeSingle();
 
     if (!error && data) {
+      const cleanName =
+        data.name && !/yogeshwari/i.test(data.name) ? data.name : DEFAULT_ACTIVE_STORE_PROFILE.name;
+      const cleanCode =
+        data.code && !/yogeshwari/i.test(data.code) ? data.code : DEFAULT_ACTIVE_STORE_PROFILE.code;
+      const cleanAddress =
+        data.address && !/ambajogai/i.test(data.address) ? data.address : DEFAULT_ACTIVE_STORE_PROFILE.address;
       const merged: ActiveStoreProfile = {
         ...DEFAULT_ACTIVE_STORE_PROFILE,
         id: data.id,
-        code: data.code || DEFAULT_ACTIVE_STORE_PROFILE.code,
-        name: data.name || DEFAULT_ACTIVE_STORE_PROFILE.name,
+        code: cleanCode,
+        name: cleanName,
         phone: data.phone || DEFAULT_ACTIVE_STORE_PROFILE.phone,
-        email: data.email || DEFAULT_ACTIVE_STORE_PROFILE.email,
-        address: data.address || DEFAULT_ACTIVE_STORE_PROFILE.address,
-        city: data.city || DEFAULT_ACTIVE_STORE_PROFILE.city,
+        email:
+          data.email && !/yogeshwari/i.test(data.email)
+            ? data.email
+            : DEFAULT_ACTIVE_STORE_PROFILE.email,
+        address: cleanAddress,
+        city:
+          data.city && !/ambajogai/i.test(data.city)
+            ? data.city
+            : DEFAULT_ACTIVE_STORE_PROFILE.city,
         state: data.state || DEFAULT_ACTIVE_STORE_PROFILE.state,
         pincode: data.pincode || DEFAULT_ACTIVE_STORE_PROFILE.pincode,
         gst_number: data.gst_number ?? DEFAULT_ACTIVE_STORE_PROFILE.gst_number,
-        logo_url: data.logo_url ?? DEFAULT_ACTIVE_STORE_PROFILE.logo_url,
+        logo_url:
+          data.logo_url && !/ydo_logo/i.test(data.logo_url)
+            ? data.logo_url
+            : DEFAULT_ACTIVE_STORE_PROFILE.logo_url,
         delivery_eta: data.delivery_eta || DEFAULT_ACTIVE_STORE_PROFILE.delivery_eta,
         is_open: typeof data.is_open === 'boolean' ? data.is_open : true,
       };

@@ -1,5 +1,5 @@
 // ============================================================================
-// YOGESHWARI DAIRY SHOP ERP - BRAND MASTER & REALTIME SYNC
+// QUICKER STORE ERP - BRAND MASTER & REALTIME SYNC
 // File: src/components/Admin/BrandLogoManagerModal.tsx
 // ============================================================================
 
@@ -60,7 +60,7 @@ interface BrandFormData {
 }
 
 export const DEFAULT_BRAND_LOGOS: Record<string, string> = {
-  yogeshwari: '/YDO_logo.png',
+  quicker: '/quicker-store-icon.svg',
   parle: '/brands/parle.png',
   'ram bandhu': '/brands/ram-bandhu.png',
   "haldiram's": '/brands/haldirams.png',
@@ -219,7 +219,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
       items.push({
         id: dbRecord.id,
         name: dbRecord.name,
-        logo_url: dbRecord.logo_url || DEFAULT_BRAND_LOGOS[key] || DEFAULT_BRAND_LOGOS[dbRecord.name.toLowerCase()] || (dbRecord.name.toLowerCase() === 'yogeshwari' ? '/YDO_logo.png' : null),
+        logo_url: dbRecord.logo_url || DEFAULT_BRAND_LOGOS[key] || DEFAULT_BRAND_LOGOS[dbRecord.name.toLowerCase()] || null,
         display_order: dbRecord.display_order,
         is_active: dbRecord.is_active,
         product_count: productCounts.get(key) || 0,
@@ -236,7 +236,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         processedKeys.add(key);
         items.push({
           name: b,
-          logo_url: DEFAULT_BRAND_LOGOS[key] || DEFAULT_BRAND_LOGOS[b.toLowerCase()] || (b.toLowerCase() === 'yogeshwari' ? '/YDO_logo.png' : null),
+          logo_url: DEFAULT_BRAND_LOGOS[key] || DEFAULT_BRAND_LOGOS[b.toLowerCase()] || null,
           display_order: 99,
           is_active: true,
           product_count: productCounts.get(key) || 0,
@@ -641,7 +641,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search brands (e.g. Amul, Yogeshwari, Parle)..."
+              placeholder="Search brands (e.g. Amul, Parle, Britannia)..."
               className="w-full h-10 bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#2A3E37] rounded-xl pl-10 pr-4 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
             />
           </div>
@@ -817,7 +817,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
                     </button>
 
                     {/* Delete Brand Record */}
-                    {b.name.toLowerCase() !== 'yogeshwari' && (
+                    {b.name.toLowerCase() !== 'quicker' && (
                       <button
                         type="button"
                         onClick={() => handleDeleteBrand(b)}
@@ -893,7 +893,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
                   required
                   value={editFormData.name}
                   onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                  placeholder="e.g. Amul, Yogeshwari, Parle"
+                  placeholder="e.g. Amul, Parle, Britannia"
                   className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-[#2A3E37] bg-white dark:bg-[#1A2A25] text-slate-900 dark:text-white text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
                 />
               </div>

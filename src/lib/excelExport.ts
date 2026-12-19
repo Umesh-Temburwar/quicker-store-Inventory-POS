@@ -441,7 +441,7 @@ export const buildInventoryExcelBytes = (options: InventoryExcelOptions): Uint8A
     `<row r="1" ht="28" customHeight="1">${makeInlineStrCell(
       'A1',
       1,
-      'YOGESHWARI DAIRY PRODUCTS - INVENTORY STOCK & VALUATION REPORT'
+      'QUICKER STORE - INVENTORY STOCK & VALUATION REPORT'
     )}${makeMergedTrailingCells(1, 1)}</row>`
   );
 
@@ -603,7 +603,7 @@ export const exportInventoryToExcel = (options: InventoryExcelOptions): void => 
   });
   const url = URL.createObjectURL(blob);
   const dateStr = new Date().toISOString().split('T')[0];
-  const prefix = (options.filenamePrefix || 'Yogeshwari_Dairy_Inventory').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const prefix = (options.filenamePrefix || 'Quicker_Store_Inventory').replace(/[^a-zA-Z0-9_-]/g, '_');
 
   const link = document.createElement('a');
   link.href = url;

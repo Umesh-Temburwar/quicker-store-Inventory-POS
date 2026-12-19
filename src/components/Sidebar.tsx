@@ -4,6 +4,7 @@ import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { getEffectiveUserAccess, canAccessView, getWorkerDisplayRole } from '../lib/permissions';
 import { PLATFORM_BRANDING } from '../config/branding';
 import {
   House,
@@ -212,10 +213,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const currentUserName =
     typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
       ? user.user_metadata.full_name.trim()
-      : user?.email?.toLowerCase().includes('yogeshwari')
-      ? 'Nikhil Sakhare'
-      : user?.email?.toLowerCase().includes('nilu')
-      ? 'Nilesh Sakhare'
       : role === 'Owner'
       ? 'Shop Owner'
       : 'Store Worker';
@@ -224,10 +221,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     workerProfile !== null
       ? workerProfile.isStoreOwner
       : !user?.email ||
-        user.email.toLowerCase() === 'yogeshwaridairy9896@gmail.com' ||
-        user.email.toLowerCase().includes('yogeshwari') ||
-        user.email.toLowerCase().includes('owner') ||
-        (user.user_metadata?.role === 'Owner' && !user.email.toLowerCase().includes('nilu'));
+        user.user_metadata?.role === 'Owner' ||
+        role === 'Owner';
+
+  const userAccess = useMemo(
+    () => getEffectiveUserAccess(role, workerProfile),
+    [role, workerProfile]
+  );
 
   const expiringActionCount =
     (metrics.expiredBatchesCount || 0) +
@@ -344,8 +344,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     );
 
-    return items;
-  }, [t, tr, expiringActionCount, metrics.expiredBatchesCount, metrics.lowStockCount, onOpenPhotoDatabase]);
+    // Filter strictly to links permitted for this Owner / Worker
+    return items.filter((item) => canAccessView(item.id, userAccess));
+  }, [t, tr, expiringActionCount, metrics.expiredBatchesCount, metrics.lowStockCount, metrics.pendingOnlineOrdersCount, onOpenPhotoDatabase, userAccess]);
 
   const handleNavigate = (view: AppView, isMobileDrawer: boolean) => {
     setActiveView(view);
@@ -375,6 +376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const renderGroup = (groupKey: GroupKey, title: string, isMobileDrawer: boolean) => {
     const rail = !isMobileDrawer && isCollapsed;
     const items = navItems.filter((item) => item.group === groupKey);
+    if (items.length === 0) return null;
     const isOpen = rail ? true : openGroups[groupKey];
 
     return (
@@ -488,7 +490,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     return (
       <div className="flex flex-col h-full min-h-0">
-        {/* 1. FIXED HEADER: Logo + Yogeshwari Dairy + POS badge + Collapse / Close */}
+        {/* 1. FIXED HEADER: Logo + Quicker Store + Collapse / Close */}
         <div
           className={`shrink-0 h-14 px-3 border-b border-slate-200/80 dark:border-[#1E2E28] flex items-center ${
             rail ? 'justify-center' : 'justify-between gap-2'
@@ -551,28 +553,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* 2. PRIMARY ACTION: Prominent Emerald Counter Billing CTA with F2 Key Hint */}
-        <div className="shrink-0 px-3 pt-3 pb-2">
-          <button
-            type="button"
-            aria-current={isPosActive ? 'page' : undefined}
-            title={`${t('quickPos')} (F2)`}
-            onClick={() => handleNavigate('pos', isMobileDrawer)}
-            className={`w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0F1A17] cursor-pointer ${
-              rail ? 'justify-center px-0' : 'justify-between px-3'
-            } ${isPosActive ? 'ring-2 ring-emerald-400/60' : ''}`}
-          >
-            <span className={`flex items-center ${rail ? 'justify-center' : 'gap-2.5 min-w-0'}`}>
-              <ShoppingCart className="w-5 h-5 shrink-0" />
-              {!rail && <span className="text-[14px] truncate">{t('quickPos')}</span>}
-            </span>
-            {!rail && (
-              <kbd className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[11px] font-mono font-bold leading-none shrink-0">
-                F2
-              </kbd>
-            )}
-          </button>
-        </div>
+        {/* 2. PRIMARY ACTION: Prominent Emerald Counter Billing CTA (only if permitted) */}
+        {canAccessView('pos', userAccess) && (
+          <div className="shrink-0 px-3 pt-3 pb-2">
+            <button
+              type="button"
+              aria-current={isPosActive ? 'page' : undefined}
+              title={`${t('quickPos')} (F2)`}
+              onClick={() => handleNavigate('pos', isMobileDrawer)}
+              className={`w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0F1A17] cursor-pointer ${
+                rail ? 'justify-center px-0' : 'justify-between px-3'
+              } ${isPosActive ? 'ring-2 ring-emerald-400/60' : ''}`}
+            >
+              <span className={`flex items-center ${rail ? 'justify-center' : 'gap-2.5 min-w-0'}`}>
+                <ShoppingCart className="w-5 h-5 shrink-0" />
+                {!rail && <span className="text-[14px] truncate">{t('quickPos')}</span>}
+              </span>
+              {!rail && (
+                <kbd className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[11px] font-mono font-bold leading-none shrink-0">
+                  F2
+                </kbd>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* 3. SCROLLABLE NAV GROUPS (slim hidden-style scrollbar) */}
         <nav
@@ -584,50 +588,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {renderGroup('accounts', t('navSectionAccounts'), isMobileDrawer)}
         </nav>
 
-        {/* 4. PINNED SETTINGS ITEM AT BOTTOM OF NAV AREA */}
-        <div className="shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-[#1E2E28]">
-          <button
-            type="button"
-            aria-current={isSettingsActive ? 'page' : undefined}
-            title={'Settings'}
-            onClick={() => handleNavigate('settings', isMobileDrawer)}
-            className={`relative w-full h-11 rounded-xl flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer group ${
-              rail ? 'justify-center px-0' : 'gap-3 px-3'
-            } ${
-              isSettingsActive
-                ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-semibold'
-                : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#162520] hover:text-slate-900 dark:hover:text-[#E7F0EC] font-medium'
-            }`}
-          >
-            {isSettingsActive && (
-              <span
-                aria-hidden="true"
-                className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-emerald-500"
-              />
-            )}
-            <Settings
-              className={`w-5 h-5 shrink-0 transition-colors ${
+        {/* 4. PINNED SETTINGS ITEM (Owners Only — completely hidden for workers) */}
+        {userAccess.hasOwnerUiAccess && (
+          <div className="shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-[#1E2E28]">
+            <button
+              type="button"
+              aria-current={isSettingsActive ? 'page' : undefined}
+              title={'Settings'}
+              onClick={() => handleNavigate('settings', isMobileDrawer)}
+              className={`relative w-full h-11 rounded-xl flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer group ${
+                rail ? 'justify-center px-0' : 'gap-3 px-3'
+              } ${
                 isSettingsActive
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-[#8FA69C] group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
+                  ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-semibold'
+                  : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#162520] hover:text-slate-900 dark:hover:text-[#E7F0EC] font-medium'
               }`}
-            />
-            {!rail && (
-              <span className="text-[14px] leading-none truncate">
-                {'Settings'}
-              </span>
-            )}
-          </button>
-        </div>
+            >
+              {isSettingsActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-emerald-500"
+                />
+              )}
+              <Settings
+                className={`w-5 h-5 shrink-0 transition-colors ${
+                  isSettingsActive
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-[#8FA69C] group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
+                }`}
+              />
+              {!rail && (
+                <span className="text-[14px] leading-none truncate">
+                  {'Settings'}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
 
-        {/* 5. SIMPLIFIED BOTTOM AREA: Slim 2-Line Summary + Single Compact Profile Row with Popover */}
+        {/* 5. SIMPLIFIED BOTTOM AREA: Slim 2-Line Summary (only if reports/dashboard permitted) + Single Compact Profile Row */}
         <div
           className={`shrink-0 px-3 pt-2 border-t border-slate-200/80 dark:border-[#1E2E28] space-y-2 ${
             isMobileDrawer ? 'pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]' : 'pb-3'
           }`}
         >
           {/* Slim 2-Line Summary Row (Tap opens Dashboard; Eye toggles counter privacy) */}
-          {!rail && (
+          {!rail && canAccessView('dashboard', userAccess) && (
             <div
               role="button"
               tabIndex={0}
@@ -691,9 +697,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-haspopup="menu"
               aria-label={'Open profile, role switcher, and sign out menu'}
               title={`${currentUserName} • ${
-                role === 'Owner'
+                isOwnerUser && role === 'Owner'
                   ? 'Shop Owner'
-                  : 'Counter 1 (Admin)'
+                  : workerProfile
+                  ? `${workerProfile.counterName || 'Counter 1'} • ${getWorkerDisplayRole(workerProfile.staffRole)}`
+                  : 'Store Worker'
               }`}
               className={`w-full h-12 rounded-xl flex items-center border border-slate-200/80 dark:border-[#22332D] bg-slate-50/90 dark:bg-[#131F1B] hover:bg-slate-100 dark:hover:bg-[#162520] transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer ${
                 rail ? 'justify-center px-0' : 'justify-between px-2.5 gap-2'
@@ -724,9 +732,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {currentUserName}
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate leading-tight mt-0.5">
-                      {role === 'Owner'
+                      {isOwnerUser && role === 'Owner'
                         ? 'Shop Owner'
-                        : 'Counter 1 (Admin)'}
+                        : workerProfile
+                        ? `${workerProfile.counterName || 'Counter 1'} • ${getWorkerDisplayRole(workerProfile.staffRole)}`
+                        : 'Store Worker'}
                     </p>
                   </div>
                 )}
@@ -746,69 +756,71 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   rail ? 'left-0 w-60' : 'left-0 right-0'
                 } rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] shadow-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none`}
               >
-                <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#7E968C]">
-                  {'Switch Role'}
-                </div>
+                {isOwnerUser && (
+                  <>
+                    <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#7E968C]">
+                      {'Switch Role'}
+                    </div>
 
-                <div className="space-y-1">
-                  {isOwnerUser && (
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={role === 'Owner'}
-                      onClick={() => {
-                        setRole('Owner', null);
-                        setIsProfilePopoverOpen(false);
-                        setConfirmSignOut(false);
-                        if (isMobileDrawer) onCloseMobile();
-                      }}
-                      className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        role === 'Owner'
-                          ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
-                          : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <img
-                          src={ownerAvatarUrl}
-                          alt="Nikhil Sakhare"
-                          className="w-5 h-5 rounded-full object-cover border border-amber-400 shrink-0"
-                        />
-                        <span className="truncate">Nikhil Sakhare ({'Owner'})</span>
-                      </span>
-                      {role === 'Owner' && (
-                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      )}
-                    </button>
-                  )}
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={role === 'Owner'}
+                        onClick={() => {
+                          setRole('Owner', null);
+                          setIsProfilePopoverOpen(false);
+                          setConfirmSignOut(false);
+                          if (isMobileDrawer) onCloseMobile();
+                        }}
+                        className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                          role === 'Owner'
+                            ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
+                            : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={ownerAvatarUrl}
+                            alt="Shop Owner"
+                            className="w-5 h-5 rounded-full object-cover border border-amber-400 shrink-0"
+                          />
+                          <span className="truncate">Shop Owner ({'Owner'})</span>
+                        </span>
+                        {role === 'Owner' && (
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                      </button>
 
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={role === 'Admin'}
-                    onClick={() => {
-                      setRole('Admin', 1);
-                      setIsProfilePopoverOpen(false);
-                      setConfirmSignOut(false);
-                      if (isMobileDrawer) onCloseMobile();
-                    }}
-                    className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
-                      role === 'Admin'
-                        ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
-                        : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 flex items-center justify-center text-[11px] shrink-0">
-                        🛡️
-                      </span>
-                      <span className="truncate">Nilesh Sakhare ({'Admin'})</span>
-                    </span>
-                    {role === 'Admin' && (
-                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    )}
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={role === 'Admin'}
+                        onClick={() => {
+                          setRole('Admin', 1);
+                          setIsProfilePopoverOpen(false);
+                          setConfirmSignOut(false);
+                          if (isMobileDrawer) onCloseMobile();
+                        }}
+                        className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                          role === 'Admin'
+                            ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
+                            : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 flex items-center justify-center text-[11px] shrink-0">
+                            🛡️
+                          </span>
+                          <span className="truncate">Counter Staff ({'Admin'})</span>
+                        </span>
+                        {role === 'Admin' && (
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 {/* Separated Sign Out with Two-Step Confirmation */}
                 <div className="pt-1.5 border-t border-slate-200/80 dark:border-[#24352F]">

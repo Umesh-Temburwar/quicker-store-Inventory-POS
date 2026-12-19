@@ -70,11 +70,10 @@ export const KhataBook: React.FC = () => {
     const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     const currentDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-    const messageText = `Hello ${customer.name}!\n\nThis is a friendly payment reminder from Yogeshwari Dairy Farm (${currentDate}):\n` +
+    const messageText = `Hello ${customer.name}!\n\nThis is a friendly payment reminder from Quicker Store (${currentDate}):\n` +
       `📌 *Outstanding Balance: ₹${customer.current_balance.toLocaleString('en-IN')}*\n\n` +
       `Kindly settle the due amount at your earliest convenience.\n` +
-      `💳 *UPI ID:* Q226038088@ybl\n` +
-      `Thank you!\nYogeshwari Dairy Products`;
+      `Thank you!\nQuicker Store`;
 
     const message = encodeURIComponent(messageText);
     window.open(`https://wa.me/${phoneWithCode}?text=${message}`, '_blank');
@@ -124,7 +123,7 @@ export const KhataBook: React.FC = () => {
 
     return {
       title: 'Customer Credit Ledger & Udhar Khata Book',
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Customer Credit Ledger',
       periodText: 'Current Outstanding Receivables',
       language,
       kpis: [
@@ -180,7 +179,7 @@ export const KhataBook: React.FC = () => {
 
     return {
       title: `${customer.name} - ${'Customer Account Statement'}`,
-      subtitle: `Yogeshwari Dairy ERP — Phone: ${customer.phone || '—'} | ${customer.address || 'Local'}`,
+      subtitle: `Quicker Store ERP — Phone: ${customer.phone || '—'} | ${customer.address || 'Local'}`,
       periodText: 'Individual Account Ledger & Transactions',
       language,
       kpis: [
@@ -209,7 +208,7 @@ export const KhataBook: React.FC = () => {
           `₹${customer.total_paid.toLocaleString('en-IN')}`
         ]
       },
-      notes: `Customer Signature: ___________________ | Authorized Stamp: Yogeshwari Dairy. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
+      notes: `Customer Signature: ___________________ | Authorized Stamp: Quicker Store. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
     };
   };
 

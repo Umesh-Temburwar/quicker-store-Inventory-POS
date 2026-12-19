@@ -51,7 +51,7 @@ const fetchJsonWithTimeout = async <T>(url: string, timeoutMs = 7000): Promise<T
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'YogeshwariDairyPOS/1.0',
+        'User-Agent': 'QuickerStorePOS/1.0',
         Accept: 'application/json'
       }
     });

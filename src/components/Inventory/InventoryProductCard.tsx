@@ -15,6 +15,7 @@ export interface InventoryCardItemProps {
   onPreviewImage: (product: Product) => void;
   onEditProduct?: (product: Product) => void;
   onDeleteProduct?: (product: Product) => void;
+  canEditStock?: boolean;
 }
 
 const getStockStatus = (product: Product): 'out' | 'low' | 'in' => {
@@ -46,7 +47,8 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
     onOpenDetail,
     onPreviewImage,
     onEditProduct,
-    onDeleteProduct
+    onDeleteProduct,
+    canEditStock = true
   }) => {
     const { tr } = useLanguage();
     const status = getStockStatus(product);
@@ -104,6 +106,7 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
             />
 
             {/* Menu Popover Container */}
+            {(canEditStock || onEditProduct || onDeleteProduct) && (
             <div className="relative" ref={menuRef} onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
@@ -131,17 +134,19 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
                       <span>Edit Product</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      onOpenDetail(product, 'in');
-                    }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-[#20322B] text-slate-700 dark:text-[#E7F0EC] font-medium cursor-pointer"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Adjust Stock</span>
-                  </button>
+                  {canEditStock && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMenu(false);
+                        onOpenDetail(product, 'in');
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-[#20322B] text-slate-700 dark:text-[#E7F0EC] font-medium cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Adjust Stock</span>
+                    </button>
+                  )}
                   {onDeleteProduct && (
                     <button
                       type="button"
@@ -160,6 +165,7 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
                 </div>
               )}
             </div>
+            )}
           </div>
 
           {/* Square Image Box (object-contain p-3, NEVER crop, NO overlapping icons) */}
@@ -245,28 +251,30 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
           </div>
 
           {/* Bottom Compact Stepper (- +) h-10 */}
-          <div className="grid grid-cols-2 gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              disabled={isOut}
-              onClick={() => onOpenDetail(product, 'out')}
-              aria-label={`Stock out ${displayName}`}
-              title="Stock Out (−)"
-              className="h-10 rounded-xl bg-slate-100 dark:bg-[#1E2E28] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-[#E7F0EC] hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200/80 dark:border-[#2A3E37] flex items-center justify-center transition active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-            >
-              <Minus className="w-4 h-4 stroke-[2.5]" />
-            </button>
+          {canEditStock && (
+            <div className="grid grid-cols-2 gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                disabled={isOut}
+                onClick={() => onOpenDetail(product, 'out')}
+                aria-label={`Stock out ${displayName}`}
+                title="Stock Out (−)"
+                className="h-10 rounded-xl bg-slate-100 dark:bg-[#1E2E28] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-[#E7F0EC] hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200/80 dark:border-[#2A3E37] flex items-center justify-center transition active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+              >
+                <Minus className="w-4 h-4 stroke-[2.5]" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => onOpenDetail(product, 'in')}
-              aria-label={`Stock in ${displayName}`}
-              title="Stock In (+)"
-              className="h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white flex items-center justify-center transition shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onOpenDetail(product, 'in')}
+                aria-label={`Stock in ${displayName}`}
+                title="Stock In (+)"
+                className="h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white flex items-center justify-center transition shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -288,7 +296,8 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
     onOpenDetail,
     onPreviewImage,
     onEditProduct,
-    onDeleteProduct
+    onDeleteProduct,
+    canEditStock = true
   }) => {
     const status = getStockStatus(product);
     const isOut = status === 'out';
@@ -400,29 +409,33 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
               <Pencil className="w-4 h-4" />
             </button>
           )}
-          <button
-            type="button"
-            disabled={isOut}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetail(product, 'out');
-            }}
-            aria-label={`Stock out ${displayName}`}
-            className="w-11 h-11 rounded-xl border border-slate-300 dark:border-[#2C4139] text-slate-700 dark:text-[#E7F0EC] hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-[0.97] flex items-center justify-center transition-transform duration-150 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-          >
-            <Minus className="w-4 h-4 stroke-[2.5]" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetail(product, 'in');
-            }}
-            aria-label={`Stock in ${displayName}`}
-            className="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white flex items-center justify-center transition-transform duration-150 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+          {canEditStock && (
+            <>
+              <button
+                type="button"
+                disabled={isOut}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenDetail(product, 'out');
+                }}
+                aria-label={`Stock out ${displayName}`}
+                className="w-11 h-11 rounded-xl border border-slate-300 dark:border-[#2C4139] text-slate-700 dark:text-[#E7F0EC] hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-[0.97] flex items-center justify-center transition-transform duration-150 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+              >
+                <Minus className="w-4 h-4 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenDetail(product, 'in');
+                }}
+                aria-label={`Stock in ${displayName}`}
+                className="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white flex items-center justify-center transition-transform duration-150 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </>
+          )}
         </div>
       </div>
     );

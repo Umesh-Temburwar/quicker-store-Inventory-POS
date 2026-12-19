@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from '../../lib/supabase';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
+import { getEffectiveUserAccess } from '../../lib/permissions';
 import {
   EcommerceOrder,
   EcommerceOrderStatus,
@@ -69,6 +71,8 @@ type FilterTab = 'ALL' | EcommerceOrderStatus;
 export const EcommerceOrdersView: React.FC = () => {
   const { batches } = useStore();
   const { t } = useLanguage();
+  const { role, workerProfile } = useAuth();
+  const isOwnerUi = getEffectiveUserAccess(role, workerProfile).hasOwnerUiAccess;
 
   const [orders, setOrders] = useState<EcommerceOrder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -454,10 +458,10 @@ export const EcommerceOrdersView: React.FC = () => {
     const originalTitle = document.title;
     const pendingCount = orders.filter((o) => o.order_status === 'PLACED').length;
     if (pendingCount > 0) {
-      document.title = `(🔔 ${pendingCount} New Order${pendingCount > 1 ? 's' : ''}) Yogeshwari Dairy`;
+      document.title = `(🔔 ${pendingCount} New Order${pendingCount > 1 ? 's' : ''}) Quicker Store`;
     } else {
       if (document.title.includes('🔔')) {
-        document.title = 'Yogeshwari Dairy Shop Inventory';
+        document.title = 'Quicker Store — Store Partner Platform';
       }
     }
     return () => {
@@ -873,23 +877,36 @@ export const EcommerceOrdersView: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Store Open/Closed Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isStoreOpen}
-              aria-label={isStoreOpen ? 'Online store is open, tap to close' : 'Online store is closed, tap to open'}
-              disabled={isUpdatingStoreStatus}
-              onClick={handleToggleStoreOpen}
-              className={`h-9 px-3 rounded-full border text-xs font-bold inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
-                isStoreOpen
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${isStoreOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              <span>{isStoreOpen ? 'Store: OPEN' : 'Store: CLOSED'}</span>
-            </button>
+            {/* Store Open/Closed Switch (Editable for Owner, status pill for Workers) */}
+            {isOwnerUi ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isStoreOpen}
+                aria-label={isStoreOpen ? 'Online store is open, tap to close' : 'Online store is closed, tap to open'}
+                disabled={isUpdatingStoreStatus}
+                onClick={handleToggleStoreOpen}
+                className={`h-9 px-3 rounded-full border text-xs font-bold inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
+                  isStoreOpen
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${isStoreOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+                <span>{isStoreOpen ? 'Store: OPEN' : 'Store: CLOSED'}</span>
+              </button>
+            ) : (
+              <span
+                className={`h-9 px-3 rounded-full border text-xs font-bold inline-flex items-center gap-2 ${
+                  isStoreOpen
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${isStoreOpen ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                <span>{isStoreOpen ? 'Store: OPEN' : 'Store: CLOSED'}</span>
+              </span>
+            )}
 
             {/* Overflow Menu */}
             <div className="relative">
@@ -911,29 +928,33 @@ export const EcommerceOrdersView: React.FC = () => {
                     onClick={() => setIsOverflowMenuOpen(false)}
                   />
                   <div className="absolute right-0 top-11 z-50 w-56 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] shadow-xl p-1.5 space-y-1 animate-scale-in text-xs font-medium">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsBannersModalOpen(true);
-                        setIsOverflowMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-700 dark:text-slate-200 text-left cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4 text-purple-600" />
-                      <span>Promotional Posters</span>
-                    </button>
+                    {isOwnerUi && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBannersModalOpen(true);
+                            setIsOverflowMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-700 dark:text-slate-200 text-left cursor-pointer"
+                        >
+                          <Sparkles className="w-4 h-4 text-purple-600" />
+                          <span>Promotional Posters</span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsBrandLogosModalOpen(true);
-                        setIsOverflowMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-700 dark:text-slate-200 text-left cursor-pointer"
-                    >
-                      <Tag className="w-4 h-4 text-emerald-600" />
-                      <span>Brand Master &amp; Logos</span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBrandLogosModalOpen(true);
+                            setIsOverflowMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-700 dark:text-slate-200 text-left cursor-pointer"
+                        >
+                          <Tag className="w-4 h-4 text-emerald-600" />
+                          <span>Brand Master &amp; Logos</span>
+                        </button>
+                      </>
+                    )}
 
                     <button
                       type="button"
@@ -1009,20 +1030,27 @@ export const EcommerceOrdersView: React.FC = () => {
 
         {/* Row 2: Delivery time setting chip + Alarm mute button if ringing */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <button
-            type="button"
-            disabled={isUpdatingDeliveryEta}
-            onClick={() => {
-              setCustomEtaInput(deliveryEta);
-              setIsEtaModalOpen(true);
-            }}
-            className="h-8 px-3 rounded-full border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/40 shadow-xs"
-            title="Click to edit E-Commerce Delivery Time Promise"
-          >
-            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>Delivery: {deliveryEta}</span>
-            <ChevronDown className="w-3 h-3 text-amber-600/70 shrink-0" />
-          </button>
+          {isOwnerUi ? (
+            <button
+              type="button"
+              disabled={isUpdatingDeliveryEta}
+              onClick={() => {
+                setCustomEtaInput(deliveryEta);
+                setIsEtaModalOpen(true);
+              }}
+              className="h-8 px-3 rounded-full border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/40 shadow-xs"
+              title="Click to edit E-Commerce Delivery Time Promise"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Delivery: {deliveryEta}</span>
+              <ChevronDown className="w-3 h-3 text-amber-600/70 shrink-0" />
+            </button>
+          ) : (
+            <span className="h-8 px-3 rounded-full border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs">
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Delivery: {deliveryEta}</span>
+            </span>
+          )}
 
           {isAlarmRinging && (
             <button
@@ -1446,7 +1474,7 @@ export const EcommerceOrdersView: React.FC = () => {
 
             // WhatsApp link with friendly Marathi/English order greeting
             const waText = encodeURIComponent(
-              `Namaste ${order.customer_name}! 🥛\nRegarding your Yogeshwari Dairy Order #${order.order_no} (₹${order.total_amount}):\nStatus: ${order.order_status}\nExpected Delivery: 15-30 mins.\nThank you for shopping with us!`
+              `Hello ${order.customer_name}!\nRegarding your Quicker Store Order #${order.order_no} (₹${order.total_amount}):\nStatus: ${order.order_status}\nExpected Delivery: 15-30 mins.\nThank you for shopping with us!`
             );
             const waUrl = `https://wa.me/91${order.customer_phone.replace(/\D/g, '')}?text=${waText}`;
 
@@ -1613,7 +1641,7 @@ export const EcommerceOrdersView: React.FC = () => {
                           {order.delivery_address?.addressLine1 || (order.delivery_address as any)?.street || 'Main Road'}
                           {(order.delivery_address as any)?.houseNo ? ` (${(order.delivery_address as any).houseNo})` : ''}
                           {order.delivery_address?.landmark ? ` (Near: ${order.delivery_address.landmark})` : ''}
-                          {order.delivery_address?.city ? `, ${order.delivery_address.city}` : ', Ambajogai'}
+                          {order.delivery_address?.city ? `, ${order.delivery_address.city}` : ''}
                         </div>
                       </div>
 
@@ -1939,16 +1967,16 @@ export const EcommerceOrdersView: React.FC = () => {
               {/* Header */}
               <div className="text-center border-b border-slate-200 pb-2">
                 <div className="font-bold text-sm text-slate-900">
-                  YOGESHWARI DAIRY PRODUCTS
+                  QUICKER STORE
                 </div>
                 <div className="text-[10px] text-slate-600">
-                  Fresh Milk, Paneer, Curd, Pure Ghee
+                  Inventory, POS &amp; Express Store Delivery
                 </div>
                 <div className="text-[10px] text-slate-600">
-                  Mandi Bazar, Mangalwar Peth Road, near Masjid, Ambajogai - 431517
+                  Store Partner Dispatch Center
                 </div>
                 <div className="text-[9px] text-slate-600">
-                  Mo: 093708 69896 / +91 93708 69896 &bull; Daily 6:00 AM - 10:00 PM
+                  Daily Express Fulfillment
                 </div>
                 <div className="text-[11px] font-black pt-1 uppercase tracking-wider text-emerald-800">
                   ** ONLINE DELIVERY SLIP **
@@ -1981,7 +2009,7 @@ export const EcommerceOrdersView: React.FC = () => {
                     (receiptOrder.delivery_address as any)?.addressLine1 || (receiptOrder.delivery_address as any)?.address_line1,
                     (receiptOrder.delivery_address as any)?.addressLine2 || (receiptOrder.delivery_address as any)?.address_line2,
                     (receiptOrder.delivery_address as any)?.landmark ? `(Near: ${(receiptOrder.delivery_address as any).landmark})` : null,
-                    (receiptOrder.delivery_address as any)?.city || 'Ambajogai',
+                    (receiptOrder.delivery_address as any)?.city || '',
                     (receiptOrder.delivery_address as any)?.pincode ? `PIN: ${(receiptOrder.delivery_address as any).pincode}` : null,
                   ]
                     .filter(Boolean)

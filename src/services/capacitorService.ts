@@ -100,7 +100,7 @@ export const shareOrSaveFileNative = async (
     // Invoke native Android Share sheet
     await Share.share({
       title: title,
-      text: `Sharing ${filename} from Yogeshwari Dairy Inventory`,
+      text: `Sharing ${filename} from Quicker Store`,
       url: written.uri,
       dialogTitle: title,
     });

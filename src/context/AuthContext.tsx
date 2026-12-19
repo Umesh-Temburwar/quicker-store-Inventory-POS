@@ -30,7 +30,7 @@ import {
   persistProfileAvatarUrl,
   syncProfileAvatarsFromCloud
 } from '../lib/profilePhotoService';
-import defaultOwnerAvatar from '../assets/nikhil_avatar.png';
+import { QUICKER_STORE_LOGO_SVG_DATA_URI as defaultOwnerAvatar } from '../assets/logoBase64';
 import {
   resolveWorkerLoginIdentifier,
   normalizePermissions,
@@ -42,6 +42,7 @@ export interface WorkerSessionProfile {
   storeId: string | null;
   username: string | null;
   workerCode: string | null;
+  counterName: string | null;
   staffRole: string;
   isStoreOwner: boolean;
   permissions: WorkerPermissions;
@@ -167,6 +168,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let resolvedStoreId: string | null = metaStoreId;
     let resolvedUsername = typeof meta.username === 'string' ? meta.username : null;
     let resolvedWorkerCode = typeof meta.worker_code === 'string' ? meta.worker_code : null;
+    let resolvedCounterName: string | null = null;
     let resolvedSlot: 1 | 2 | null = isOwner ? null : 1;
     let resolvedPermissions = normalizePermissions(undefined, resolvedDbRole);
 
@@ -208,10 +210,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               !isLegacyAdmin &&
               ['owner', 'store_admin'].includes(resolvedDbRole.toLowerCase());
           }
-          resolvedPermissions = normalizePermissions(prof.custom_permissions, resolvedDbRole);
+          const hasExplicitProfilePerms =
+            prof.custom_permissions &&
+            typeof prof.custom_permissions === 'object' &&
+            Object.keys(prof.custom_permissions as Record<string, unknown>).length > 0;
+          resolvedPermissions = normalizePermissions(
+            hasExplicitProfilePerms ? prof.custom_permissions : undefined,
+            resolvedDbRole
+          );
+        }
+
+        // Authoritative store_workers lookup for non-owner workers (counter_name, role, live permissions)
+        if (!isOwner) {
+          const { data: workerRow } = await supabase
+            .from('store_workers')
+            .select('store_id, worker_code, username, role, counter_name, permissions, is_active')
+            .eq('auth_user_id', authUser.id)
+            .limit(1)
+            .maybeSingle();
+
+          if (workerRow) {
+            if (workerRow.role) resolvedDbRole = workerRow.role;
+            resolvedStoreId = workerRow.store_id ?? resolvedStoreId;
+            resolvedUsername = workerRow.username ?? resolvedUsername;
+            resolvedWorkerCode = workerRow.worker_code ?? resolvedWorkerCode;
+            resolvedCounterName = workerRow.counter_name ?? resolvedCounterName;
+            const hasExplicitWorkerPerms =
+              workerRow.permissions &&
+              typeof workerRow.permissions === 'object' &&
+              Object.keys(workerRow.permissions as Record<string, unknown>).length > 0;
+            resolvedPermissions = normalizePermissions(
+              hasExplicitWorkerPerms ? workerRow.permissions : undefined,
+              resolvedDbRole
+            );
+          }
         }
       } catch {
-        // Fallback smoothly if Phase 87 columns are not migrated yet
+        // Fallback smoothly if Phase 87 columns/table are not migrated yet
       }
     }
 
@@ -224,6 +259,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       storeId: resolvedStoreId,
       username: resolvedUsername,
       workerCode: resolvedWorkerCode,
+      counterName: resolvedCounterName,
       staffRole: resolvedDbRole,
       isStoreOwner: isOwner,
       permissions: resolvedPermissions,
@@ -369,31 +405,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const detectRoleAndSlot = (email: string) => {
     const cleanEmail = email.trim().toLowerCase();
 
-    // 1. Admin: Nilesh Sakhare (Counter 1 - POS Billing)
-    if (
-      cleanEmail === 'nilusakhare2003@gmail.com' ||
-      cleanEmail.includes('nilusakhare') ||
-      cleanEmail.includes('nilu') ||
-      cleanEmail === 'admin1@yogeshwaridairy.com' ||
-      cleanEmail === 'admin@yogeshwaridairy.com' ||
-      cleanEmail.includes('admin')
-    ) {
+    if (cleanEmail.includes('admin') || cleanEmail.includes('cashier') || cleanEmail.includes('staff')) {
       return {
         role: 'Admin' as UserRole,
         slot: 1 as 1 | 2,
         redirectView: 'pos' as const,
-        fullName: 'Nilesh Sakhare'
-      };
-    } 
-    // 2. Shop Owner: Nikhil Sakhare (yogeshwaridairy9896@gmail.com)
-    else {
-      return {
-        role: 'Owner' as UserRole,
-        slot: null,
-        redirectView: 'dashboard' as const,
-        fullName: 'Nikhil Sakhare'
+        fullName: 'Store Worker'
       };
     }
+
+    return {
+      role: 'Owner' as UserRole,
+      slot: null,
+      redirectView: 'dashboard' as const,
+      fullName: 'Shop Owner'
+    };
   };
 
   useEffect(() => {
@@ -697,11 +723,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             const isDbError = error.message?.toLowerCase().includes('database error') || error.message?.toLowerCase().includes('finding user');
             const isNetworkError = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('network');
-            const isOfficial = 
-              cleanEmail === 'yogeshwaridairy9896@gmail.com' ||
-              cleanEmail === 'nilusakhare2003@gmail.com' ||
-              cleanEmail.includes('nilu') ||
-              cleanEmail.includes('yogeshwari');
+            const isOfficial = false;
 
             // If official shop account and there's a network issue or database error, proceed to fallback!
             if (isOfficial && (isNetworkError || isDbError)) {
@@ -715,18 +737,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       }
 
-      // 2. Offline Emergency / Local Shop Counter Auth for 1 Owner and 1 Admin (Nilesh Sakhare)
+      // 2. Offline / Local Shop Counter Auth disabled when cloud auth fails
       if (
-        cleanEmail === 'yogeshwaridairy9896@gmail.com' ||
-        cleanEmail === 'nilusakhare2003@gmail.com' ||
-        cleanEmail === 'owner@yogeshwaridairy.com' || 
-        cleanEmail === 'admin1@yogeshwaridairy.com' ||
-        cleanEmail === 'admin@yogeshwaridairy.com' ||
-        cleanEmail.includes('nilu') ||
-        cleanEmail.includes('yogeshwari') ||
-        cleanEmail.includes('owner') ||
-        cleanEmail.includes('admin') ||
-        cleanEmail.includes('umesh')
+        cleanEmail === 'owner@quickerstore.app' ||
+        cleanEmail === 'admin@quickerstore.app'
       ) {
         const localUser: any = {
           id: `ydo-${assignedRole.toLowerCase()}${assignedSlot ? assignedSlot : ''}-counter`,
@@ -772,11 +786,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     roleChoice?: UserRole, 
     slotChoice?: 1 | 2 | null
   ) => {
-    // Security Gatekeeper: Check if registration is allowed by Shop Owner Nikhil Sakhare
+    // Security Gatekeeper: Check if registration is allowed by Shop Owner
     if (!isRegistrationAllowedSync()) {
       return { 
         error: { 
-          message: 'New operator registration is currently disabled by Shop Owner Nikhil Sakhare.' 
+          message: 'New operator registration is currently disabled by the Shop Owner.' 
         } 
       };
     }
@@ -791,11 +805,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const targetRedirect = detected.redirectView;
       const finalName = fullName?.trim() || detected.fullName;
 
-      const isOfficial = 
-        cleanEmail === 'yogeshwaridairy9896@gmail.com' ||
-        cleanEmail === 'nilusakhare2003@gmail.com' ||
-        cleanEmail.includes('nilu') ||
-        cleanEmail.includes('yogeshwari');
+      const isOfficial = false;
 
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,

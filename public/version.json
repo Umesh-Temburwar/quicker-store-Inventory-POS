@@ -3,9 +3,9 @@
   "versionCode": 6,
   "minVersionCode": 1,
   "releaseDate": "2026-11-22",
-  "apkUrl": "https://yogeshwari-dairy-shop.vercel.app/downloads/yogeshwari-dairy.apk",
+  "apkUrl": "https://quicker-store.vercel.app/downloads/quicker-store.apk",
   "forceUpdate": false,
-  "title": "New Update Available! (नवीन अपडेट उपलब्ध आहे)",
+  "title": "New Update Available!",
   "highlights": [
     "Full Brand Master: Add, edit, delete brands with logo photos, display order, and real-time e-commerce sync",
     "Redesigned Mobile Staff Screens: One-thumb fast navigation for POS Products, Stock & Inventory, and Online Orders",

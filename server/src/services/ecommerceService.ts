@@ -86,8 +86,8 @@ export const getStoreStatus = async (): Promise<StoreStatusInfo> => {
         return {
           is_open: !isClosed,
           message: isClosed
-            ? 'Yogeshwari Dairy store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.'
-            : 'Store is open for farm-fresh dairy deliveries',
+            ? 'Quicker Store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.'
+            : 'Store is open for express deliveries',
           reopen_time: '6:00 AM',
           delivery_time: inMemoryStoreStatus.delivery_time,
           updated_at: data.updated_at || inMemoryStoreStatus.updated_at,
@@ -112,8 +112,8 @@ export const updateStoreStatus = async (
     message:
       message ||
       (isOpen
-        ? 'Store is open for farm-fresh dairy deliveries'
-        : 'Yogeshwari Dairy store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.'),
+        ? 'Store is open for express deliveries'
+        : 'Quicker Store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.'),
     reopen_time: reopenTime,
     delivery_time: chosenDeliveryTime,
     updated_at: new Date().toISOString(),
@@ -1011,7 +1011,7 @@ export const createEcommerceOrder = async (
   const storeStatus = await getStoreStatus();
   if (!storeStatus.is_open) {
     throw new AppError(
-      storeStatus.message || 'Yogeshwari Dairy is currently closed and not accepting online orders right now. Reopening tomorrow at 6:00 AM.',
+      storeStatus.message || 'Quicker Store is currently closed and not accepting online orders right now. Reopening tomorrow at 6:00 AM.',
       400,
       'STORE_CLOSED',
       { store_status: storeStatus }
@@ -1634,8 +1634,9 @@ export const upsertDeliveryZones = async (input: UpsertDeliveryZonesInput) => {
       const { data: store } = await client
         .from('stores')
         .select('id')
-        .eq('code', 'YOGESHWARI_MAIN')
-        .single();
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
       if (store?.id) {
         const rows = input.zones.map((z) => ({

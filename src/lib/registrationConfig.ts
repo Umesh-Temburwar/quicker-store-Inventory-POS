@@ -57,7 +57,7 @@ export async function syncRegistrationSettingFromCloud(forceRefresh = false): Pr
 
 /**
  * Updates the user registration setting.
- * ONLY Shop Owner Nikhil Sakhare (role === 'Owner') is authorized to change this setting!
+ * ONLY Shop Owner (role === 'Owner') is authorized to change this setting!
  */
 export async function setRegistrationSetting(
   enabled: boolean, 
@@ -66,15 +66,12 @@ export async function setRegistrationSetting(
   userName?: string
 ): Promise<{ success: boolean; error?: string }> {
   // 1. Strict Security Access Control: Only Owner can modify!
-  const isOwner = 
-    userRole === 'Owner' || 
-    userEmail === 'yogeshwaridairy9896@gmail.com' ||
-    userEmail?.includes('yogeshwari');
+  const isOwner = userRole === 'Owner';
 
   if (!isOwner) {
     return {
       success: false,
-      error: 'Security policy: Only Shop Owner Nikhil Sakhare can toggle operator registration.'
+      error: 'Security policy: Only the Shop Owner can toggle operator registration.'
     };
   }
 
@@ -112,16 +109,16 @@ export async function setRegistrationSetting(
         await supabase
           .from('admin_audit_logs')
           .insert({
-            admin_name: userName || 'Nikhil Sakhare (Shop Owner)',
-            admin_email: userEmail || 'yogeshwaridairy9896@gmail.com',
+            admin_name: userName || 'Shop Owner',
+            admin_email: userEmail || 'support@quickerstore.app',
             admin_role: 'Owner',
             action_type: 'PRODUCT_UPDATED',
             title: enabled 
               ? 'New Operator Registration Enabled' 
               : 'New Operator Registration Disabled & Hidden',
             details: enabled
-              ? 'Shop Owner Nikhil Sakhare enabled new user registration on the login page.'
-              : 'Shop Owner Nikhil Sakhare disabled and hid new user registration on the login page.',
+              ? 'Shop Owner enabled new user registration on the login page.'
+              : 'Shop Owner disabled and hid new user registration on the login page.',
             counter_name: 'Owner Master Counter'
           });
       } catch (logErr) {

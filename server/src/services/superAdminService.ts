@@ -22,10 +22,10 @@ export const listStores = async () => {
   const status = await getStoreStatus();
   return [
     {
-      code: 'YOGESHWARI_MAIN',
-      name: 'Yogeshwari Dairy Products',
-      city: 'Ambajogai',
-      pincode: '431517',
+      code: 'QUICKER_MAIN',
+      name: 'Quicker Store',
+      city: 'India',
+      pincode: '',
       is_open: status.is_open,
       delivery_eta: status.delivery_time,
       is_active: true,

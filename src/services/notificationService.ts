@@ -1,5 +1,5 @@
 // ============================================================================
-// YOGESHWARI DAIRY SHOP - NOTIFICATION & REALTIME SOUND/PUSH SERVICE
+// QUICKER STORE - NOTIFICATION & REALTIME SOUND/PUSH SERVICE
 // File: src/services/notificationService.ts
 // ============================================================================
 
@@ -78,12 +78,12 @@ export const requestNotificationPermission = async (): Promise<NotificationStatu
     if (permission === 'granted') {
       // 1. Immediately send confirmation notification to verify device display
       try {
-        const title = '🥛 Yogeshwari Dairy Alerts Active';
+        const title = 'Quicker Store Alerts Active';
         const body = 'Order notifications are enabled! You will be alerted when new orders arrive.';
         const options: NotificationOptions & { vibrate?: number[] } = {
           body,
-          icon: '/YDO_logo.png',
-          badge: '/YDO_logo.png',
+          icon: '/quicker-store-icon.svg',
+          badge: '/quicker-store-icon.svg',
           tag: 'ydo-alerts-active',
           vibrate: [200, 100, 200],
         };
@@ -220,8 +220,8 @@ export const showOrderNotification = async (order: {
   const body = `${order.customerName} • ₹${order.amount}\nTap to open, pack & accept order`;
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body,
-    icon: '/YDO_logo.png',
-    badge: '/YDO_logo.png',
+    icon: '/quicker-store-icon.svg',
+    badge: '/quicker-store-icon.svg',
     tag: `order-${order.orderNo}`,
     renotify: true,
     requireInteraction: true,

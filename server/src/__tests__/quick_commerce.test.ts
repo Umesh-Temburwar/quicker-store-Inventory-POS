@@ -370,14 +370,14 @@ describe('Quick-Commerce Store Partner, Rider & Super Admin Suite', { timeout: 2
     });
   });
 
-  describe('5. Quicker Platform Health & Single Active Store Identity', () => {
-    it('GET /health reports Quicker ecosystem metadata and active store YOGESHWARI_MAIN', async () => {
+  describe('5. Quicker Platform Health & Active Store Identity', () => {
+    it('GET /health reports Quicker ecosystem metadata and active store QUICKER_MAIN', async () => {
       const res = await request(app).get('/health');
       expect(res.status).toBe(200);
       expect(res.body.data.platform).toBe('Quicker');
       expect(res.body.data.service).toBe('quicker-backend');
-      expect(res.body.data.active_store.id).toBe('YOGESHWARI_MAIN');
-      expect(res.body.data.active_store.name).toBe('Yogeshwari Dairy Products');
+      expect(res.body.data.active_store.id).toBe('QUICKER_MAIN');
+      expect(res.body.data.active_store.name).toBe('Quicker Store');
     });
   });
 });

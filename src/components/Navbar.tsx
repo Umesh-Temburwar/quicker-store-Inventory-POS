@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { QuickerStoreLogo } from './Common/QuickerStoreLogo';
 import { useActiveStoreProfile } from '../services/storeProfileService';
-import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useRealtimeStatus } from '../hooks/useRealtimeStatus';
 import { useStore } from '../context/StoreContext';
 import { PLATFORM_BRANDING } from '../config/branding';
+import { canAccessView, getEffectiveUserAccess, getWorkerDisplayRole } from '../lib/permissions';
 import { 
   PanelLeftClose, 
   PanelLeft,
@@ -33,15 +33,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSidebarCollapse,
   isSidebarCollapsed,
   onOpenSettings,
-  onOpenPhotoDatabase,
   onOpenAppDownload,
 }) => {
-  const { t, language } = useLanguage();
   const { user, role, workerProfile, signOut, avatarUrl, hasCustomAvatar } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
   const activeStore = useActiveStoreProfile();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
+  const canViewOnlineOrders = canAccessView('ecommerce-orders', userAccess);
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -70,20 +70,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   const currentUserName =
     typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
       ? user.user_metadata.full_name.trim()
-      : user?.email?.toLowerCase().includes('yogeshwari')
-      ? 'Nikhil Sakhare'
-      : user?.email?.toLowerCase().includes('nilu')
-      ? 'Nilesh Sakhare'
       : role === 'Owner'
       ? 'Shop Owner'
       : 'Store Worker';
 
   const roleLabel =
-    role === 'Owner'
+    userAccess.isOwnerAccount
       ? 'Shop Owner'
-      : workerProfile?.workerCode
-      ? `${workerProfile.staffRole} (${workerProfile.workerCode})`
-      : 'Counter Admin';
+      : workerProfile
+      ? `${workerProfile.counterName ? `${workerProfile.counterName} • ` : ''}${getWorkerDisplayRole(workerProfile.staffRole)}${
+          workerProfile.workerCode ? ` (${workerProfile.workerCode})` : ''
+        }`
+      : 'Store Worker';
 
   return (
     <header className="sticky top-0 z-30 min-h-16 w-full bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-b border-slate-100 sm:border-slate-200 dark:border-[#24352F]/40 shadow-xs shrink-0 transition-colors duration-150 pt-[env(safe-area-inset-top,0px)]">
@@ -183,25 +181,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </div>
 
-          {/* Online Orders Quick Button */}
-          <button
-            type="button"
-            onClick={() => setActiveView('ecommerce-orders')}
-            className={`relative p-2 rounded-xl border transition active:scale-95 cursor-pointer flex items-center justify-center ${
-              activeView === 'ecommerce-orders'
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                : 'bg-white dark:bg-[#131F1B] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border-slate-200/90 dark:border-[#24352F] text-slate-700 dark:text-[#E7F0EC]'
-            }`}
-            title="Online Customer Orders"
-            aria-label="Online Orders"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            {metrics.pendingOnlineOrdersCount && metrics.pendingOnlineOrdersCount > 0 ? (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center animate-pulse shadow-sm">
-                {metrics.pendingOnlineOrdersCount}
-              </span>
-            ) : null}
-          </button>
+          {/* Online Orders Quick Button (Only if permitted) */}
+          {canViewOnlineOrders && (
+            <button
+              type="button"
+              onClick={() => setActiveView('ecommerce-orders')}
+              className={`relative p-2 rounded-xl border transition active:scale-95 cursor-pointer flex items-center justify-center ${
+                activeView === 'ecommerce-orders'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                  : 'bg-white dark:bg-[#131F1B] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border-slate-200/90 dark:border-[#24352F] text-slate-700 dark:text-[#E7F0EC]'
+              }`}
+              title="Online Customer Orders"
+              aria-label="Online Orders"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              {metrics.pendingOnlineOrdersCount && metrics.pendingOnlineOrdersCount > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center animate-pulse shadow-sm">
+                  {metrics.pendingOnlineOrdersCount}
+                </span>
+              ) : null}
+            </button>
+          )}
 
           {/* Profile Button + Dropdown Menu (Theme Change, Photo Database, Settings, Logout) */}
           <div className="relative" ref={profileMenuRef}>
@@ -211,7 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-expanded={isProfileMenuOpen}
               aria-haspopup="menu"
               className="flex items-center gap-1.5 pl-0.5 pr-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-[#1A2A25] dark:hover:bg-[#223630] border border-slate-200/90 dark:border-[#24352F] shadow-2xs transition active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 cursor-pointer"
-              title={`${currentUserName} (${role === 'Owner' ? 'Shop Owner' : 'Admin'})`}
+              title={`${currentUserName} (${roleLabel})`}
             >
               <div className="w-9 h-9 rounded-full p-0.5 border-2 border-amber-400/90 dark:border-amber-400 overflow-hidden bg-white dark:bg-[#131F1B] flex items-center justify-center shrink-0">
                 {role === 'Owner' || hasCustomAvatar ? (
@@ -291,8 +291,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </span>
                   </button>
 
-                  {/* 2. Settings Page */}
-                  {onOpenSettings && (
+                  {/* 2. Settings Page (Shop Owner Only) */}
+                  {onOpenSettings && role === 'Owner' && (workerProfile === null || workerProfile.isStoreOwner) && (
                     <button
                       type="button"
                       role="menuitem"

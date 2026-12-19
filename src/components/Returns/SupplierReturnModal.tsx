@@ -20,7 +20,6 @@ import {
   Eye
 } from 'lucide-react';
 import { exportReportToPDF, printReport, downloadReportPDF, viewReportPDF } from '../../lib/exportUtils';
-import { YDO_LOGO_BASE64 } from '../../assets/logoBase64';
 
 interface SupplierReturnModalProps {
   onClose: () => void;
@@ -129,7 +128,7 @@ export const SupplierReturnModal: React.FC<SupplierReturnModalProps> = ({
 
     return {
       title: `Supplier Return Debit Note (${completedReturn.return_no})`,
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: `${'Debit Note No.'}: ${completedReturn.return_no} | ${'Date'}: ${completedReturn.return_date}`,
       language,
       kpis: [
@@ -166,7 +165,7 @@ export const SupplierReturnModal: React.FC<SupplierReturnModalProps> = ({
           ''
         ]
       },
-      notes: 'Supplier Signature: ___________________ | Authorized Signatory: Yogeshwari Dairy. Debit note amount to be adjusted in next bill or refunded to bank.'
+      notes: 'Supplier Signature: ___________________ | Authorized Signatory: Quicker Store. Debit note amount to be adjusted in next bill or refunded to bank.'
     };
   };
 

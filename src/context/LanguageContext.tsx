@@ -10,7 +10,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Translations = {
   // Brand & General
-  shopName: { en: 'Yogeshwari Dairy Products' },
+  shopName: { en: 'Quicker Store' },
   shopSubtitle: { en: 'Dairy ERP & Inventory Khata System' },
   erpBadge: { en: 'Dairy ERP' },
   dashboard: { en: 'Dashboard' },
@@ -252,7 +252,7 @@ export const TRANSLATIONS: Translations = {
   authFeatureCloudTitle: { en: 'Secure Cloud Sync' },
   authFeatureCloudDesc: { en: 'Supabase PostgreSQL database & RLS security' },
   authEnterpriseGrade: { en: 'Enterprise Grade' },
-  authCopyright: { en: 'Yogeshwari Dairy ERP. All rights reserved.' },
+  authCopyright: { en: 'Quicker Store ERP. All rights reserved.' },
   authSignInTitle: { en: 'Sign in to your account' },
   authSignInSubtitle: { en: 'Enter your credentials to continue' },
   authSignUpTitle: { en: 'Create a new account' },
@@ -264,7 +264,7 @@ export const TRANSLATIONS: Translations = {
   authFullName: { en: 'Full Name' },
   authFullNamePlaceholder: { en: 'e.g. Ramesh Patil' },
   authEmail: { en: 'Email address' },
-  authEmailPlaceholder: { en: 'name@yogeshwaridairy.com' },
+  authEmailPlaceholder: { en: 'name@quickerstore.app' },
   authPassword: { en: 'Password' },
   authPasswordPlaceholder: { en: '••••••••' },
   authRememberMe: { en: 'Remember me' },
@@ -281,8 +281,8 @@ export const TRANSLATIONS: Translations = {
   authRegToggleTitle: { en: 'New Operator Registration' },
   authRegToggleDescOn: { en: 'Registration is OPEN (Visible on login page)' },
   authRegToggleDescOff: { en: 'Registration is HIDDEN & LOCKED (Strict security)' },
-  authRegDisabledAlert: { en: 'New operator registration is currently disabled by Shop Owner Nikhil Sakhare.' },
-  authRegOnlyOwnerAllowed: { en: 'Only Shop Owner Nikhil Sakhare can modify this security setting.' },
+  authRegDisabledAlert: { en: 'New operator registration is currently disabled by the Shop Owner.' },
+  authRegOnlyOwnerAllowed: { en: 'Only the Shop Owner can modify this security setting.' },
   authAlreadyHaveAccount: { en: 'Already have an account?' },
   authGuestMode: { en: 'Continue in Guest / Demo mode' },
   authFooterHelp: { en: 'For technical help or credential access, contact dairy management.' },

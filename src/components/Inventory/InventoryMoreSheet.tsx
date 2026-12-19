@@ -41,11 +41,11 @@ interface InventoryMoreSheetProps {
   onChangeViewMode: (mode: InventoryViewMode) => void;
   onChangeCategory: (category: string) => void;
   onChangeExpiryFilter: (status: ExpiryStatus | 'ALL') => void;
-  onDownloadPDF: () => void;
-  onViewPDF: () => void;
-  onPrintPDF: () => void;
-  onExportCSV: () => void;
-  onOpenPhotoDatabase: () => void;
+  onDownloadPDF?: () => void;
+  onViewPDF?: () => void;
+  onPrintPDF?: () => void;
+  onExportCSV?: () => void;
+  onOpenPhotoDatabase?: () => void;
   onOpenBannersModal?: () => void;
   onOpenBrandLogosModal?: () => void;
 }
@@ -210,70 +210,81 @@ export const InventoryMoreSheet: React.FC<InventoryMoreSheetProps> = ({
           </div>
 
           {/* 4. Secondary Actions (PDF, Print, CSV, Photo Database) */}
+          {(onDownloadPDF || onPrintPDF || onViewPDF || onExportCSV || onOpenPhotoDatabase || onOpenBannersModal || onOpenBrandLogosModal) && (
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#24352F]">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8FA69C]">
               {'Reports & Tools'}
             </span>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onDownloadPDF();
-                }}
-                className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>{'Stock PDF'}</span>
-              </button>
+              {onDownloadPDF && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onDownloadPDF();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{'Stock PDF'}</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onPrintPDF();
-                }}
-                className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Printer className="w-4 h-4 text-slate-500 dark:text-[#8FA69C] shrink-0" />
-                <span>{'Print'}</span>
-              </button>
+              {onPrintPDF && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onPrintPDF();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-slate-500 dark:text-[#8FA69C] shrink-0" />
+                  <span>{'Print'}</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onViewPDF();
-                }}
-                className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Eye className="w-4 h-4 text-slate-500 dark:text-[#8FA69C] shrink-0" />
-                <span>{'View PDF'}</span>
-              </button>
+              {onViewPDF && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onViewPDF();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 text-slate-500 dark:text-[#8FA69C] shrink-0" />
+                  <span>{'View PDF'}</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onExportCSV();
-                }}
-                className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>{'CSV / Excel'}</span>
-              </button>
+              {onExportCSV && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onExportCSV();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{'CSV / Excel'}</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenPhotoDatabase();
-                }}
-                className="col-span-2 min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>{'Photo Database Manager'}</span>
-              </button>
+              {onOpenPhotoDatabase && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPhotoDatabase();
+                  }}
+                  className="col-span-2 min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] hover:bg-slate-100 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{'Photo Database Manager'}</span>
+                </button>
+              )}
 
               {onOpenBannersModal && (
                 <button
@@ -304,6 +315,7 @@ export const InventoryMoreSheet: React.FC<InventoryMoreSheetProps> = ({
               )}
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

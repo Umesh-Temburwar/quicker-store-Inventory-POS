@@ -1858,20 +1858,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const slotStr = localStorage.getItem('ydo_admin_slot');
       const slot: 1 | 2 | null = role === 'Owner' ? null : (slotStr === '2' ? (2 as const) : (1 as const));
 
-      if (userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu') || role === 'Admin' || slot === 1) {
+      if (role === 'Admin' || slot === 1) {
         return {
           role: 'Admin' as UserRole,
           slot: 1 as 1 | 2,
-          email: 'nilusakhare2003@gmail.com',
-          name: 'Nilesh Sakhare',
+          email: userEmail || 'staff@quickerstore.app',
+          name: 'Counter Admin',
           counter: 'Counter 1 - Main Billing'
         };
       } else {
         return {
           role: 'Owner' as UserRole,
           slot: null,
-          email: 'yogeshwaridairy9896@gmail.com',
-          name: 'Nikhil Sakhare',
+          email: userEmail || 'owner@quickerstore.app',
+          name: 'Shop Owner',
           counter: 'Owner Master Counter'
         };
       }
@@ -1879,8 +1879,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { 
         role: 'Admin' as UserRole, 
         slot: 1 as 1 | 2, 
-        email: 'nilusakhare2003@gmail.com',
-        name: 'Nilesh Sakhare', 
+        email: 'staff@quickerstore.app',
+        name: 'Counter Admin', 
         counter: 'Counter 1 - Main Billing' 
       };
     }

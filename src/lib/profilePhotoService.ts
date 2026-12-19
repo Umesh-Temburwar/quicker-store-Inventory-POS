@@ -75,7 +75,7 @@ export const getCachedProfileAvatar = (email?: string | null, role?: string | nu
 
 export const getCachedOwnerAvatar = (): string | null => {
   const cache = readAvatarCache();
-  return cache['yogeshwaridairy9896@gmail.com'] || cache['role:owner'] || null;
+  return cache['role:owner'] || null;
 };
 
 export const setCachedProfileAvatar = (

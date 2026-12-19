@@ -191,7 +191,7 @@ export const OnlineOrdersManager: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
-              Real-time customer orders from Yogeshwari Dairy E-Commerce
+              Real-time customer orders from Quicker Store E-Commerce
             </p>
           </div>
         </div>
@@ -375,7 +375,7 @@ export const OnlineOrdersManager: React.FC = () => {
                       </a>
                       <a
                         href={`https://wa.me/91${order.customer_phone}?text=${encodeURIComponent(
-                          `Namaste ${order.customer_name}, regarding your Yogeshwari Dairy Order #${order.order_no}: `
+                          `Hello ${order.customer_name}, regarding your Quicker Store Order #${order.order_no}: `
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -618,8 +618,8 @@ export const OnlineOrdersManager: React.FC = () => {
         <div className="fixed inset-0 z-[120] bg-black/60 flex items-center justify-center p-3 animate-fadeIn">
           <div className="bg-white rounded-2xl max-w-xs w-full p-4 text-slate-900 shadow-2xl space-y-3 text-xs font-mono">
             <div className="text-center border-b pb-2">
-              <h3 className="font-black text-sm uppercase">YOGESHWARI DAIRY PRODUCTS</h3>
-              <p className="text-[10px] text-slate-500">Ambajogai (M.S.) | Online Delivery</p>
+              <h3 className="font-black text-sm uppercase">QUICKER STORE</h3>
+              <p className="text-[10px] text-slate-500">Online Store Delivery</p>
               <p className="text-[11px] font-bold mt-1">Order #{printSlipOrder.order_no}</p>
             </div>
 

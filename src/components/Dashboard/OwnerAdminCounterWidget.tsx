@@ -99,18 +99,17 @@ export const OwnerAdminCounterWidget: React.FC = () => {
     const nextState = !isRegistrationAllowed;
     setIsTogglingReg(true);
     try {
-      await setRegistrationSetting(nextState, 'Owner', 'yogeshwaridairy9896@gmail.com', 'Nikhil Sakhare (Shop Owner)');
+      await setRegistrationSetting(nextState, 'Owner', 'owner@quickerstore.app', 'Shop Owner');
       setIsRegistrationAllowed(nextState);
     } finally {
       setIsTogglingReg(false);
     }
   };
 
-  // Calculate Metrics for Admin 1 (Nilesh Sakhare - Counter 1)
+  // Calculate Metrics for Counter 1 (Billing Counter)
   const admin1Sales = useMemo(() => {
-    return sales.filter(s => 
-      s.admin_slot === 1 || 
-      s.created_by_email === 'nilusakhare2003@gmail.com' || 
+    return sales.filter(s =>
+      s.admin_slot === 1 ||
       (!s.admin_slot && s.created_by_role !== 'Owner')
     );
   }, [sales]);
@@ -148,9 +147,9 @@ export const OwnerAdminCounterWidget: React.FC = () => {
       const alreadyLogged = list.some(a => a.reference_id === s.invoice_no);
       if (!alreadyLogged) {
         const itemsText = s.items ? s.items.map(i => `${i.product_name} (${i.quantity} ${i.unit})`).join(', ') : 'Product Sale';
-        const isOwner = s.created_by_role === 'Owner' || s.created_by_email === 'yogeshwaridairy9896@gmail.com';
+        const isOwner = s.created_by_role === 'Owner';
         const defaultSlot = s.admin_slot ?? (isOwner ? undefined : 1);
-        const defaultName = s.created_by_name || (isOwner ? 'Nikhil Sakhare' : 'Nilesh Sakhare');
+        const defaultName = s.created_by_name || (isOwner ? 'Shop Owner' : 'Counter Admin');
         const defaultCounter = s.counter_name || (isOwner ? 'Owner Master Counter' : 'Counter 1 - Main Billing');
 
         list.push({
@@ -180,7 +179,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
       if (!alreadyLogged) {
         list.push({
           id: 'gen-pur-' + p.id,
-          admin_name: 'Nikhil Sakhare',
+          admin_name: 'Shop Owner',
           admin_email: '',
           admin_role: 'Owner',
           counter_name: 'Owner Master Counter',
@@ -204,7 +203,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
       if (!alreadyLogged) {
         list.push({
           id: 'gen-dmg-' + d.id,
-          admin_name: 'Nilesh Sakhare',
+          admin_name: 'Counter Admin',
           admin_email: '',
           admin_role: 'Admin',
           admin_slot: 1,
@@ -227,7 +226,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
   const filteredActivities = useMemo(() => {
     return allActivitiesStream.filter(act => {
       if (activeTabFilter === 'admin1') {
-        const isAdm1 = act.admin_slot === 1 || act.admin_name?.toLowerCase().includes('nilesh');
+        const isAdm1 = act.admin_slot === 1 || act.admin_role === 'Admin';
         if (!isAdm1) return false;
       }
       if (activeTabFilter === 'sales') {
@@ -324,14 +323,14 @@ export const OwnerAdminCounterWidget: React.FC = () => {
               <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400/80 bg-white dark:bg-[#1A2A25] shrink-0">
                 <img 
                   src={ownerAvatarUrl} 
-                  alt="Nikhil Sakhare" 
+                  alt="Shop Owner" 
                   className="w-full h-full object-cover" 
                 />
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-black text-slate-900 dark:text-white text-sm sm:text-base">
-                    Nikhil Sakhare
+                    Shop Owner
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60">
                     👑 Shop Owner
@@ -374,7 +373,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
           {/* b) Operator cards: Horizontally scrollable snap row (~280px wide each) */}
           <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x py-1">
 
-            {/* Operator 1: Nilesh Sakhare (Counter 1) */}
+            {/* Operator 1: Counter 1 */}
             <div className="w-[280px] shrink-0 snap-start bg-slate-50/80 dark:bg-[#1A2A25] rounded-2xl p-3.5 border border-slate-200/80 dark:border-[#24352F] space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -384,7 +383,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-slate-900 dark:text-white text-xs truncate">
-                        Nilesh Sakhare
+                        Counter Staff
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
                         Admin 1
@@ -428,7 +427,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
               </div>
             </div>
 
-            {/* Operator 2: Yogeshwari Dairy (Total Store) */}
+            {/* Operator 2: Store Total */}
             <div className="w-[280px] shrink-0 snap-start bg-slate-50/80 dark:bg-[#1A2A25] rounded-2xl p-3.5 border border-slate-200/80 dark:border-[#24352F] space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -438,7 +437,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-slate-900 dark:text-white text-xs truncate">
-                        Yogeshwari Dairy
+                        Quicker Store
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
                         Total
@@ -530,7 +529,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                   {[
                     { id: 'all', label: 'All Records' },
-                    { id: 'admin1', label: 'Nilesh (Counter 1)' },
+                    { id: 'admin1', label: 'Counter 1' },
                     { id: 'sales', label: 'Sales' },
                     { id: 'inventory', label: 'Inventory' },
                   ].map(tab => (
@@ -562,7 +561,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
                     activitiesToShow.map((act) => {
                       const { imageUrl, cleanDetails } = extractImageAndClean(act.details);
                       const isOwnerAct = act.admin_role === 'Owner';
-                      const operatorName = act.admin_name || (isOwnerAct ? 'Nikhil Sakhare' : 'Nilesh Sakhare');
+                      const operatorName = act.admin_name || (isOwnerAct ? 'Shop Owner' : 'Counter Admin');
 
                       return (
                         <div

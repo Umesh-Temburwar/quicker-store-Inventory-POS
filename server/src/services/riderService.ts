@@ -53,7 +53,7 @@ export const getRiderProfile = async (actorId: string, actorEmail: string, fullN
   return {
     id: actorId,
     profile_id: actorId,
-    full_name: fullName || 'Yogeshwari Delivery Partner',
+    full_name: fullName || 'Quicker Delivery Partner',
     email: actorEmail,
     duty_status: 'ONLINE',
     is_active: true,

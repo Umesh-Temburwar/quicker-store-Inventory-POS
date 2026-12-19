@@ -50,6 +50,8 @@ import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
 import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
+import { useAuth } from '../../context/AuthContext';
+import { getEffectiveUserAccess } from '../../lib/permissions';
 import { supabase } from '../../lib/supabase';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 
@@ -83,6 +85,10 @@ export const ProductList: React.FC<ProductListProps> = ({
   onOpenAddProduct,
   onEditProduct
 }) => {
+  const { role, workerProfile } = useAuth();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
+  const isOwnerUi = userAccess.hasOwnerUiAccess;
+  const canEditStock = userAccess.hasOwnerUiAccess || userAccess.permissions.inventory_edit;
   const {
     products,
     batches,
@@ -993,15 +999,17 @@ export const ProductList: React.FC<ProductListProps> = ({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenAddProduct}
-              aria-label="Add new product"
-              className="h-9 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-transform cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>{'Add'}</span>
-            </button>
+            {canEditStock && (
+              <button
+                type="button"
+                onClick={onOpenAddProduct}
+                aria-label="Add new product"
+                className="h-9 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-transform cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>{'Add'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1162,7 +1170,7 @@ export const ProductList: React.FC<ProductListProps> = ({
             {'Try clearing your search or filters, or add a new product to your shop inventory.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {/^\d{5,}$/.test(searchQuery.trim()) && !isSearchingOnline && (
+            {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && !isSearchingOnline && (
               <button
                 type="button"
                 onClick={() => {
@@ -1187,14 +1195,16 @@ export const ProductList: React.FC<ProductListProps> = ({
                 {'Clear filters'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenAddProduct}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{'Add Product'}</span>
-            </button>
+            {canEditStock && (
+              <button
+                type="button"
+                onClick={onOpenAddProduct}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{'Add Product'}</span>
+              </button>
+            )}
           </div>
         </div>
       ) : viewMode === 'cards' ? (
@@ -1209,8 +1219,9 @@ export const ProductList: React.FC<ProductListProps> = ({
               isFlashing={flashingProductId === prod.id}
               onOpenDetail={handleOpenDetail}
               onPreviewImage={setPreviewImageProduct}
-              onEditProduct={onEditProduct}
-              onDeleteProduct={handleDeleteProduct}
+              onEditProduct={canEditStock ? onEditProduct : undefined}
+              onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+              canEditStock={canEditStock}
             />
           ))}
         </div>
@@ -1226,8 +1237,9 @@ export const ProductList: React.FC<ProductListProps> = ({
               isFlashing={flashingProductId === prod.id}
               onOpenDetail={handleOpenDetail}
               onPreviewImage={setPreviewImageProduct}
-              onEditProduct={onEditProduct}
-              onDeleteProduct={handleDeleteProduct}
+              onEditProduct={canEditStock ? onEditProduct : undefined}
+              onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+              canEditStock={canEditStock}
             />
           ))}
         </div>
@@ -1239,11 +1251,11 @@ export const ProductList: React.FC<ProductListProps> = ({
                 <tr>
                   <th className="px-4 py-3">{t('productNameCol')}</th>
                   <th className="px-3 py-3">{t('categoryCol')}</th>
-                  <th className="px-3 py-3 text-right">{t('costPriceCol')}</th>
+                  {isOwnerUi && <th className="px-3 py-3 text-right">{t('costPriceCol')}</th>}
                   <th className="px-3 py-3 text-right">{t('sellingPriceCol')}</th>
                   <th className="px-4 py-3 text-center">{t('currentStockCol')}</th>
-                  <th className="px-3 py-3 text-center">Adjust</th>
-                  <th className="px-4 py-3 text-right">{t('actionsCol')}</th>
+                  {canEditStock && <th className="px-3 py-3 text-center">Adjust</th>}
+                  {canEditStock && <th className="px-4 py-3 text-right">{t('actionsCol')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#24352F]">
@@ -1281,9 +1293,11 @@ export const ProductList: React.FC<ProductListProps> = ({
                         </div>
                       </td>
                       <td className="px-3 py-2.5 text-slate-600 dark:text-[#8FA69C]">{prod.category}</td>
-                      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-[#8FA69C] tabular-nums">
-                        ₹{prod.purchase_price}
-                      </td>
+                      {isOwnerUi && (
+                        <td className="px-3 py-2.5 text-right text-slate-600 dark:text-[#8FA69C] tabular-nums">
+                          ₹{prod.purchase_price}
+                        </td>
+                      )}
                       <td className="px-3 py-2.5 text-right font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         ₹{getEffectiveSellingPrice(prod)}
                       </td>
@@ -1313,6 +1327,7 @@ export const ProductList: React.FC<ProductListProps> = ({
                           </button>
                         </div>
                       </td>
+                      {canEditStock && (
                       <td className="px-3 py-2.5 text-center">
                         <div
                           className="inline-flex items-center gap-1"
@@ -1337,31 +1352,34 @@ export const ProductList: React.FC<ProductListProps> = ({
                           </button>
                         </div>
                       </td>
-                      <td
-                        className="px-4 py-2.5 text-right space-x-1 whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onEditProduct(prod)}
-                          aria-label={`Edit ${displayName}`}
-                          className="p-1.5 rounded-lg text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
+                      )}
+                      {canEditStock && (
+                        <td
+                          className="px-4 py-2.5 text-right space-x-1 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`Delete "${displayName}"?`)) {
-                              handleDeleteProduct(prod);
-                            }
-                          }}
-                          aria-label={`Delete ${displayName}`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
+                          <button
+                            type="button"
+                            onClick={() => onEditProduct(prod)}
+                            aria-label={`Edit ${displayName}`}
+                            className="p-1.5 rounded-lg text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Delete "${displayName}"?`)) {
+                                handleDeleteProduct(prod);
+                              }
+                            }}
+                            aria-label={`Delete ${displayName}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1426,9 +1444,10 @@ export const ProductList: React.FC<ProductListProps> = ({
         onConfirmAdjust={handleConfirmStockAdjust}
         onOpenFullStockIn={(prod) => setSelectedProductForStockIn(prod)}
         onOpenBatches={(prod) => setSelectedProductForBatches(prod)}
-        onEdit={onEditProduct}
-        onDelete={handleDeleteProduct}
+        onEdit={canEditStock ? onEditProduct : undefined}
+        onDelete={canEditStock ? handleDeleteProduct : undefined}
         onPreviewImage={(prod) => setPreviewImageProduct(prod)}
+        canEditStock={canEditStock}
       />
 
       {/* MORE OPTIONS SHEET (View Mode, Category, Expiry, PDF, Print, CSV, Photo DB) */}
@@ -1443,29 +1462,33 @@ export const ProductList: React.FC<ProductListProps> = ({
         onChangeViewMode={setViewMode}
         onChangeCategory={setSelectedCategory}
         onChangeExpiryFilter={setSelectedExpiryFilter}
-        onDownloadPDF={() => downloadReportPDF(getStockReportPayload())}
-        onViewPDF={() => viewReportPDF(getStockReportPayload())}
-        onPrintPDF={() => printReport(getStockReportPayload())}
-        onExportCSV={() => {
-          const scopeParts: string[] = [];
-          if (activeTab === 'LOW_STOCK') scopeParts.push('Low Stock Items');
-          else if (activeTab === 'OUT_OF_STOCK') scopeParts.push('Out of Stock');
-          else if (activeTab === 'EXPIRING') scopeParts.push('Expiring Soon');
-          else if (activeTab === 'ALL') scopeParts.push('All Loaded Catalog');
-          else scopeParts.push('Current Stock');
+        onDownloadPDF={isOwnerUi ? () => downloadReportPDF(getStockReportPayload()) : undefined}
+        onViewPDF={isOwnerUi ? () => viewReportPDF(getStockReportPayload()) : undefined}
+        onPrintPDF={isOwnerUi ? () => printReport(getStockReportPayload()) : undefined}
+        onExportCSV={
+          isOwnerUi
+            ? () => {
+                const scopeParts: string[] = [];
+                if (activeTab === 'LOW_STOCK') scopeParts.push('Low Stock Items');
+                else if (activeTab === 'OUT_OF_STOCK') scopeParts.push('Out of Stock');
+                else if (activeTab === 'EXPIRING') scopeParts.push('Expiring Soon');
+                else if (activeTab === 'ALL') scopeParts.push('All Loaded Catalog');
+                else scopeParts.push('Current Stock');
 
-          if (selectedCategory !== 'All') scopeParts.push(`Category: ${selectedCategory}`);
-          if (debouncedQuery.length > 0) scopeParts.push(`Search: ${debouncedQuery}`);
+                if (selectedCategory !== 'All') scopeParts.push(`Category: ${selectedCategory}`);
+                if (debouncedQuery.length > 0) scopeParts.push(`Search: ${debouncedQuery}`);
 
-          exportInventoryToExcel({
-            products: filteredProducts,
-            scopeLabel: scopeParts.join(' | '),
-            filenamePrefix: 'Yogeshwari_Dairy_Inventory'
-          });
-        }}
-        onOpenPhotoDatabase={() => setShowImageManager(true)}
-        onOpenBannersModal={() => setShowBannersManager(true)}
-        onOpenBrandLogosModal={() => setShowBrandLogosModal(true)}
+                exportInventoryToExcel({
+                  products: filteredProducts,
+                  scopeLabel: scopeParts.join(' | '),
+                  filenamePrefix: 'Quicker_Store_Inventory'
+                });
+              }
+            : undefined
+        }
+        onOpenPhotoDatabase={isOwnerUi ? () => setShowImageManager(true) : undefined}
+        onOpenBannersModal={isOwnerUi ? () => setShowBannersManager(true) : undefined}
+        onOpenBrandLogosModal={isOwnerUi ? () => setShowBrandLogosModal(true) : undefined}
       />
 
       {/* EXISTING MODALS (PRESERVED 100% UNCHANGED) */}
@@ -1569,17 +1592,19 @@ export const ProductList: React.FC<ProductListProps> = ({
           setSelectedCategory('All');
         }}
         extraOptions={
-          <button
-            type="button"
-            onClick={() => {
-              setShowBrandSheet(false);
-              setShowBrandLogosModal(true);
-            }}
-            className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-bold text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer active:scale-95"
-          >
-            <Tag className="w-4 h-4 text-emerald-600" />
-            <span>⚙️ Manage Brand Master &amp; Logos</span>
-          </button>
+          isOwnerUi ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowBrandSheet(false);
+                setShowBrandLogosModal(true);
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-bold text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer active:scale-95"
+            >
+              <Tag className="w-4 h-4 text-emerald-600" />
+              <span>⚙️ Manage Brand Master &amp; Logos</span>
+            </button>
+          ) : undefined
         }
       />
 

@@ -58,7 +58,7 @@ export const LoginPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // Registration toggle state (Controlled dynamically by Shop Owner Nikhil Sakhare)
+  // Registration toggle state (Controlled dynamically by Shop Owner)
   const [isRegistrationEnabled, setIsRegistrationEnabled] = useState<boolean>(() => isRegistrationAllowedSync());
 
   // Listen to registration toggle changes (real-time & cloud sync)
@@ -216,7 +216,7 @@ export const LoginPage: React.FC = () => {
           );
         } else if (msg.includes('Database error') || msg.includes('finding user')) {
           setFormError(
-            'Server database error. Please sign in directly from the "Sign In" tab (Owner: 04092026@Nikhil / Admin: 04092026@Nilesh).'
+            'Server database error. Please sign in directly from the "Sign In" tab.'
           );
         } else {
           setFormError(msg || t('authInvalidCredentials'));
@@ -328,7 +328,7 @@ export const LoginPage: React.FC = () => {
             <source srcSet="/YDP.webp" type="image/webp" />
             <img
               src="/YDP.jpg"
-              alt="Yogeshwari Dairy Products Store"
+              alt="Quicker Store Platform"
               loading="eager"
               decoding="async"
               className="w-full h-full object-cover object-center"

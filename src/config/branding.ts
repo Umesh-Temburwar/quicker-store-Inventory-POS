@@ -1,6 +1,5 @@
 /**
  * Centralized Quicker Quick-Commerce Ecosystem Branding Configuration
- * Registered single active store remains Yogeshwari Dairy Products (YOGESHWARI_MAIN).
  */
 export const PLATFORM_BRANDING = {
   ecosystemName: 'Quicker',
@@ -39,11 +38,11 @@ export const PLATFORM_BRANDING = {
     },
   },
   activeStore: {
-    id: 'YOGESHWARI_MAIN',
-    name: 'Yogeshwari Dairy Products',
-    shortName: 'Yogeshwari Dairy',
-    city: 'Ambajogai',
-    pincode: '431517',
-    isSingleActiveStore: true,
+    id: 'QUICKER_MAIN',
+    name: 'Quicker Store',
+    shortName: 'Quicker Store',
+    city: 'India',
+    pincode: '',
+    isSingleActiveStore: false,
   },
 } as const;

@@ -140,7 +140,7 @@ export function snoozeUpdatePrompt(versionName: string): void {
 export function startAppUpdate(apkUrl: string): void {
   if (typeof window === 'undefined') return;
 
-  const targetUrl = apkUrl || 'https://yogeshwari-dairy-shop.vercel.app/downloads/yogeshwari-dairy.apk';
+  const targetUrl = apkUrl || 'https://quicker-store.vercel.app/downloads/quicker-store.apk';
 
   if (isNativePlatform()) {
     // In Capacitor Android: Open system browser via native plugin to download APK
@@ -152,7 +152,7 @@ export function startAppUpdate(apkUrl: string): void {
     // In Web / PWA: Trigger direct file download
     const anchor = document.createElement('a');
     anchor.href = targetUrl;
-    anchor.setAttribute('download', 'yogeshwari-dairy.apk');
+    anchor.setAttribute('download', 'quicker-store.apk');
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     document.body.appendChild(anchor);
