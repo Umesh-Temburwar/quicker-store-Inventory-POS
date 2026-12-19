@@ -164,6 +164,14 @@ export const FALLBACK_CATEGORIES: CategoryRecord[] = [
 
 let cachedCategories: CategoryRecord[] | null = null;
 
+export const clearCategoriesCache = (): void => {
+  cachedCategories = null;
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(CATEGORIES_CACHE_KEY);
+  } catch {}
+};
+
 const loadLocalCache = (): CategoryRecord[] => {
   if (cachedCategories) return cachedCategories;
   if (typeof window === 'undefined') return FALLBACK_CATEGORIES;
@@ -215,7 +223,11 @@ export const fetchCategories = async (forceRefresh = false): Promise<CategoryRec
       return initialList;
     }
 
-    if (data && data.length > 0) {
+    if (!error && data) {
+      if (data.length === 0) {
+        saveLocalCache([]);
+        return [];
+      }
       // Merge with default fallback images if image_url is missing
       const merged: CategoryRecord[] = (data as CategoryRecord[]).map((cat) => ({
         ...cat,

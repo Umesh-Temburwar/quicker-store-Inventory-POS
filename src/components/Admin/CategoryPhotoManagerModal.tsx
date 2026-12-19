@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Layers,
@@ -160,25 +161,25 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
     reader.readAsDataURL(file);
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-white dark:bg-[#131F1B] rounded-3xl border border-slate-200 dark:border-[#24352F] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-view-enter">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+      <div className="relative w-full h-dvh sm:h-[92dvh] sm:max-w-6xl bg-white dark:bg-[#131F1B] rounded-none sm:rounded-3xl border-0 sm:border border-slate-200 dark:border-[#24352F] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#24352F] flex items-center justify-between shrink-0 bg-slate-50/70 dark:bg-[#1A2A25]/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-[#24352F] flex items-center justify-between gap-2 shrink-0 bg-slate-50/70 dark:bg-[#1A2A25]/50 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] sm:pt-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
               <Layers className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                Category Photos & Custom URLs
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                <span className="truncate">Category Photos &amp; Custom URLs</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shrink-0">
                   E-Commerce Sync
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
                 Update category cover photos for the customer e-commerce store and POS billing counter
               </p>
             </div>
@@ -186,7 +187,7 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#24352F] transition cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#24352F] transition cursor-pointer shrink-0"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -195,14 +196,14 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
 
         {/* Success Toast */}
         {saveSuccessMessage && (
-          <div className="mx-5 mt-3 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 animate-bounce">
+          <div className="mx-4 sm:mx-5 mt-3 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 shrink-0 animate-bounce">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{saveSuccessMessage}</span>
           </div>
         )}
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-6 flex-1 min-h-0">
           {/* Active Category Photo Editor (When category is selected) */}
           {selectedCategory && (
             <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-[#1A2A25] border-2 border-emerald-500/40 shadow-sm space-y-4">
@@ -357,7 +358,7 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search category (उदा. Milk, पनीर, Ghee)..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white text-xs font-medium focus:ring-0 focus:border-slate-300 dark:focus:border-[#344A42] focus:outline-none"
               />
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             </div>
@@ -429,7 +430,7 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] flex items-center justify-between shrink-0 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-3">
           <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
             All custom photos automatically reflect in customer e-commerce app and counter billing bar.
           </p>
@@ -442,6 +443,7 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

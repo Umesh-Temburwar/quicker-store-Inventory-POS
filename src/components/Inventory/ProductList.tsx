@@ -208,12 +208,15 @@ export const ProductList: React.FC<ProductListProps> = ({
           }
         } else if (supabase) {
           const safeQ = q.replace(/[%_]/g, '');
-          const { data, error } = await supabase
+          let searchQ = supabase
             .from('products')
             .select(PRODUCT_SELECT_COLS)
             .or(`name.ilike.%${safeQ}%,brand.ilike.%${safeQ}%`)
-            .limit(PAGE_SIZE)
-            .abortSignal(controller.signal);
+            .limit(PAGE_SIZE);
+          if (workerProfile?.storeId) {
+            searchQ = searchQ.eq('store_id', workerProfile.storeId);
+          }
+          const { data, error } = await searchQ.abortSignal(controller.signal);
 
           if (!cancelled) {
             if (!error && data) {
@@ -238,7 +241,7 @@ export const ProductList: React.FC<ProductListProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [debouncedQuery]);
+  }, [debouncedQuery, workerProfile?.storeId]);
 
   const isServerPagedTab =
     (activeTab === 'ALL' || activeTab === 'OUT_OF_STOCK') && debouncedQuery.length === 0;
@@ -264,6 +267,9 @@ export const ProductList: React.FC<ProductListProps> = ({
           .order('id', { ascending: true })
           .range(0, PAGE_SIZE - 1);
 
+        if (workerProfile?.storeId) {
+          query = query.eq('store_id', workerProfile.storeId);
+        }
         if (activeTab === 'OUT_OF_STOCK') {
           query = query.lte('stock_quantity', 0);
         }
@@ -292,7 +298,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isServerPagedTab, activeTab, selectedCategory, selectedBrand]);
+  }, [isServerPagedTab, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId]);
 
   const handleLoadMorePaged = useCallback(async () => {
     if (!supabase || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
@@ -305,6 +311,10 @@ export const ProductList: React.FC<ProductListProps> = ({
         .order('name', { ascending: true })
         .order('id', { ascending: true })
         .range(pagedOffset, pagedOffset + PAGE_SIZE - 1);
+
+      if (workerProfile?.storeId) {
+        query = query.eq('store_id', workerProfile.storeId);
+      }
 
       if (activeTab === 'OUT_OF_STOCK') {
         query = query.lte('stock_quantity', 0);
@@ -1433,21 +1443,20 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       )}
 
-      {/* STICKY BOTTOM STOCK SCAN CTA */}
-      <div className="fixed right-3.5 sm:right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+4.6rem)] lg:bottom-5 z-30 flex items-center gap-2 pointer-events-none">
-        <button
-          type="button"
-          onClick={() => {
-            unlockAudioFeedback();
-            setShowBarcodeScanner(true);
-          }}
-          aria-label="Scan barcode for stock lookup or stock in"
-          className="pointer-events-auto h-11 px-4 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl shadow-emerald-950/25 border border-emerald-500/30 flex items-center gap-2 text-xs font-bold active:scale-95 transition-transform cursor-pointer"
-        >
-          <Barcode className="w-4 h-4 shrink-0" />
-          <span>Scan Stock</span>
-        </button>
-      </div>
+      {/* FLOATING ACTION BUTTON (FAB): Barcode Scan (Bottom Right, above Mobile Bottom Nav) */}
+      <button
+        type="button"
+        onClick={() => {
+          unlockAudioFeedback();
+          setShowBarcodeScanner(true);
+        }}
+        aria-label="Scan barcode for stock lookup or stock in"
+        title="Scan Barcode"
+        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] lg:bottom-6 lg:right-6 z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+      >
+        <Barcode className="w-6 h-6 shrink-0" />
+        <span className="hidden sm:inline">Scan</span>
+      </button>
 
       {/* PRODUCT DETAIL & STOCK STEPPER BOTTOM SHEET */}
       <ProductDetailBottomSheet

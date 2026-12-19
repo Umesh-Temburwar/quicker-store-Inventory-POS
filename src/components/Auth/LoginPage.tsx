@@ -17,18 +17,11 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  ShieldCheck,
   CheckCircle2,
-  Sparkles,
   Sun,
   Moon,
   AlertCircle,
-  Layers,
-  Clock,
-  ReceiptIndianRupee,
-  Loader2,
-  ShoppingBag,
-  KeyRound
+  Loader2
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
@@ -102,7 +95,6 @@ export const LoginPage: React.FC = () => {
   type SignUpFormData = z.infer<typeof signUpSchema>;
   type ForgotFormData = z.infer<typeof forgotSchema>;
 
-  // React Hook Form for Sign In
   const {
     register: registerSignIn,
     handleSubmit: handleSignInSubmit,
@@ -117,7 +109,6 @@ export const LoginPage: React.FC = () => {
     }
   });
 
-  // React Hook Form for Create Account
   const {
     register: registerSignUp,
     handleSubmit: handleSignUpSubmit,
@@ -134,7 +125,6 @@ export const LoginPage: React.FC = () => {
     }
   });
 
-  // React Hook Form for Forgot Password
   const {
     register: registerForgot,
     handleSubmit: handleForgotSubmit,
@@ -256,7 +246,7 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  // Google OAuth (Gmail) Sign-In
+  // Google OAuth Sign-In
   const handleGoogleSignIn = async () => {
     setFormError(null);
     setFormSuccess(null);
@@ -305,46 +295,45 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f8fafc] dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] transition-colors selection:bg-emerald-500 selection:text-white font-sans relative">
+    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#F7F6F2] dark:bg-[#101214] text-stone-900 dark:text-stone-100 transition-colors selection:bg-emerald-700 selection:text-white font-sans relative">
       {/* Accessibility Skip-To-Form Link */}
       <a
         href="#auth-form-card"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-stone-900 text-white rounded-md text-xs font-semibold"
       >
         {t('authSkipToForm')}
       </a>
 
       {/* ============================================================ */}
-      {/* PRE-LOGIN HEADER BAR                                         */}
+      {/* MINIMAL UTILITY TOP BAR                                      */}
       {/* ============================================================ */}
-      <header className="sticky top-0 z-30 h-16 w-full bg-white/90 dark:bg-[#0B1210]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1E2E28]">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 h-14 w-full bg-[#F7F6F2]/95 dark:bg-[#101214]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <QuickerStoreLogo size="sm" showWordmark={false} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white tracking-tight truncate">
-                  {PLATFORM_BRANDING.appName}
-                </span>
-                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/40 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                  {PLATFORM_BRANDING.appSubtitle}
-                </span>
-              </div>
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="font-bold text-base text-stone-900 dark:text-stone-100 tracking-tight truncate">
+                {PLATFORM_BRANDING.appName}
+              </span>
+              <span className="hidden sm:inline text-xs text-stone-500 dark:text-stone-400">
+                / Retail POS &amp; Inventory
+              </span>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0" aria-label="Pre-login navigation">
+          <nav className="flex items-center gap-1 sm:gap-2 shrink-0" aria-label="Pre-login navigation">
             <div className="hidden md:flex items-center gap-1 mr-1">
               {[
-                { id: 'features', label: 'Features' },
+                { id: 'features', label: 'Modules' },
+                { id: 'showcase', label: 'Counter Setup' },
                 { id: 'workflow', label: 'Workflow' },
-                { id: 'security', label: 'Security' }
+                { id: 'security', label: 'Access Control' }
               ].map((nav) => (
                 <button
                   key={nav.id}
                   type="button"
                   onClick={() => scrollToSection(nav.id)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-[#9CB2A8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#16241F] transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 transition-colors cursor-pointer"
                 >
                   {nav.label}
                 </button>
@@ -354,278 +343,165 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              className="w-10 h-10 rounded-xl text-slate-600 dark:text-[#8FA69C] hover:bg-slate-100 dark:hover:bg-[#16241F] border border-slate-200/80 dark:border-[#24352F] transition-transform active:scale-95 flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 rounded-md text-stone-600 dark:text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 transition-colors flex items-center justify-center cursor-pointer"
               aria-label={t('authToggleTheme')}
               title={t('authToggleTheme')}
             >
               {resolvedTheme === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" />
               ) : (
-                <Moon className="w-4 h-4 text-slate-700" />
+                <Moon className="w-4 h-4 text-stone-700" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={focusLoginForm}
-              className="h-10 px-3.5 sm:px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-xs"
-            >
-              <span>Store Login</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </nav>
         </div>
       </header>
 
       {/* ============================================================ */}
-      {/* HERO + INTEGRATED SIGN IN WORKSPACE (IMAGE-FREE VECTOR UI)   */}
+      {/* ARCHITECTURAL SPLIT AUTH + STORE WORKSPACE                   */}
       {/* ============================================================ */}
-      <main className="relative overflow-hidden">
-        {/* Clean Ambient Gradient Background (No Shop Photo) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 blur-3xl" />
-          <div className="absolute top-1/3 -right-24 w-96 h-96 rounded-full bg-teal-500/10 dark:bg-teal-500/10 blur-3xl" />
-        </div>
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* LEFT: Clean SaaS Pre-Login Hero + Capability Cards */}
-          <div className="lg:col-span-7 space-y-6 order-2 lg:order-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t('authErpBadge')}</span>
-            </div>
-
-            <div className="space-y-3">
-              <h1 className="text-3xl sm:text-4xl xl:text-[42px] font-black tracking-tight text-slate-900 dark:text-white leading-[1.15]">
-                {t('authHeadline')}
-              </h1>
-              <p className="text-sm sm:text-base text-slate-600 dark:text-[#9CB2A8] leading-relaxed max-w-2xl">
-                {t('authDescription')}
-              </p>
-            </div>
-
-            {/* Clean 2x2 Capability Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="p-4 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] shadow-2xs space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-100/90 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {t('authFeatureBatchTitle')}
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                  {t('authFeatureBatchDesc')}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] shadow-2xs space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-amber-100/90 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {t('authFeatureFefoTitle')}
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                  {t('authFeatureFefoDesc')}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] shadow-2xs space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-teal-100/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                    <ReceiptIndianRupee className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {t('authFeatureBillingTitle')}
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                  {t('authFeatureBillingDesc')}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] shadow-2xs space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-sky-100/90 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Online Orders &amp; Dispatch
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                  Counter alarm alerts, FEFO picking, rider assignment &amp; live GPS routes
-                </p>
-              </div>
-            </div>
-
-            {/* Active Store & Security Highlights Row */}
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-600 dark:text-[#9CB2A8]">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] font-semibold">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>{t('authEnterpriseGrade')}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] font-semibold">
-                <KeyRound className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Owner &amp; Worker ID Access</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>SHA-256 Passcode Gate</span>
-              </span>
-            </div>
-          </div>
-
-          {/* RIGHT: Clean Sign In Card (Primary Interactive Entry) */}
-          <div className="lg:col-span-5 order-1 lg:order-2 flex justify-center">
-            <div
-              id="auth-form-card"
-              className="w-full max-w-[430px] bg-white dark:bg-[#131F1B] rounded-3xl p-5 sm:p-7 border border-slate-200/90 dark:border-[#24352F] shadow-xl transition-all"
-            >
-              {/* Clean Brand Header */}
-              <div className="mb-5 text-center">
-                <div className="flex justify-center mb-2.5">
-                  <QuickerStoreLogo size="lg" showWordmark={false} />
-                </div>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                  {PLATFORM_BRANDING.appName}
-                </h2>
-                <span className="inline-block px-2.5 py-0.5 mt-1 rounded-full bg-emerald-100/70 dark:bg-emerald-950/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
-                  {PLATFORM_BRANDING.appSubtitle}
-                </span>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 font-semibold">
-                  Active Store: {activeStore.name} &bull;{' '}
-                  <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                    {activeStore.code}
+      <main className="border-b border-stone-200 dark:border-stone-800">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12">
+          {/* LEFT PANE: Direct Authentication Form */}
+          <div
+            id="auth-form-card"
+            className="lg:col-span-5 bg-white dark:bg-[#16191D] px-5 py-7 sm:p-9 lg:border-r border-stone-200 dark:border-stone-800 flex flex-col justify-center"
+          >
+            <div className="w-full max-w-[380px] mx-auto space-y-5">
+              {/* Store Context & Heading */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 font-mono">
+                  <span>STORE TERMINAL</span>
+                  <span className="text-stone-700 dark:text-stone-300 font-semibold">
+                    {activeStore.name} ({activeStore.code})
                   </span>
-                </p>
-                <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
-                  {mode === 'signin' && 'Sign in with Owner Email, Google, or Worker ID'}
-                  {mode === 'signup' && 'Create a new Quicker Store user & shop account'}
-                  {mode === 'forgot' && 'Reset your password'}
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-white">
+                  {mode === 'signin' && 'Sign in to counter'}
+                  {mode === 'signup' && 'Register your store'}
+                  {mode === 'forgot' && 'Reset password'}
+                </h1>
+                <p className="text-[13px] text-stone-600 dark:text-stone-400">
+                  {mode === 'signin' && 'Use Shop Owner Email, Google account, or assigned Worker ID.'}
+                  {mode === 'signup' && 'Create an independent store workspace with custom bill branding.'}
+                  {mode === 'forgot' && 'Enter your registered email address to receive a reset link.'}
                 </p>
               </div>
 
-              {/* Auth Mode Switcher: Sign In vs Create Account */}
-              <div className="flex p-1 mb-4 bg-slate-100 dark:bg-[#1A2A25] rounded-2xl border border-slate-200/80 dark:border-[#24352F]">
+              {/* Flat Underline Tabs: Sign In / Create Account */}
+              <div className="flex border-b border-stone-200 dark:border-stone-800">
                 <button
                   type="button"
                   onClick={() => switchMode('signin')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 pb-2.5 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer ${
                     mode === 'signin'
-                      ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
-                      : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
+                      ? 'border-emerald-700 dark:border-emerald-500 text-stone-900 dark:text-white'
+                      : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
                   }`}
                 >
-                  <span>Sign In</span>
+                  Sign In
                 </button>
                 <button
                   type="button"
                   onClick={() => switchMode('signup')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 pb-2.5 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer ${
                     mode === 'signup'
-                      ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
-                      : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
+                      ? 'border-emerald-700 dark:border-emerald-500 text-stone-900 dark:text-white'
+                      : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
                   }`}
                 >
-                  <span>Create Account</span>
+                  Create Account
                 </button>
               </div>
 
-              {/* Session Expired Recovery Notice */}
+              {/* Alerts */}
               {sessionExpiredNotice && !formError && (
                 <div
                   role="status"
                   aria-live="polite"
-                  className="mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300 font-semibold"
+                  className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium"
                 >
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>{sessionExpiredNotice}</span>
                 </div>
               )}
 
-              {/* Form-Level Error Banner */}
               {formError && (
                 <div
                   role="alert"
                   aria-live="polite"
-                  className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300 font-semibold"
+                  className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
                 >
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              {/* Form-Level Success Banner */}
               {formSuccess && (
                 <div
                   role="status"
                   aria-live="polite"
-                  className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-start gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-semibold"
+                  className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   <span>{formSuccess}</span>
                 </div>
               )}
 
-              {/* 1. SIGN IN FORM FLOW */}
+              {/* 1. SIGN IN FORM */}
               {mode === 'signin' && (
                 <div className="space-y-4">
                   <form onSubmit={handleSignInSubmit(onSignIn)} className="space-y-3.5" noValidate>
-                    {/* Email / Username / Worker ID Field */}
                     <div>
                       <label
                         htmlFor="signin-email"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
                       >
                         Email, Username, or Worker ID
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signin-email"
                           type="text"
                           inputMode="email"
                           autoComplete="username"
-                          placeholder="Email, username, or Worker ID (WRK-01)"
+                          placeholder="owner@shop.com or WRK-01"
                           aria-invalid={signInErrors.email ? 'true' : 'false'}
                           aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
                           {...registerSignIn('email')}
-                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signInErrors.email
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
+                              ? 'border-rose-500'
+                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
                           }`}
                         />
                       </div>
                       {signInErrors.email && (
-                        <p
-                          id="signin-email-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signInErrors.email.message}</span>
+                        <p id="signin-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                          {signInErrors.email.message}
                         </p>
                       )}
                     </div>
 
-                    {/* Password Field */}
                     <div>
-                      <label
-                        htmlFor="signin-password"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                      >
-                        {t('authPassword')}
-                      </label>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="signin-password"
+                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
+                        >
+                          {t('authPassword')}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => switchMode('forgot')}
+                          className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          {t('authForgotPassword')}
+                        </button>
+                      </div>
                       <div className="relative">
-                        <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signin-password"
                           type={showPassword ? 'text' : 'password'}
@@ -638,10 +514,10 @@ export const LoginPage: React.FC = () => {
                           {...registerSignIn('password')}
                           onKeyDown={handleKeyModifier}
                           onKeyUp={handleKeyModifier}
-                          className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`w-full h-11 pl-9 pr-10 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signInErrors.password
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
+                              ? 'border-rose-500'
+                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
                           }`}
                         />
                         <button
@@ -649,57 +525,40 @@ export const LoginPage: React.FC = () => {
                           onClick={() => setShowPassword(!showPassword)}
                           aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
                           aria-pressed={showPassword}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-[#8FA69C] dark:hover:text-white p-1 cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
 
                       {isCapsLockOn && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('authCapsLockOn')}</span>
+                        <p className="text-xs text-amber-700 dark:text-amber-400 font-medium mt-1">
+                          {t('authCapsLockOn')}
                         </p>
                       )}
 
                       {signInErrors.password && (
-                        <p
-                          id="signin-password-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signInErrors.password.message}</span>
+                        <p id="signin-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                          {signInErrors.password.message}
                         </p>
                       )}
                     </div>
 
-                    {/* Remember Me & Forgot Password Row */}
-                    <div className="flex items-center justify-between pt-1">
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          {...registerSignIn('rememberMe')}
-                          className="w-4 h-4 rounded border-slate-300 dark:border-[#24352F] text-emerald-600 focus:ring-emerald-500 bg-white dark:bg-[#1A2A25]"
-                        />
-                        <span className="text-xs font-semibold text-slate-600 dark:text-[#8FA69C]">
-                          {t('authRememberMe')}
-                        </span>
-                      </label>
+                    <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+                      <input
+                        type="checkbox"
+                        {...registerSignIn('rememberMe')}
+                        className="w-4 h-4 rounded border-stone-300 dark:border-stone-700 text-emerald-700 focus:ring-0 bg-white dark:bg-[#1E2228]"
+                      />
+                      <span className="text-xs text-stone-600 dark:text-stone-400">
+                        {t('authRememberMe')}
+                      </span>
+                    </label>
 
-                      <button
-                        type="button"
-                        onClick={() => switchMode('forgot')}
-                        className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                      >
-                        {t('authForgotPassword')}
-                      </button>
-                    </div>
-
-                    {/* Primary Sign In Button */}
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
@@ -714,28 +573,26 @@ export const LoginPage: React.FC = () => {
                       )}
                     </button>
 
-                    {/* Divider */}
-                    <div className="relative my-3.5">
+                    <div className="relative py-1">
                       <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-slate-200 dark:border-[#24352F]" />
+                        <div className="w-full border-t border-stone-200 dark:border-stone-800" />
                       </div>
                       <div className="relative flex justify-center text-[11px] uppercase">
-                        <span className="bg-white dark:bg-[#131F1B] px-3 text-slate-400 dark:text-slate-500 font-bold">
-                          Or continue with
+                        <span className="bg-white dark:bg-[#16191D] px-2.5 text-stone-400 font-medium">
+                          or
                         </span>
                       </div>
                     </div>
 
-                    {/* High-Contrast Google OAuth (Gmail) Button */}
                     <button
                       type="button"
                       disabled={isGoogleLoading || isSubmitting}
                       onClick={handleGoogleSignIn}
-                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-white dark:bg-[#1A2A25] hover:bg-slate-50 dark:hover:bg-[#223630] border border-slate-200 dark:border-[#24352F] text-slate-800 dark:text-white font-bold text-xs flex items-center justify-center gap-2.5 transition-all shadow-xs active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full h-11 px-4 rounded-lg bg-white dark:bg-[#1E2228] hover:bg-stone-50 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {isGoogleLoading ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
                           <span>Connecting to Google...</span>
                         </>
                       ) : (
@@ -764,32 +621,32 @@ export const LoginPage: React.FC = () => {
                     </button>
                   </form>
 
-                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-2">
-                    <span>New user? </span>
+                  <p className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
+                    New store owner?{' '}
                     <button
                       type="button"
                       onClick={() => switchMode('signup')}
-                      className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      Create an account
+                      Register a new shop
                     </button>
-                  </div>
+                  </p>
                 </div>
               )}
 
-              {/* 2. CREATE ACCOUNT (NEW USER) FLOW */}
+              {/* 2. CREATE ACCOUNT FORM */}
               {mode === 'signup' && (
                 <div className="space-y-4">
                   <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-3" noValidate>
                     <div>
                       <label
                         htmlFor="signup-fullname"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
                         {t('authFullName')}
                       </label>
                       <div className="relative">
-                        <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <UserIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signup-fullname"
                           type="text"
@@ -797,20 +654,16 @@ export const LoginPage: React.FC = () => {
                           aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
                           aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
                           {...registerSignUp('fullName')}
-                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signUpErrors.fullName
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
+                              ? 'border-rose-500'
+                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
                           }`}
                         />
                       </div>
                       {signUpErrors.fullName && (
-                        <p
-                          id="signup-name-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpErrors.fullName.message}</span>
+                        <p id="signup-name-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                          {signUpErrors.fullName.message}
                         </p>
                       )}
                     </div>
@@ -818,18 +671,18 @@ export const LoginPage: React.FC = () => {
                     <div>
                       <label
                         htmlFor="signup-shopname"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
-                        Shop / Store Name <span className="font-normal text-slate-400">(Optional)</span>
+                        Shop Name <span className="font-normal text-stone-400">(Shown on customer bills)</span>
                       </label>
                       <div className="relative">
-                        <Store className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <Store className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signup-shopname"
                           type="text"
-                          placeholder="e.g. Sharma Fresh Mart"
+                          placeholder="e.g. Sharma Dairy & Kirana"
                           {...registerSignUp('shopName')}
-                          className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border border-slate-300 dark:border-[#24352F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                          className="w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -837,12 +690,12 @@ export const LoginPage: React.FC = () => {
                     <div>
                       <label
                         htmlFor="signup-email"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
                         {t('authEmail')}
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signup-email"
                           type="email"
@@ -852,119 +705,109 @@ export const LoginPage: React.FC = () => {
                           aria-invalid={signUpErrors.email ? 'true' : 'false'}
                           aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
                           {...registerSignUp('email')}
-                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signUpErrors.email
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
+                              ? 'border-rose-500'
+                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
                           }`}
                         />
                       </div>
                       {signUpErrors.email && (
-                        <p
-                          id="signup-email-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpErrors.email.message}</span>
+                        <p id="signup-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                          {signUpErrors.email.message}
                         </p>
                       )}
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="signup-password"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                      >
-                        {t('authPassword')}
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                        <input
-                          id="signup-password"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          placeholder={t('authPasswordPlaceholder')}
-                          aria-invalid={signUpErrors.password ? 'true' : 'false'}
-                          aria-describedby={
-                            signUpErrors.password ? 'signup-password-error' : undefined
-                          }
-                          {...registerSignUp('password')}
-                          onKeyDown={handleKeyModifier}
-                          onKeyUp={handleKeyModifier}
-                          className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                            signUpErrors.password
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
-                          aria-pressed={showPassword}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-[#8FA69C] dark:hover:text-white p-1 cursor-pointer"
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="signup-password"
+                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                         >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
+                          {t('authPassword')}
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                          <input
+                            id="signup-password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            placeholder={t('authPasswordPlaceholder')}
+                            aria-invalid={signUpErrors.password ? 'true' : 'false'}
+                            aria-describedby={
+                              signUpErrors.password ? 'signup-password-error' : undefined
+                            }
+                            {...registerSignUp('password')}
+                            onKeyDown={handleKeyModifier}
+                            onKeyUp={handleKeyModifier}
+                            className={`w-full h-11 pl-9 pr-9 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                              signUpErrors.password
+                                ? 'border-rose-500'
+                                : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
+                            aria-pressed={showPassword}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        {signUpErrors.password && (
+                          <p id="signup-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.password.message}
+                          </p>
+                        )}
                       </div>
-                      {isCapsLockOn && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('authCapsLockOn')}</span>
-                        </p>
-                      )}
-                      {signUpErrors.password && (
-                        <p
-                          id="signup-password-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+
+                      <div>
+                        <label
+                          htmlFor="signup-confirm-password"
+                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                         >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpErrors.password.message}</span>
-                        </p>
-                      )}
+                          Confirm Password
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                          <input
+                            id="signup-confirm-password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            placeholder="••••••••"
+                            aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
+                            aria-describedby={
+                              signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
+                            }
+                            {...registerSignUp('confirmPassword')}
+                            className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                              signUpErrors.confirmPassword
+                                ? 'border-rose-500'
+                                : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                            }`}
+                          />
+                        </div>
+                        {signUpErrors.confirmPassword && (
+                          <p id="signup-confirm-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.confirmPassword.message}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="signup-confirm-password"
-                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                      >
-                        Confirm Password
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                        <input
-                          id="signup-confirm-password"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          placeholder="••••••••"
-                          aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
-                          aria-describedby={
-                            signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
-                          }
-                          {...registerSignUp('confirmPassword')}
-                          className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                            signUpErrors.confirmPassword
-                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                              : 'border-slate-300 dark:border-[#24352F]'
-                          }`}
-                        />
-                      </div>
-                      {signUpErrors.confirmPassword && (
-                        <p
-                          id="signup-confirm-password-error"
-                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpErrors.confirmPassword.message}</span>
-                        </p>
-                      )}
-                    </div>
+                    {isCapsLockOn && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
+                        {t('authCapsLockOn')}
+                      </p>
+                    )}
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
@@ -980,31 +823,31 @@ export const LoginPage: React.FC = () => {
                     </button>
                   </form>
 
-                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-1">
-                    <span>{t('authAlreadyHaveAccount')} </span>
+                  <p className="text-center text-xs text-stone-500 dark:text-stone-400">
+                    {t('authAlreadyHaveAccount')}{' '}
                     <button
                       type="button"
                       onClick={() => switchMode('signin')}
-                      className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
                       {t('authBackToSignIn')}
                     </button>
-                  </div>
+                  </p>
                 </div>
               )}
 
-              {/* 3. FORGOT PASSWORD FLOW */}
+              {/* 3. FORGOT PASSWORD FORM */}
               {mode === 'forgot' && (
-                <form onSubmit={handleForgotSubmit(onForgot)} className="space-y-3.5" noValidate>
+                <form onSubmit={handleForgotSubmit(onForgot)} className="space-y-4" noValidate>
                   <div>
                     <label
                       htmlFor="forgot-email"
-                      className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                      className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {t('authEmail')}
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                      <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                       <input
                         id="forgot-email"
                         type="email"
@@ -1013,20 +856,16 @@ export const LoginPage: React.FC = () => {
                         aria-invalid={forgotErrors.email ? 'true' : 'false'}
                         aria-describedby={forgotErrors.email ? 'forgot-email-error' : undefined}
                         {...registerForgot('email')}
-                        className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                        className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                           forgotErrors.email
-                            ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                            : 'border-slate-300 dark:border-[#24352F]'
+                            ? 'border-rose-500'
+                            : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
                         }`}
                       />
                     </div>
                     {forgotErrors.email && (
-                      <p
-                        id="forgot-email-error"
-                        className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                      >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{forgotErrors.email.message}</span>
+                      <p id="forgot-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                        {forgotErrors.email.message}
                       </p>
                     )}
                   </div>
@@ -1034,7 +873,7 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {isSubmitting ? (
                       <>
@@ -1049,11 +888,11 @@ export const LoginPage: React.FC = () => {
                     )}
                   </button>
 
-                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-2">
+                  <div className="text-center">
                     <button
                       type="button"
                       onClick={() => switchMode('signin')}
-                      className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
                       &larr; {t('authBackToSignIn')}
                     </button>
@@ -1061,16 +900,69 @@ export const LoginPage: React.FC = () => {
                 </form>
               )}
 
-              <p className="mt-4 pt-3 border-t border-slate-100 dark:border-[#22332D] text-center text-[11px] text-slate-500 dark:text-[#8FA69C]">
+              <p className="pt-3 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
                 {t('authFooterHelp')}
               </p>
+            </div>
+          </div>
+
+          {/* RIGHT PANE: Clean Editorial Retail Counter Frame & System Specs */}
+          <div className="lg:col-span-7 bg-[#F1EFEA] dark:bg-[#121519] px-5 py-7 sm:p-10 flex flex-col justify-between gap-6">
+            <div className="space-y-3 max-w-xl">
+              <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Store Operations &amp; Counter Billing Software
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-white leading-snug">
+                Built for daily retail billing, batch stock control, and online order fulfillment.
+              </h2>
+              <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                Manage multiple counters, print bills with your own shop name and logo, prevent expiry losses with FEFO deductions, and dispatch customer orders from one terminal.
+              </p>
+            </div>
+
+            {/* Clean Uncluttered Product Photograph Frame */}
+            <div className="rounded-xl overflow-hidden border border-stone-300/80 dark:border-stone-800 bg-white dark:bg-[#16191D]">
+              <div className="aspect-[16/9] w-full overflow-hidden">
+                <img
+                  src="/prelogin/hero-counter.jpg"
+                  alt="Retail checkout counter with tablet billing terminal, barcode scanner and dairy refrigerator"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+              <div className="px-4 py-2.5 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
+                <span className="font-medium text-stone-800 dark:text-stone-200">
+                  Counter POS Terminal + Stock Ledger
+                </span>
+                <span className="font-mono text-stone-500 dark:text-stone-400">
+                  Web PWA &bull; Android APK &bull; Offline Queue
+                </span>
+              </div>
+            </div>
+
+            {/* Clean 2x2 Architectural Spec Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 border border-stone-300/80 dark:border-stone-800 rounded-xl overflow-hidden bg-white dark:bg-[#16191D] divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-stone-800">
+              {[
+                { label: 'Billing', value: 'Thermal & A4 PDF' },
+                { label: 'Stock Rule', value: 'FEFO Batch Control' },
+                { label: 'Accounts', value: 'Owner + Worker IDs' },
+                { label: 'Orders', value: 'Alarm & Rider Map' }
+              ].map((spec) => (
+                <div key={spec.label} className="p-3.5 space-y-0.5">
+                  <div className="text-[11px] font-mono uppercase text-stone-500 dark:text-stone-400">
+                    {spec.label}
+                  </div>
+                  <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                    {spec.value}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </main>
 
       {/* ============================================================ */}
-      {/* FULL PRE-LOGIN SHOWCASE & FOOTER SECTIONS                    */}
+      {/* EDITORIAL MODULES, PHOTOS & ACCESS OVERVIEW                  */}
       {/* ============================================================ */}
       <PreLoginSections
         activeStoreName={activeStore.name}

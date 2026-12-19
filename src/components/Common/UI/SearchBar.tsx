@@ -4,7 +4,7 @@
 // ============================================================================
 
 import React from 'react';
-import { Search, X, ScanBarcode } from 'lucide-react';
+import { Search, X, Barcode } from 'lucide-react';
 
 export interface SearchBarProps {
   value: string;
@@ -77,7 +77,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               : 'text-slate-500 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-[#20322B]'
           }`}
         >
-          <ScanBarcode className="w-4 h-4" />
+          <Barcode className="w-4 h-4" />
         </button>
       )}
     </div>

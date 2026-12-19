@@ -204,10 +204,10 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
           </div>
 
           {/* Name (2-line clamp) + Category in slate-500 */}
-          <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#E7F0EC] leading-snug line-clamp-2 min-h-[2.1rem]">
+          <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-[#E7F0EC] leading-snug line-clamp-2 min-h-[2.25rem]">
             {displayName}
           </h3>
-          <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate leading-tight mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-[#8FA69C] truncate leading-tight mt-0.5">
             {product.category}
           </p>
         </div>

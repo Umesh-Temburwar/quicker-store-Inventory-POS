@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
-import { useActiveStoreProfile } from '../../services/storeProfileService';
+import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import { useAuth } from '../../context/AuthContext';
 import { getWorkerDisplayRole } from '../../lib/permissions';
 import {
@@ -42,6 +42,9 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
     user,
     role,
     workerProfile,
+    needsPasscodeSetup,
+    completeInitialPasscodeSetup,
+    skipInitialPasscodeSetup,
     unlockSecurity,
     unlockSecurityWithBiometrics,
     signOut,
@@ -80,6 +83,57 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
   const [lockoutRemainingSec, setLockoutRemainingSec] = useState<number>(0);
   const [isShake, setIsShake] = useState(false);
   const [isErrorFlash, setIsErrorFlash] = useState(false);
+
+  // First-time Master Passcode setup state (for newly registered accounts)
+  const [setupPin, setSetupPin] = useState('');
+  const [setupConfirmPin, setSetupConfirmPin] = useState('');
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [isSavingSetup, setIsSavingSetup] = useState(false);
+  const [isSkippingSetup, setIsSkippingSetup] = useState(false);
+
+  const handleSaveInitialSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSavingSetup) return;
+    setSetupError(null);
+    const cleanPin = setupPin.replace(/\D/g, '');
+    const cleanConfirm = setupConfirmPin.replace(/\D/g, '');
+    if (cleanPin.length < 4) {
+      setSetupError('Please enter a 4 to 16 digit numeric passcode.');
+      return;
+    }
+    if (cleanPin !== cleanConfirm) {
+      setSetupError('Passcodes do not match. Please re-enter.');
+      return;
+    }
+    setIsSavingSetup(true);
+    try {
+      const res = await completeInitialPasscodeSetup(cleanPin, cleanConfirm);
+      if (!res.success) {
+        setSetupError(
+          res.error === 'PASSCODE_MISMATCH'
+            ? 'Passcodes do not match.'
+            : 'Please enter 4 to 16 digits.'
+        );
+        return;
+      }
+      triggerHaptic([20, 40, 45]);
+      setIsSuccess(true);
+      if (onVerified) onVerified();
+    } finally {
+      setIsSavingSetup(false);
+    }
+  };
+
+  const handleSkipInitialSetup = async () => {
+    if (isSkippingSetup) return;
+    setIsSkippingSetup(true);
+    try {
+      await skipInitialPasscodeSetup();
+      if (onVerified) onVerified();
+    } finally {
+      setIsSkippingSetup(false);
+    }
+  };
 
   const isVerifyingRef = useRef(false);
   const passcodeRef = useRef('');
@@ -208,9 +262,16 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
 
   // Physical keyboard & paste support (0-9, Backspace, Enter, Escape, Delete, Paste)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || needsPasscodeSetup) return;
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
       if (lockoutRemainingSec > 0 || isVerifyingRef.current || isSuccess) return;
 
       if (e.key >= '0' && e.key <= '9') {
@@ -231,6 +292,7 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
     };
 
     const handlePaste = (e: ClipboardEvent) => {
+      if (isEditableTarget(e.target)) return;
       if (lockoutRemainingSec > 0 || isVerifyingRef.current || isSuccess) return;
       const text = e.clipboardData?.getData('text') || '';
       const digits = text.replace(/\D/g, '').slice(0, MAX_PASSCODE_LENGTH);
@@ -253,6 +315,7 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
     };
   }, [
     isOpen,
+    needsPasscodeSetup,
     lockoutRemainingSec,
     isSuccess,
     handleDigitPress,
@@ -331,7 +394,8 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
       setIsErrorFlash(false);
 
       const shouldAutoPrompt =
-        unlockMethod === 'fingerprint' || (unlockMethod === 'both' && isAdminUser);
+        !needsPasscodeSetup &&
+        (unlockMethod === 'fingerprint' || (unlockMethod === 'both' && isAdminUser));
 
       if (shouldAutoPrompt && !hasAutoTriggeredBioRef.current) {
         hasAutoTriggeredBioRef.current = true;
@@ -344,7 +408,7 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
       hasAutoTriggeredBioRef.current = false;
       setIsSuccess(false);
     }
-  }, [isOpen, unlockMethod, isAdminUser]);
+  }, [isOpen, needsPasscodeSetup, unlockMethod, isAdminUser]);
 
   // Lockout Countdown Timer
   useEffect(() => {
@@ -372,6 +436,135 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
   const isInputBlocked = lockoutRemainingSec > 0 || isVerifying || isSuccess;
   const isClearDisabled = isInputBlocked || passcode.length === 0;
 
+  if (needsPasscodeSetup) {
+    return (
+      <div
+        className="fixed inset-0 z-[9998] min-h-[100dvh] w-full flex flex-col justify-between overflow-y-auto text-white"
+        style={{
+          background: 'linear-gradient(180deg, #020a07 0%, #061a12 100%)'
+        }}
+      >
+        <div className="relative z-10 w-full max-w-[420px] mx-auto flex-1 flex flex-col justify-between px-4 sm:px-5 pt-[calc(env(safe-area-inset-top,0px)+24px)] pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
+          <header className="flex flex-col items-center text-center">
+            <div className="p-2 rounded-2xl bg-white/10 border border-emerald-500/40 shadow-[0_0_32px_rgba(16,185,129,0.25)] shrink-0">
+              {hasCustomStoreLogo(activeStore) ? (
+                <img
+                  src={activeStore.logo_url!}
+                  alt={activeStore.name}
+                  className="w-14 h-14 rounded-xl object-contain bg-white p-1"
+                />
+              ) : (
+                <QuickerStoreLogo size="lg" showWordmark={false} />
+              )}
+            </div>
+            <h1 className="mt-3 text-xl font-bold text-white tracking-tight">
+              Set Your Master Passcode
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-300 max-w-xs">
+              Create a quick numeric PIN to lock <strong className="text-white">{activeStore.name || 'your shop'}</strong> counter, or skip for now.
+            </p>
+          </header>
+
+          <form onSubmit={(e) => void handleSaveInitialSetup(e)} className="my-auto py-5 space-y-3.5">
+            {setupError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/50 text-xs font-semibold text-rose-200 text-center">
+                {setupError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                Create Numeric PIN (4–16 digits)
+              </label>
+              <div className="relative">
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  autoFocus
+                  maxLength={MAX_PASSCODE_LENGTH}
+                  value={setupPin}
+                  onChange={(e) => {
+                    setSetupError(null);
+                    setSetupPin(e.target.value.replace(/\D/g, ''));
+                  }}
+                  placeholder="Enter 4 to 8 digit PIN"
+                  className="w-full h-12 px-4 pr-11 rounded-xl bg-white/10 border border-white/15 text-white placeholder:text-slate-400 text-base font-mono tracking-widest focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((prev) => !prev)}
+                  aria-label="Show or hide passcode"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-white p-1 cursor-pointer"
+                >
+                  {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                Confirm Numeric PIN
+              </label>
+              <input
+                type={showPasscode ? 'text' : 'password'}
+                inputMode="numeric"
+                maxLength={MAX_PASSCODE_LENGTH}
+                value={setupConfirmPin}
+                onChange={(e) => {
+                  setSetupError(null);
+                  setSetupConfirmPin(e.target.value.replace(/\D/g, ''));
+                }}
+                placeholder="Re-enter PIN"
+                className="w-full h-12 px-4 rounded-xl bg-white/10 border border-white/15 text-white placeholder:text-slate-400 text-base font-mono tracking-widest focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div className="pt-2 space-y-2.5">
+              <button
+                type="submit"
+                disabled={isSavingSetup || setupPin.length < 4}
+                className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
+              >
+                <span>{isSavingSetup ? 'Saving Passcode...' : 'Save Passcode & Enter App'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                disabled={isSkippingSetup}
+                onClick={() => void handleSkipInitialSetup()}
+                className="w-full h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 font-semibold text-xs flex items-center justify-center transition cursor-pointer"
+              >
+                {isSkippingSetup ? 'Opening...' : 'Skip for Now (Set Later in Settings)'}
+              </button>
+            </div>
+          </form>
+
+          <footer className="pt-2 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(14);
+                void signOut();
+              }}
+              aria-label="Sign Out"
+              className="min-h-[44px] px-1 inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-white transition cursor-pointer"
+            >
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>SHA-256 encrypted</span>
+            </span>
+          </footer>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-[9998] min-h-[100dvh] w-full flex flex-col justify-between select-none touch-manipulation overflow-hidden text-white"
@@ -392,7 +585,15 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
         {/* 1. Top Branding & Verified Role Pill */}
         <header className="flex flex-col items-center text-center">
           <div className="p-2 rounded-2xl bg-white/10 border border-emerald-500/40 shadow-[0_0_32px_rgba(16,185,129,0.28)] motion-reduce:shadow-none shrink-0">
-            <QuickerStoreLogo size="lg" showWordmark={false} />
+            {hasCustomStoreLogo(activeStore) ? (
+              <img
+                src={activeStore.logo_url!}
+                alt={activeStore.name}
+                className="w-14 h-14 rounded-xl object-contain bg-white p-1"
+              />
+            ) : (
+              <QuickerStoreLogo size="lg" showWordmark={false} />
+            )}
           </div>
 
           <h1 className="mt-2.5 text-xl font-bold text-white tracking-tight leading-tight">

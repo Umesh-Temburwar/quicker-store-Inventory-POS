@@ -9,8 +9,47 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { QUICKER_STORE_LOGO_SVG_DATA_URI } from '../assets/logoBase64';
-import { getCachedActiveStoreProfile } from '../services/storeProfileService';
+import { getCachedActiveStoreProfile, hasCustomStoreLogo } from '../services/storeProfileService';
 import { isNativePlatform, shareOrSaveFileNative } from '../services/capacitorService';
+
+const logoDataUriCache = new Map<string, string>();
+
+const getActiveStoreLogoForPDF = (): string => {
+  const store = getCachedActiveStoreProfile();
+  if (!hasCustomStoreLogo(store)) {
+    return QUICKER_STORE_LOGO_SVG_DATA_URI;
+  }
+  const url = (store.logo_url || '').trim();
+  if (url.startsWith('data:')) return url;
+  return logoDataUriCache.get(url) || url;
+};
+
+const preloadActiveStoreLogoForPDF = async (): Promise<void> => {
+  const store = getCachedActiveStoreProfile();
+  if (!hasCustomStoreLogo(store)) return;
+  const url = (store.logo_url || '').trim();
+  if (!url || url.startsWith('data:') || logoDataUriCache.has(url)) return;
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    const resp = await fetch(url, { mode: 'cors', signal: controller.signal });
+    clearTimeout(timeout);
+    if (!resp.ok) return;
+    const blob = await resp.blob();
+    const dataUri = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+    if (dataUri.startsWith('data:')) {
+      logoDataUriCache.set(url, dataUri);
+    }
+  } catch {
+    // Fallback to direct URL + onerror fallback
+  }
+};
 
 export interface KPIItem {
   label: string;
@@ -134,13 +173,24 @@ const resolveLanguage = (_explicitLang?: 'mr' | 'hi' | 'en'): 'en' => {
 };
 
 const getReportStrings = (_lang?: 'mr' | 'hi' | 'en'): ReportLocalizedStrings => {
-  const storeName = getCachedActiveStoreProfile().name || 'Quicker Store';
+  const store = getCachedActiveStoreProfile();
+  const storeName = store.name || 'Quicker Store';
+  const contactLine = [
+    store.tagline || 'Inventory, POS & Retail Billing',
+    [store.address, store.city].filter(Boolean).join(', '),
+    store.phone ? `Mo: ${store.phone}` : '',
+    store.gst_number ? `GSTIN: ${store.gst_number}` : '',
+    store.fssai_number ? `FSSAI: ${store.fssai_number}` : ''
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
   return {
     locale: 'en-IN',
-    defaultSubtitle: 'Inventory, POS & Quick-Commerce ERP',
+    defaultSubtitle: store.tagline || 'Inventory, POS & Retail Billing',
     defaultAuthor: `${storeName} Manager`,
     brandTitle: storeName,
-    brandSubtitle: 'Inventory, POS & Quick-Commerce ERP',
+    brandSubtitle: contactLine || 'Inventory, POS & Retail Billing',
     printBtn: 'Print',
     downloadBtn: 'Download PDF',
     closeBtn: 'Close',
@@ -164,6 +214,7 @@ const getReportStrings = (_lang?: 'mr' | 'hi' | 'en'): ReportLocalizedStrings =>
 
 const buildReportNumber = (options: PDFReportOptions, targetDate: Date): string => {
   if (options.reportNumber) return options.reportNumber;
+  const store = getCachedActiveStoreProfile();
   const y = targetDate.getFullYear();
   const m = String(targetDate.getMonth() + 1).padStart(2, '0');
   const d = String(targetDate.getDate()).padStart(2, '0');
@@ -171,10 +222,10 @@ const buildReportNumber = (options: PDFReportOptions, targetDate: Date): string 
   const prefix = lowerTitle.includes('valuation') || lowerTitle.includes('stock')
     ? 'SVR'
     : lowerTitle.includes('sale') || lowerTitle.includes('invoice')
-    ? 'INV'
+    ? (store.invoice_prefix || 'INV')
     : lowerTitle.includes('khata') || lowerTitle.includes('udhar')
     ? 'KHT'
-    : 'YDR';
+    : (store.invoice_prefix || 'SHP');
   return `${prefix}-${y}${m}${d}-001`;
 };
 
@@ -285,11 +336,12 @@ const buildHeaderBlockHtml = (
   const cleanSubtitle = safeReportText(options.subtitle || strings.brandSubtitle);
   const cleanAuthor = safeReportText(options.author || strings.defaultAuthor);
   const cleanPeriod = options.periodText ? safeReportText(options.periodText) : '';
+  const logoSrc = getActiveStoreLogoForPDF();
 
   return `
     <header class="report-header">
       <div class="header-left">
-        <img src="${QUICKER_STORE_LOGO_SVG_DATA_URI}" alt="${escapeHtml(strings.brandTitle)} Logo" class="header-logo" />
+        <img src="${escapeHtml(logoSrc)}" crossorigin="anonymous" onerror="this.onerror=null;this.src='${QUICKER_STORE_LOGO_SVG_DATA_URI}'" alt="${escapeHtml(strings.brandTitle)} Logo" class="header-logo" />
         <div class="brand-info">
           <div class="brand-title">${escapeHtml(strings.brandTitle)}</div>
           <div class="brand-subtitle">${cleanSubtitle}</div>
@@ -864,7 +916,7 @@ export const getReportHTMLMarkup = (options: PDFReportOptions): string => {
 <body>
   <div id="report-document">
     <div class="watermark-container" aria-hidden="true">
-      <img src="${QUICKER_STORE_LOGO_SVG_DATA_URI}" alt="" />
+      <img src="${escapeHtml(getActiveStoreLogoForPDF())}" crossorigin="anonymous" onerror="this.onerror=null;this.src='${QUICKER_STORE_LOGO_SVG_DATA_URI}'" alt="" />
     </div>
     <div class="report-content-body">
       ${buildHeaderBlockHtml(options, strings, dateShort, timeShort, reportNo)}
@@ -891,6 +943,7 @@ export const generateAndDownloadPDF = async (
   options: PDFReportOptions,
   _customElement?: HTMLElement | null
 ): Promise<void> => {
+  await preloadActiveStoreLogoForPDF();
   const orientation = options.orientation || 'portrait';
   const lang = resolveLanguage(options.language);
   const strings = getReportStrings(lang);
@@ -1228,7 +1281,7 @@ export const generateAndDownloadPDF = async (
       pageEl.className = 'yd-pdf-page';
       pageEl.innerHTML = `
         <div class="yd-pdf-page-watermark" aria-hidden="true">
-          <img src="${QUICKER_STORE_LOGO_SVG_DATA_URI}" alt="" />
+          <img src="${escapeHtml(getActiveStoreLogoForPDF())}" crossorigin="anonymous" onerror="this.onerror=null;this.src='${QUICKER_STORE_LOGO_SVG_DATA_URI}'" alt="" />
         </div>
         <div class="yd-pdf-page-body">
           ${pageHtmlChunks[pIdx]}
@@ -1929,7 +1982,10 @@ export const exportProductsToCSV = (
     ];
   });
 
-  exportToCSV('Quicker_Store_Inventory', headers, rows);
+  const storeSlug = (getCachedActiveStoreProfile().name || 'Quicker_Store')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Store';
+  exportToCSV(`${storeSlug}_Inventory`, headers, rows);
 };
 
 interface CSVSaleLike {
@@ -1966,5 +2022,8 @@ export const exportSalesToCSV = (
     s.counter_name || 'Counter 1'
   ]);
 
-  exportToCSV('Quicker_Store_Sales_Ledger', headers, rows);
+  const storeSlug = (getCachedActiveStoreProfile().name || 'Quicker_Store')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Store';
+  exportToCSV(`${storeSlug}_Sales_Ledger`, headers, rows);
 };

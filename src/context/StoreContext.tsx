@@ -406,23 +406,30 @@ interface StoreContextType {
   };
 }
 
-// LocalStorage Version Migration: Clean all dummy/sample data from previous versions
+// LocalStorage Version Migration: Clean all dummy/sample/leaked cross-store data
 const STORAGE_CLEAN_VERSION_KEY = 'yd_clean_data_version';
-const CURRENT_CLEAN_VERSION = 'v4_clean_zero_all_dummy_data_2026';
+const CURRENT_CLEAN_VERSION = 'v5_strict_store_isolation_phase90';
 
 if (typeof window !== 'undefined') {
   try {
     const currentVersion = localStorage.getItem(STORAGE_CLEAN_VERSION_KEY);
     if (currentVersion !== CURRENT_CLEAN_VERSION) {
-      // Clear out legacy mock data
-      localStorage.removeItem('yd_products');
-      localStorage.removeItem('yd_batches');
-      localStorage.removeItem('yd_sales');
-      localStorage.removeItem('yd_purchases');
-      localStorage.removeItem('yd_damages');
-      localStorage.removeItem('yd_customers');
-      localStorage.removeItem('yd_udhar_transactions');
-      localStorage.removeItem('yd_expenses');
+      // Clear out legacy mock data and any pre-Phase-90 cached store slices
+      Object.keys(localStorage).forEach((key) => {
+        if (
+          key === 'yd_products' ||
+          key === 'yd_batches' ||
+          key === 'yd_sales' ||
+          key === 'yd_purchases' ||
+          key === 'yd_damages' ||
+          key === 'yd_customers' ||
+          key === 'yd_udhar_transactions' ||
+          key === 'yd_expenses' ||
+          key.startsWith('yd_u_')
+        ) {
+          localStorage.removeItem(key);
+        }
+      });
       localStorage.setItem(STORAGE_CLEAN_VERSION_KEY, CURRENT_CLEAN_VERSION);
     }
   } catch {
@@ -457,7 +464,10 @@ const getInitialAppView = (): AppView => {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user: authUser, isLoading: isAuthLoading } = useAuth();
+  const { user: authUser, isLoading: isAuthLoading, workerProfile } = useAuth();
+  const activeStoreId = workerProfile?.storeId || null;
+  const activeStoreIdRef = useRef<string | null>(activeStoreId);
+  activeStoreIdRef.current = activeStoreId;
   const [activeView, setActiveViewState] = useState<AppView>(getInitialAppView);
 
   const setActiveView = useCallback((newView: AppView, pushHistory = true) => {
@@ -573,35 +583,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [currentReceipt, setCurrentReceipt] = useState<Sale | null>(null);
 
-  // Initialize state from LocalStorage with strict in-stock filtering
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem('yd_products');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Strictly keep only actual in-stock store items to prevent catalogue bloat
-          const inStock = parsed.filter((p: Product) => p && p.stock_quantity > 0);
-          if (inStock.length > 0) return inStock;
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to parse yd_products:', e);
-    }
-    return INITIAL_PRODUCTS.filter(p => p.stock_quantity > 0);
-  });
-
-  const [totalCatalogCount, setTotalCatalogCount] = useState<number>(33518);
-  const [totalBarcodesCount, setTotalBarcodesCount] = useState<number>(23320);
-  const [inStockCount, setInStockCount] = useState<number>(() => {
-    return products.filter(p => p.stock_quantity > 0).length;
-  });
-  const [lowStockCount, setLowStockCount] = useState<number>(() => {
-    return products.filter(p => p.stock_quantity > 0 && p.stock_quantity <= (p.min_stock_alert || 5)).length;
-  });
-  const [outOfStockCount, setOutOfStockCount] = useState<number>(() => {
-    return products.filter(p => p.stock_quantity <= 0).length;
-  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [totalCatalogCount, setTotalCatalogCount] = useState<number>(0);
+  const [totalBarcodesCount, setTotalBarcodesCount] = useState<number>(0);
+  const [inStockCount, setInStockCount] = useState<number>(0);
+  const [lowStockCount, setLowStockCount] = useState<number>(0);
+  const [outOfStockCount, setOutOfStockCount] = useState<number>(0);
 
   // Real-time tracking of pending online customer orders
   const [pendingOnlineOrdersCount, setPendingOnlineOrdersCount] = useState<number>(0);
@@ -609,19 +596,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const knownOrderIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    if (!supabase || isAuthLoading || !authUser || workerProfile === null) {
+      setPendingOnlineOrdersCount(0);
+      prevPendingCountRef.current = null;
+      knownOrderIdsRef.current.clear();
+      stopBlinkitOrderAlarm();
+      return;
+    }
     let isMounted = true;
     const fetchPendingOrdersAndCount = async () => {
       try {
-        const { data, count, error } = await supabase
+        let ordersQuery = supabase
           .from('ecommerce_orders')
           .select('id, order_no, order_status, total_amount, customer_name, created_at', { count: 'exact' })
           .in('order_status', ['PLACED', 'CONFIRMED', 'PREPARING'])
           .order('created_at', { ascending: false });
+        if (activeStoreId) {
+          ordersQuery = ordersQuery.eq('store_id', activeStoreId);
+        }
+        const { data, count, error } = await ordersQuery;
 
         if (!error && count !== null && isMounted) {
           setPendingOnlineOrdersCount(count);
 
-          // Blinkit-style continuous alarm: if any order is waiting in 'PLACED' (not yet accepted), keep ringing!
           const unacceptedOrders = data ? data.filter((o) => o.order_status === 'PLACED') : [];
           if (unacceptedOrders.length > 0) {
             startBlinkitOrderAlarm(`Order #${unacceptedOrders[0].order_no}`);
@@ -629,7 +626,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             stopBlinkitOrderAlarm();
           }
 
-          // Trigger push notifications & banner whenever new pending orders arrive or on initial load
           if (data && count > 0) {
             if (prevPendingCountRef.current !== null && count > prevPendingCountRef.current) {
               const incoming = data.filter(
@@ -673,12 +669,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     fetchPendingOrdersAndCount();
 
-    // 1. Resilient polling fallback every 8 seconds (ensures orders update even if Realtime drops)
     const pollTimer = setInterval(fetchPendingOrdersAndCount, 8000);
 
-    // 2. Realtime subscription for instant push updates
     const channel = supabase
-      .channel('store-ecommerce-orders-count')
+      .channel(`store-ecommerce-orders-count-${authUser.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'ecommerce_orders' },
@@ -693,97 +687,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [authUser?.id, isAuthLoading, workerProfile, activeStoreId]);
 
-  const [batches, setBatches] = useState<ProductBatch[]>(() => {
-    const saved = localStorage.getItem('yd_batches');
-    return saved ? JSON.parse(saved) : INITIAL_BATCHES;
-  });
+  const [batches, setBatches] = useState<ProductBatch[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [damages, setDamages] = useState<DamageRecord[]>([]);
+  const [customers, setCustomers] = useState<UdharCustomer[]>([]);
+  const [udharTransactions, setUdharTransactions] = useState<UdharTransaction[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [returns, setReturns] = useState<ProductReturn[]>([]);
+  const [supplierReturns, setSupplierReturns] = useState<SupplierReturn[]>([]);
+  const [adminActivities, setAdminActivities] = useState<AdminActivity[]>([]);
 
-  const [sales, setSales] = useState<Sale[]>(() => {
-    const saved = localStorage.getItem('yd_sales');
-    if (!saved) return INITIAL_SALES;
+  // Reset all in-memory store data cleanly whenever authenticated user changes (prevents cross-account cache bleed)
+  const activeStoragePrefix = authUser?.id ? `yd_u_${authUser.id}_` : null;
+  const lastLoadedUserIdRef = useRef<string | null>(null);
+
+  // Safe helper to persist strictly under the active user's storage namespace
+  const safeSetItem = useCallback((baseKey: string, data: any) => {
+    if (!activeStoragePrefix) return;
     try {
-      const parsed: Sale[] = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : INITIAL_SALES;
-    } catch {
-      return INITIAL_SALES;
-    }
-  });
-
-  const [purchases, setPurchases] = useState<Purchase[]>(() => {
-    const saved = localStorage.getItem('yd_purchases');
-    return saved ? JSON.parse(saved) : INITIAL_PURCHASES;
-  });
-
-  const [damages, setDamages] = useState<DamageRecord[]>(() => {
-    const saved = localStorage.getItem('yd_damages');
-    return saved ? JSON.parse(saved) : INITIAL_DAMAGES;
-  });
-
-  const [customers, setCustomers] = useState<UdharCustomer[]>(() => {
-    const saved = localStorage.getItem('yd_customers');
-    return saved ? JSON.parse(saved) : INITIAL_CUSTOMERS;
-  });
-
-  const [udharTransactions, setUdharTransactions] = useState<UdharTransaction[]>(() => {
-    const saved = localStorage.getItem('yd_udhar_transactions');
-    return saved ? JSON.parse(saved) : INITIAL_UDHAR_TRANSACTIONS;
-  });
-
-  const [expenses, setExpenses] = useState<Expense[]>(() => {
-    const saved = localStorage.getItem('yd_expenses');
-    return saved ? JSON.parse(saved) : INITIAL_EXPENSES;
-  });
-
-  const [returns, setReturns] = useState<ProductReturn[]>(() => {
-    const saved = localStorage.getItem('yd_returns');
-    if (!saved) return [];
-    try {
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [supplierReturns, setSupplierReturns] = useState<SupplierReturn[]>(() => {
-    const saved = localStorage.getItem('yd_supplier_returns');
-    if (!saved) return [];
-    try {
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [adminActivities, setAdminActivities] = useState<AdminActivity[]>(() => {
-    const saved = localStorage.getItem('yd_admin_activities');
-    if (!saved) return [];
-    try {
-      const parsed = JSON.parse(saved);
-      if (!Array.isArray(parsed)) return [];
-      const oneDayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
-      return parsed.filter((a: AdminActivity) => new Date(a.created_at).getTime() >= oneDayAgoMs);
-    } catch {
-      return [];
-    }
-  });
-
-  // Safe helper to persist to localStorage without crashing on quota exceeded
-  const safeSetItem = (key: string, data: any) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(data));
+      localStorage.setItem(`${activeStoragePrefix}${baseKey}`, JSON.stringify(data));
     } catch (e) {
-      console.warn(`[LocalStorage] Quota exceeded or error saving ${key}:`, e);
+      console.warn(`[LocalStorage] Quota exceeded or error saving ${baseKey}:`, e);
     }
-  };
-
-  // Save to localStorage on state changes safely
-  useEffect(() => {
-    safeSetItem('yd_returns', returns);
-  }, [returns]);
+  }, [activeStoragePrefix]);
 
   // Listen for delivered online orders to automatically register them in Profit & Sales tracking
   useEffect(() => {
@@ -803,44 +732,110 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return () => window.removeEventListener('yd_online_order_delivered', handleDeliveredSale);
     }
   }, []);
+
   useEffect(() => {
-    safeSetItem('yd_supplier_returns', supplierReturns);
-  }, [supplierReturns]);
+    const currentUid = authUser?.id || null;
+    if (lastLoadedUserIdRef.current === currentUid) return;
+    lastLoadedUserIdRef.current = currentUid;
+
+    if (!currentUid) {
+      setProducts([]);
+      setBatches([]);
+      setSales([]);
+      setPurchases([]);
+      setDamages([]);
+      setCustomers([]);
+      setUdharTransactions([]);
+      setExpenses([]);
+      setReturns([]);
+      setSupplierReturns([]);
+      setAdminActivities([]);
+      setTotalCatalogCount(0);
+      setTotalBarcodesCount(0);
+      setInStockCount(0);
+      setLowStockCount(0);
+      setOutOfStockCount(0);
+      setCurrentReceipt(null);
+      setIsSupabaseConnected(false);
+      return;
+    }
+
+    const prefix = `yd_u_${currentUid}_`;
+    const loadArr = <T,>(suffix: string): T[] => {
+      try {
+        const raw = localStorage.getItem(`${prefix}${suffix}`);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const cachedProds = loadArr<Product>('products').filter((p) => p && p.stock_quantity > 0);
+    setProducts(cachedProds);
+    setBatches(loadArr<ProductBatch>('batches'));
+    setSales(loadArr<Sale>('sales'));
+    setPurchases(loadArr<Purchase>('purchases'));
+    setDamages(loadArr<DamageRecord>('damages'));
+    setCustomers(loadArr<UdharCustomer>('customers'));
+    setUdharTransactions(loadArr<UdharTransaction>('udhar_transactions'));
+    setExpenses(loadArr<Expense>('expenses'));
+    setReturns(loadArr<ProductReturn>('returns'));
+    setSupplierReturns(loadArr<SupplierReturn>('supplier_returns'));
+    const oneDayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
+    setAdminActivities(
+      loadArr<AdminActivity>('admin_activities').filter((a) => new Date(a.created_at).getTime() >= oneDayAgoMs)
+    );
+    setTotalCatalogCount(cachedProds.length);
+    setTotalBarcodesCount(cachedProds.filter((p) => p.barcode).length);
+    setInStockCount(cachedProds.length);
+    setLowStockCount(cachedProds.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= (p.min_stock_alert || 5)).length);
+    setOutOfStockCount(0);
+  }, [authUser?.id]);
+
+  // Save to user-scoped localStorage on state changes safely
   useEffect(() => {
-    safeSetItem('yd_admin_activities', adminActivities);
-  }, [adminActivities]);
+    safeSetItem('returns', returns);
+  }, [returns, safeSetItem]);
+  useEffect(() => {
+    safeSetItem('supplier_returns', supplierReturns);
+  }, [supplierReturns, safeSetItem]);
+  useEffect(() => {
+    safeSetItem('admin_activities', adminActivities);
+  }, [adminActivities, safeSetItem]);
   useEffect(() => {
     const inStockOnly = products.filter(p => p.stock_quantity > 0);
-    safeSetItem('yd_products', inStockOnly);
-  }, [products]);
+    safeSetItem('products', inStockOnly);
+  }, [products, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_batches', batches);
-  }, [batches]);
+    safeSetItem('batches', batches);
+  }, [batches, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_sales', sales);
-  }, [sales]);
+    safeSetItem('sales', sales);
+  }, [sales, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_purchases', purchases);
-  }, [purchases]);
+    safeSetItem('purchases', purchases);
+  }, [purchases, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_damages', damages);
-  }, [damages]);
+    safeSetItem('damages', damages);
+  }, [damages, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_customers', customers);
-  }, [customers]);
+    safeSetItem('customers', customers);
+  }, [customers, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_udhar_transactions', udharTransactions);
-  }, [udharTransactions]);
+    safeSetItem('udhar_transactions', udharTransactions);
+  }, [udharTransactions, safeSetItem]);
 
   useEffect(() => {
-    safeSetItem('yd_expenses', expenses);
-  }, [expenses]);
+    safeSetItem('expenses', expenses);
+  }, [expenses, safeSetItem]);
 
   const [historyPagination, setHistoryPagination] = useState<Record<HistoryEntity, HistoryPaginationMeta>>(
     createInitialPaginationState
@@ -890,15 +885,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       // Fallback: lightweight HEAD count queries ONLY when RPC is unavailable
       try {
+        const storeId = activeStoreIdRef.current;
+        let qIn = client.from('products').select('id', { count: 'exact', head: true }).gt('stock_quantity', 0);
+        let qOut = client.from('products').select('id', { count: 'exact', head: true }).lte('stock_quantity', 0);
+        let qTot = client.from('products').select('id', { count: 'exact', head: true });
+        let qBar = client
+          .from('products')
+          .select('id', { count: 'exact', head: true })
+          .not('barcode', 'is', null)
+          .neq('barcode', '');
+
+        if (storeId) {
+          qIn = qIn.eq('store_id', storeId);
+          qOut = qOut.eq('store_id', storeId);
+          qTot = qTot.eq('store_id', storeId);
+          qBar = qBar.eq('store_id', storeId);
+        }
+
         const [inStockRes, outOfStockRes, totalCatRes, barcodeRes] = await Promise.all([
-          client.from('products').select('id', { count: 'exact', head: true }).gt('stock_quantity', 0),
-          client.from('products').select('id', { count: 'exact', head: true }).lte('stock_quantity', 0),
-          client.from('products').select('id', { count: 'exact', head: true }),
-          client
-            .from('products')
-            .select('id', { count: 'exact', head: true })
-            .not('barcode', 'is', null)
-            .neq('barcode', '')
+          qIn,
+          qOut,
+          qTot,
+          qBar
         ]);
         if (inStockRes.count !== null && inStockRes.count !== undefined) setInStockCount(inStockRes.count);
         if (outOfStockRes.count !== null && outOfStockRes.count !== undefined) setOutOfStockCount(outOfStockRes.count);
@@ -989,86 +997,101 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     try {
       let fetchedLength = 0;
+      const storeId = activeStoreIdRef.current;
 
       if (entity === 'sales') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('sales')
           .select(SALE_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = (data as unknown as Sale[]).map(normalizeSale);
           fetchedLength = rows.length;
           setSales((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'purchases') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('purchases')
           .select(PURCHASE_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as Purchase[];
           fetchedLength = rows.length;
           setPurchases((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'damages') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('damage_records')
           .select(DAMAGE_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as DamageRecord[];
           fetchedLength = rows.length;
           setDamages((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'expenses') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('expenses')
           .select(EXPENSE_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as Expense[];
           fetchedLength = rows.length;
           setExpenses((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'returns') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('product_returns')
           .select(PRODUCT_RETURN_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as ProductReturn[];
           fetchedLength = rows.length;
           setReturns((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'supplierReturns') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('supplier_returns')
           .select(SUPPLIER_RETURN_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as SupplierReturn[];
           fetchedLength = rows.length;
           setSupplierReturns((prev) => mergeUniqueById(prev, rows));
         }
       } else if (entity === 'udharTransactions') {
-        const { data, error } = await supabase
+        let q = supabase
           .from('udhar_transactions')
           .select(UDHAR_TRANSACTION_SELECT_COLS)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, to);
+        if (storeId) q = q.eq('store_id', storeId);
+        const { data, error } = await q;
         if (!error && data) {
           const rows = data as unknown as UdharTransaction[];
           fetchedLength = rows.length;
@@ -1101,6 +1124,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const client = supabase;
+    const storeId = activeStoreIdRef.current;
     const runSync = (async () => {
       setIsSyncing(true);
       try {
@@ -1109,6 +1133,79 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
         const pageEnd = HISTORY_PAGE_SIZE - 1;
+
+        let qProducts = client
+          .from('products')
+          .select(PRODUCT_SELECT_COLS)
+          .gt('stock_quantity', 0)
+          .order('stock_quantity', { ascending: false })
+          .order('id', { ascending: true });
+        let qBatches = client
+          .from('batches')
+          .select(BATCH_SELECT_COLS)
+          .gt('qty_remaining', 0)
+          .order('expiry_date', { ascending: true })
+          .order('id', { ascending: true });
+        let qSales = client
+          .from('sales')
+          .select(SALE_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qPurchases = client
+          .from('purchases')
+          .select(PURCHASE_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qDamages = client
+          .from('damage_records')
+          .select(DAMAGE_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qExpenses = client
+          .from('expenses')
+          .select(EXPENSE_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qCustomers = client
+          .from('udhar_customers')
+          .select(UDHAR_CUSTOMER_SELECT_COLS)
+          .order('name', { ascending: true })
+          .order('id', { ascending: true });
+        let qReturns = client
+          .from('product_returns')
+          .select(PRODUCT_RETURN_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qSupplierReturns = client
+          .from('supplier_returns')
+          .select(SUPPLIER_RETURN_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+        let qUdharTx = client
+          .from('udhar_transactions')
+          .select(UDHAR_TRANSACTION_SELECT_COLS)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(0, pageEnd);
+
+        if (storeId) {
+          qProducts = qProducts.eq('store_id', storeId);
+          qBatches = qBatches.eq('store_id', storeId);
+          qSales = qSales.eq('store_id', storeId);
+          qPurchases = qPurchases.eq('store_id', storeId);
+          qDamages = qDamages.eq('store_id', storeId);
+          qExpenses = qExpenses.eq('store_id', storeId);
+          qCustomers = qCustomers.eq('store_id', storeId);
+          qReturns = qReturns.eq('store_id', storeId);
+          qSupplierReturns = qSupplierReturns.eq('store_id', storeId);
+          qUdharTx = qUdharTx.eq('store_id', storeId);
+        }
 
         // 2. Fetch active store inventory, active FEFO batches, customers, and first deterministic page of historical tables in parallel
         const [
@@ -1123,102 +1220,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           supplierReturnsRes,
           udharTxRes
         ] = await Promise.all([
-          client
-            .from('products')
-            .select(PRODUCT_SELECT_COLS)
-            .gt('stock_quantity', 0)
-            .order('stock_quantity', { ascending: false })
-            .order('id', { ascending: true }),
-          client
-            .from('batches')
-            .select(BATCH_SELECT_COLS)
-            .gt('qty_remaining', 0)
-            .order('expiry_date', { ascending: true })
-            .order('id', { ascending: true }),
-          client
-            .from('sales')
-            .select(SALE_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('purchases')
-            .select(PURCHASE_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('damage_records')
-            .select(DAMAGE_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('expenses')
-            .select(EXPENSE_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('udhar_customers')
-            .select(UDHAR_CUSTOMER_SELECT_COLS)
-            .order('name', { ascending: true })
-            .order('id', { ascending: true }),
-          client
-            .from('product_returns')
-            .select(PRODUCT_RETURN_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('supplier_returns')
-            .select(SUPPLIER_RETURN_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd),
-          client
-            .from('udhar_transactions')
-            .select(UDHAR_TRANSACTION_SELECT_COLS)
-            .order('created_at', { ascending: false })
-            .order('id', { ascending: false })
-            .range(0, pageEnd)
+          qProducts,
+          qBatches,
+          qSales,
+          qPurchases,
+          qDamages,
+          qExpenses,
+          qCustomers,
+          qReturns,
+          qSupplierReturns,
+          qUdharTx
         ]);
 
-        // Products (preserve safe one-time local migration if central DB is empty)
+        // Products (strictly mirror active store DB — never bleed/upload another account's local cache!)
         if (!productsRes.error && productsRes.data) {
           const pData = productsRes.data as unknown as Product[];
-          if (pData.length > 0) {
-            setProducts(pData);
-          } else {
-            try {
-              const localSaved = localStorage.getItem('yd_products');
-              if (localSaved) {
-                const localProds: Product[] = JSON.parse(localSaved);
-                if (Array.isArray(localProds) && localProds.length > 0) {
-                  const prodsToUpload = localProds.map((lp) => {
-                    const newId = lp.id && !lp.id.startsWith('prod-') ? lp.id : generateUUID();
-                    return {
-                      id: newId,
-                      name: lp.name,
-                      category: lp.category,
-                      unit: lp.unit,
-                      purchase_price: lp.purchase_price,
-                      selling_price: lp.selling_price,
-                      stock_quantity: lp.stock_quantity,
-                      min_stock_alert: lp.min_stock_alert || 10,
-                      shelf_life_days: 2,
-                      has_expiry: true,
-                      is_active: lp.is_active ?? true
-                    };
-                  });
-                  await client.from('products').insert(prodsToUpload);
-                  setProducts(prodsToUpload as unknown as Product[]);
-                }
-              }
-            } catch (migErr) {
-              console.warn('Local migration skipped:', migErr);
-            }
-          }
+          setProducts(pData);
         }
 
         if (!batchesRes.error && batchesRes.data) {
@@ -1275,18 +1292,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         // 3. Purge & Fetch admin audit logs (Strict 1-Day Retention: auto-deleted on Day 2)
         try {
-          await client.from('admin_audit_logs').delete().lt('created_at', oneDayAgo);
+          let purgeQ = client.from('admin_audit_logs').delete().lt('created_at', oneDayAgo);
+          if (storeId) purgeQ = purgeQ.eq('store_id', storeId);
+          await purgeQ;
         } catch (purgeErr) {
           console.warn('Auto-purge expired audit logs notice:', purgeErr);
         }
 
-        const { data: auditData, error: auditErr } = await client
+        let auditQ = client
           .from('admin_audit_logs')
           .select(ADMIN_AUDIT_SELECT_COLS)
           .gte('created_at', oneDayAgo)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .limit(200);
+        if (storeId) auditQ = auditQ.eq('store_id', storeId);
+        const { data: auditData, error: auditErr } = await auditQ;
 
         if (!auditErr && auditData) {
           setAdminActivities(auditData as unknown as AdminActivity[]);
@@ -1312,9 +1333,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [refreshInventoryCounts]);
 
   // Central Realtime Synchronization Layer (Ref-Counted & Leak-Proof)
-  // Waits for AuthContext initial session restoration/recovery so REST & Realtime never race token refresh
+  // Waits for AuthContext initial session restoration & resolved workerProfile/storeId so REST & Realtime never race or leak
   useEffect(() => {
-    if (!supabase || isAuthLoading || !authUser) return;
+    if (!supabase || isAuthLoading || !authUser || workerProfile === null) return;
+
+    const belongsToActiveStore = (record: unknown): boolean => {
+      const targetStoreId = activeStoreIdRef.current;
+      if (!targetStoreId || !record || typeof record !== 'object') return true;
+      const rowStoreId = (record as { store_id?: string | null }).store_id;
+      return !rowStoreId || rowStoreId === targetStoreId;
+    };
 
     // 1. Initial database hydration on mount (includes single inventory counts RPC — no duplicate call)
     void syncWithSupabase();
@@ -1327,6 +1355,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // 3. Subscribe to Inventory Channel (Batches, Barcodes, Products)
     const inventoryUnsub = realtimeManager.subscribeToInventory('store-context', (payload) => {
       if (payload.clientMutationId && realtimeManager.isOwnMutation(payload.clientMutationId)) {
+        return;
+      }
+      if (!belongsToActiveStore(payload.new)) {
         return;
       }
 
@@ -1397,6 +1428,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // 4. Subscribe to Sales & Accounts Channel (event-scoped to actual consumers)
     const salesUnsub = realtimeManager.subscribeToSales('store-context', (payload) => {
       if (payload.clientMutationId && realtimeManager.isOwnMutation(payload.clientMutationId)) {
+        return;
+      }
+      if (!belongsToActiveStore(payload.new)) {
         return;
       }
 
@@ -1536,7 +1570,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       signalUnsub();
       if (countThrottleRef.current) clearTimeout(countThrottleRef.current);
     };
-  }, [isAuthLoading, authUser?.id, syncWithSupabase, scheduleCountsRefresh, refreshProductById]);
+  }, [isAuthLoading, authUser?.id, workerProfile, activeStoreId, syncWithSupabase, scheduleCountsRefresh, refreshProductById]);
 
   const refreshData = async () => {
     await syncWithSupabase();

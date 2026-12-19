@@ -11,7 +11,7 @@ interface SettingSectionProps {
 export const SettingSection: React.FC<SettingSectionProps> = ({ title, children }) => {
   return (
     <section aria-label={title} className="space-y-2">
-      <h2 className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8FA69C]">
+      <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8FA69C]">
         {title}
       </h2>
       <div className="bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/80 dark:border-[#24352F] shadow-sm overflow-hidden divide-y divide-slate-100 dark:divide-[#24352F]">

@@ -1,20 +1,5 @@
 import React from 'react';
-import {
-  Barcode,
-  ShieldAlert,
-  ReceiptIndianRupee,
-  ShoppingBag,
-  BookOpen,
-  FileSpreadsheet,
-  Lock,
-  Users,
-  Fingerprint,
-  ArrowUp,
-  CheckCircle2,
-  Layers,
-  Truck,
-  TrendingUp
-} from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { PLATFORM_BRANDING } from '../../config/branding';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 
@@ -26,100 +11,110 @@ interface PreLoginSectionsProps {
 
 const CORE_MODULES = [
   {
-    icon: ReceiptIndianRupee,
-    title: '2-Second Counter POS',
+    code: '01',
+    title: 'Counter POS & Shop-Branded Billing',
     description:
-      'Cash, Online UPI, Udhar credit, and split payments with a built-in gram/litre calculator and instant PDF cash memos.',
-    accent: 'emerald',
+      'Accept Cash, UPI QR, Udhar credit, or split tenders with a built-in gram/litre calculator and thermal or A4 PDF bills carrying your own shop name and logo.',
   },
   {
-    icon: Barcode,
-    title: 'Camera & USB Barcode Scan',
+    code: '02',
+    title: 'Camera & USB Barcode Scanning',
     description:
-      'Scan barcodes with instant audio beep feedback to bill customers or stock in batches with zero manual typing.',
-    accent: 'teal',
+      'Look up stock, receive new supplier inward lots, or add items straight to customer bills using the phone camera or counter USB scanner.',
   },
   {
-    icon: ShieldAlert,
-    title: 'FEFO Batch & Expiry Control',
+    code: '03',
+    title: 'FEFO Batch & Expiry Tracking',
     description:
-      'Automatically deducts earliest-expiring stock lots first and flags expired or near-expiry batches before spoilage.',
-    accent: 'amber',
+      'Tracks manufacturing and expiry dates per batch, deducting earliest-expiring stock first and highlighting near-expiry items before loss.',
   },
   {
-    icon: ShoppingBag,
-    title: 'Quick-Commerce Orders & Dispatch',
+    code: '04',
+    title: 'Online Orders & Rider Dispatch',
     description:
-      'Live order speaker alarm, Store Open/Close control, FEFO picking, rider assignment, and GPS route maps.',
-    accent: 'sky',
+      'Receive audible counter alerts for incoming orders, manage store Open/Closed status and ETA, pack items by batch, and assign delivery riders.',
   },
   {
-    icon: BookOpen,
-    title: 'Udhar Khata & Profit Analytics',
+    code: '05',
+    title: 'Udhar Khata & Daily Expense Ledger',
     description:
-      'Customer credit ledger with 1-tap WhatsApp payment reminders, daily expenses, and exportable P&L statements.',
-    accent: 'purple',
+      'Track customer credit balances with WhatsApp payment reminders alongside shop rent, electricity, fuel expenses, and net profit reports.',
   },
   {
-    icon: FileSpreadsheet,
-    title: 'Supplier PDF, Tally & Labels',
+    code: '06',
+    title: 'Supplier PDF OCR & Tally XML Export',
     description:
-      'Import supplier bills via OCR/PDF, generate TallyPrime purchase XML, and print A4 or thermal barcode stickers.',
-    accent: 'indigo',
+      'Parse supplier invoices via PDF/OCR into stock entries, print barcode sticker sheets, and export TallyPrime XML or Excel valuation sheets.',
+  },
+] as const;
+
+const COUNTER_PHOTOS = [
+  {
+    image: '/prelogin/hero-counter.jpg',
+    caption: '01 / Counter POS',
+    title: 'Fast Checkout & Custom Shop Invoices',
+    detail:
+      'Configure your shop name, logo, GSTIN, FSSAI license, and UPI ID in Settings so every printed receipt and PDF matches your brand.',
+  },
+  {
+    image: '/prelogin/barcode-fefo.jpg',
+    caption: '02 / Shelf & Batch Intake',
+    title: 'Mobile Camera Barcode & Expiry Check',
+    detail:
+      'Verify stock quantities, batch numbers, and expiry dates directly in the aisle without going back to the billing desk.',
+  },
+  {
+    image: '/prelogin/express-dispatch.jpg',
+    caption: '03 / Express Online Dispatch',
+    title: 'Packed & Ready for Rider Pickup',
+    detail:
+      'Track incoming e-commerce orders from acceptance and FEFO packing to rider handoff and live delivery route completion.',
   },
 ] as const;
 
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    icon: Layers,
-    title: 'Scan & Stock In',
-    detail: 'Receive supplier batches with purchase rate, MRP, and expiry dates into live store inventory.',
+    title: 'Stock Inward',
+    detail: 'Enter supplier purchases or scan product barcodes with purchase price, selling rate, and batch expiry.',
   },
   {
     step: '02',
-    icon: ReceiptIndianRupee,
-    title: 'Bill at Counter',
-    detail: 'Ring up walk-in orders in seconds with automatic FEFO batch deduction and digital receipts.',
+    title: 'POS Checkout',
+    detail: 'Bill walk-in customers quickly with automatic FEFO deduction, cash/UPI split, and instant receipts.',
   },
   {
     step: '03',
-    icon: Truck,
-    title: 'Fulfill Online Orders',
-    detail: 'Respond to live order alarms, pack items, assign riders, and track delivery status in real time.',
+    title: 'Online Fulfillment',
+    detail: 'Pack incoming online store orders, assign available riders, and generate 58mm/80mm delivery slips.',
   },
   {
     step: '04',
-    icon: TrendingUp,
-    title: 'Reconcile Profit & Credit',
-    detail: 'Review daily Cash/UPI inflow, recover Udhar balances via WhatsApp, and export PDF/Excel reports.',
+    title: 'Daily Reconciliation',
+    detail: 'Check daily cash vs UPI totals, recover pending Udhar balances, and export PDF or CSV audit sheets.',
   },
 ] as const;
 
-const SECURITY_PILLARS = [
+const ACCESS_RULES = [
   {
-    icon: Users,
-    title: 'Owner-Managed Worker IDs',
+    title: 'Dedicated Worker IDs',
     detail:
-      'Issue custom Worker IDs (e.g. WRK-01) and usernames with per-module permissions for Cashiers, Packers, and Inventory Staff.',
+      'Shop Owners can generate custom Worker IDs (e.g. WRK-01) and usernames with individual passwords for cashiers and packers.',
   },
   {
-    icon: Lock,
-    title: 'Strict Role & Route Isolation',
+    title: 'Module-Level Visibility',
     detail:
-      'Workers only see modules enabled for their role — Owner financial reports, cost margins, and Settings stay hidden.',
+      'Workers only see the screens allowed for their job — Profit Reports, Cost Margins, and Shop Settings remain Owner-only.',
   },
   {
-    icon: Fingerprint,
-    title: 'Counter Security Gate',
+    title: 'Passcode & Fingerprint Lock',
     detail:
-      'SHA-256 Master Passcode and WebAuthn fingerprint lock protect active counter sessions with inactivity auto-lock.',
+      'Active counter terminals are protected by an encrypted Master Passcode and WebAuthn biometric lock when idle.',
   },
   {
-    icon: CheckCircle2,
-    title: 'Supabase Cloud & RLS Sync',
+    title: 'Per-Store Data Isolation',
     detail:
-      'PostgreSQL Row-Level Security and Realtime synchronization keep stock, batches, and orders consistent across terminals.',
+      'Each registered store operates within its own isolated inventory, invoices, batches, and ledger rows in PostgreSQL.',
   },
 ] as const;
 
@@ -131,184 +126,173 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
   onFocusLogin,
 }) => {
   return (
-    <div className="border-t border-slate-200/80 dark:border-[#1E2E28] bg-white dark:bg-[#0D1613] transition-colors">
-      {/* 1. CORE MODULES SHOWCASE */}
-      <section id="features" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="max-w-2xl space-y-2 mb-8 sm:mb-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-            Store Partner Capabilities
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Everything needed to run counter POS, stock &amp; online dispatch
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-            Built for high-speed retail counters with strict batch expiry control, offline-resilient workflows, and instant cloud sync.
+    <div className="bg-[#FAF9F6] dark:bg-[#101214] text-stone-900 dark:text-stone-100">
+      {/* 1. MODULES SPECIFICATION TABLE-GRID */}
+      <section id="features" className="scroll-mt-14 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-stone-200 dark:border-stone-800">
+          <div className="space-y-1.5 max-w-xl">
+            <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              Modules Included
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-white">
+              Practical tools built for daily counter work
+            </h2>
+          </div>
+          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-sm">
+            Every workflow works seamlessly across desktop browsers, tablets, and Android counter devices.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {CORE_MODULES.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <div
-                key={mod.title}
-                className="rounded-2xl p-5 bg-slate-50/80 dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] hover:border-emerald-500/40 transition-colors flex flex-col gap-3"
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-100/90 dark:bg-emerald-950/70 border border-emerald-200/70 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <div className="space-y-1.5">
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
-                    {mod.title}
-                  </h3>
-                  <p className="text-xs sm:text-[13px] text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                    {mod.description}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-l border-b border-stone-200 dark:border-stone-800">
+          {CORE_MODULES.map((mod) => (
+            <div
+              key={mod.code}
+              className="p-6 border-r border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-[#16191D] space-y-2.5"
+            >
+              <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 block">
+                {mod.code}
+              </span>
+              <h3 className="text-base font-bold text-stone-900 dark:text-white leading-snug">
+                {mod.title}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                {mod.description}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 2. COUNTER-TO-CLOUD WORKFLOW */}
+      {/* 2. COUNTER PHOTOGRAPHY & SETUP TOUR */}
       <section
-        id="workflow"
-        className="scroll-mt-16 border-y border-slate-200/80 dark:border-[#1E2E28] bg-slate-50/70 dark:bg-[#0B1210]"
+        id="showcase"
+        className="scroll-mt-14 border-y border-stone-200 dark:border-stone-800 bg-[#F1EFEA] dark:bg-[#121519]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
-            <div className="max-w-xl space-y-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/70 dark:bg-[#16241F] text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-emerald-300">
-                Daily Operations Flow
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                From barcode intake to live delivery &amp; profit reports
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={onFocusLogin}
-              className="self-start sm:self-auto h-11 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-2 transition active:scale-95 cursor-pointer shadow-sm"
-            >
-              <span>Sign In to Counter</span>
-              <ArrowUp className="w-4 h-4" />
-            </button>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
+          <div className="space-y-1.5 max-w-xl">
+            <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              On the Counter
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-white">
+              From shelf scanning to packed online dispatch
+            </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {WORKFLOW_STEPS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.step}
-                  className="rounded-2xl p-5 bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/40">
-                      STEP {item.step}
-                    </span>
-                    <Icon className="w-4 h-4 text-slate-400 dark:text-[#7E968C]" />
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {COUNTER_PHOTOS.map((item) => (
+              <article
+                key={item.caption}
+                className="rounded-xl overflow-hidden border border-stone-300/80 dark:border-stone-800 bg-white dark:bg-[#16191D] flex flex-col"
+              >
+                <div className="aspect-[4/3] w-full overflow-hidden bg-stone-200 dark:bg-stone-900">
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </div>
+                <div className="p-5 space-y-2 flex-1">
+                  <span className="text-[11px] font-mono font-semibold text-stone-500 dark:text-stone-400 block">
+                    {item.caption}
+                  </span>
+                  <h3 className="text-base font-bold text-stone-900 dark:text-white leading-snug">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
+                  <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 leading-relaxed">
                     {item.detail}
                   </p>
                 </div>
-              );
-            })}
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 3. SECURITY, RBAC & QUICKER ECOSYSTEM */}
-      <section id="security" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5 space-y-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-              Security &amp; Team Access
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Protected counter access for Owners &amp; Store Workers
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-              Owners retain full store administration, profit analytics, and worker management, while workers sign in using dedicated Worker IDs or usernames scoped strictly to their assigned tasks.
+      {/* 3. WORKFLOW & ACCESS CONTROL */}
+      <section id="workflow" className="scroll-mt-14 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-12">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              Daily Sequence
             </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-white">
+              How daily store operations run
+            </h2>
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {SECURITY_PILLARS.map((pillar) => {
-              const Icon = pillar.icon;
-              return (
-                <div
-                  key={pillar.title}
-                  className="rounded-2xl p-4 sm:p-5 bg-slate-50/80 dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#22332D] space-y-2"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-100/90 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {pillar.title}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-[#9CB2A8] leading-relaxed">
-                    {pillar.detail}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={onFocusLogin}
+            className="self-start sm:self-auto h-10 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>Go to Sign In</span>
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        {/* Ecosystem Bar */}
-        <div className="rounded-2xl p-5 sm:p-6 bg-slate-900 dark:bg-[#131F1B] text-white border border-slate-800 dark:border-[#24352F] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              {PLATFORM_BRANDING.ecosystemName} Ecosystem &bull; {PLATFORM_BRANDING.tagline}
-            </p>
-            <h3 className="text-base sm:text-lg font-bold">
-              Connected across Customer Storefront, Counter POS, Rider Dispatch &amp; Central Control
-            </h3>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { name: PLATFORM_BRANDING.apps.customer.name, role: 'Customer App', active: false },
-                { name: PLATFORM_BRANDING.apps.store.name, role: 'Store Partner', active: true },
-                { name: PLATFORM_BRANDING.apps.partner.name, role: 'Delivery Rider', active: false },
-                { name: PLATFORM_BRANDING.apps.control.name, role: 'Super Admin', active: false },
-              ] as const
-            ).map((app) => (
-              <span
-                key={app.name}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                  app.active
-                    ? 'bg-emerald-600/20 border-emerald-400/50 text-emerald-300'
-                    : 'bg-white/5 border-white/10 text-slate-300'
-                }`}
-              >
-                {app.name} <span className="opacity-70 font-normal">&bull; {app.role}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {WORKFLOW_STEPS.map((step) => (
+            <div
+              key={step.step}
+              className="p-5 rounded-xl bg-white dark:bg-[#16191D] border border-stone-200 dark:border-stone-800 space-y-2"
+            >
+              <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                STEP {step.step}
               </span>
+              <h3 className="text-sm font-bold text-stone-900 dark:text-white">
+                {step.title}
+              </h3>
+              <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                {step.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Access Control */}
+        <div id="security" className="scroll-mt-14 pt-6 border-t border-stone-200 dark:border-stone-800 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-4 space-y-2">
+            <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              Permissions &amp; Security
+            </p>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-white">
+              Owner control with scoped worker logins
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+              Give staff fast counter access using dedicated Worker IDs without exposing profit statements, purchase costs, or store settings.
+            </p>
+          </div>
+
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {ACCESS_RULES.map((rule) => (
+              <div
+                key={rule.title}
+                className="p-4 rounded-xl bg-white dark:bg-[#16191D] border border-stone-200 dark:border-stone-800 space-y-1.5"
+              >
+                <h3 className="text-sm font-bold text-stone-900 dark:text-white">
+                  {rule.title}
+                </h3>
+                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                  {rule.detail}
+                </p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
       {/* 4. FOOTER */}
-      <footer className="border-t border-slate-200/80 dark:border-[#1E2E28] bg-slate-50 dark:bg-[#0B1210]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-[#8FA69C]">
-          <div className="flex items-center gap-2.5">
+      <footer className="border-t border-stone-200 dark:border-stone-800 bg-[#F1EFEA] dark:bg-[#121519]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-600 dark:text-stone-400">
+          <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
             <QuickerStoreLogo size="sm" showWordmark={false} />
-            <span className="font-bold text-slate-800 dark:text-slate-200">
+            <span className="font-semibold text-stone-900 dark:text-stone-100">
               {PLATFORM_BRANDING.appName}
             </span>
             <span>&bull;</span>
             <span>
-              Active Store: <strong className="text-slate-700 dark:text-slate-300">{activeStoreName}</strong> ({activeStoreCode})
+              Active Store: <strong className="text-stone-800 dark:text-stone-200">{activeStoreName}</strong> ({activeStoreCode})
             </span>
           </div>
 
@@ -317,9 +301,9 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
             <button
               type="button"
               onClick={onFocusLogin}
-              className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
+              className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              Back to Sign In &uarr;
+              Back to top &uarr;
             </button>
           </div>
         </div>

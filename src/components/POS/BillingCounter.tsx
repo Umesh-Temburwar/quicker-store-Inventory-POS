@@ -5,6 +5,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { Product, ProductBatch, PaymentMode, SaleItem, CustomerGender, CustomerAgeGroup } from '../../types';
 import { computeExpiryStatus } from '../../lib/shelfLifeUtils';
 import { subscribeToCategoryChanges } from '../../services/categoryService';
+import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import { 
   Search, 
   ShoppingCart, 
@@ -180,11 +181,11 @@ const ProductCard = React.memo<ProductCardProps>(({
 
         {/* Product Title (2-line clamp) */}
         <div className="mb-1">
-          <h4 className="font-extrabold text-slate-900 dark:text-[#E7F0EC] text-xs sm:text-sm leading-snug group-hover:text-emerald-700 dark:group-hover:text-emerald-400 line-clamp-2 min-h-[2.1rem]">
+          <h4 className="font-bold text-slate-900 dark:text-[#E7F0EC] text-[13px] sm:text-sm leading-snug group-hover:text-emerald-700 dark:group-hover:text-emerald-400 line-clamp-2 min-h-[2.25rem]">
             {displayName}
           </h4>
           {prod.name !== displayName && (
-            <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-medium truncate mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-[#8FA69C] font-medium truncate mt-0.5">
               {prod.name}
             </p>
           )}
@@ -315,6 +316,7 @@ export const BillingCounter: React.FC = () => {
   } = useStore();
   const { t, language, tr } = useLanguage();
   const { role, adminSlot, user, workerProfile, ownerAvatarUrl } = useAuth();
+  const activeStore = useActiveStoreProfile();
   const [previewImageProduct, setPreviewImageProduct] = useState<Product | null>(null);
   const [categoryPhotos, setCategoryPhotos] = useState<Record<string, string>>({});
 
@@ -444,12 +446,16 @@ export const BillingCounter: React.FC = () => {
           }
         } else if (q.length >= 2 && supabase) {
           const safeQ = q.replace(/[%_]/g, '');
-          const { data, error } = await supabase
+          const activeStoreId = workerProfile?.storeId || activeStore?.id || null;
+          let searchQ = supabase
             .from('products')
             .select('id, name, category, unit, purchase_price, selling_price, stock_quantity, min_stock_alert, barcode, image_url, brand, pack_size, is_active')
             .or(`name.ilike.%${safeQ}%,brand.ilike.%${safeQ}%`)
-            .limit(20)
-            .abortSignal(controller.signal);
+            .limit(20);
+          if (activeStoreId) {
+            searchQ = searchQ.eq('store_id', activeStoreId);
+          }
+          const { data, error } = await searchQ.abortSignal(controller.signal);
 
           if (!cancelled) {
             if (!error && data && data.length > 0) {
@@ -486,7 +492,7 @@ export const BillingCounter: React.FC = () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [deferredSearchQuery]);
+  }, [deferredSearchQuery, workerProfile?.storeId, activeStore?.id]);
 
   // Quick Amount to Quantity converter state
   const [quickCalcProduct, setQuickCalcProduct] = useState<Product | null>(null);
@@ -981,14 +987,27 @@ export const BillingCounter: React.FC = () => {
   };
 
   const getInvoiceReportPayload = (sale: any) => {
-    const isMr = language === 'mr';
-    const isHi = language === 'hi';
     const { dateFormatted, timeFormatted, dateTimeFormatted } = formatSaleDateTime(sale.created_at, sale.sale_date);
+    const shopSubtitle = [
+      activeStore.tagline || 'Fresh Quality & Daily Essentials',
+      activeStore.address ? [activeStore.address, activeStore.city].filter(Boolean).join(', ') : '',
+      activeStore.phone ? `Mo: ${activeStore.phone}` : '',
+      activeStore.gst_number ? `GSTIN: ${activeStore.gst_number}` : '',
+      activeStore.fssai_number ? `FSSAI: ${activeStore.fssai_number}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    const footerNotes = [
+      activeStore.bill_footer_note || 'Thank you! Visit again',
+      activeStore.upi_id ? `UPI ID: ${activeStore.upi_id}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     return {
-      title: `${t('shopName')} - ${'Cash Memo & Tax Invoice'}`,
-      subtitle: `${'Fresh Milk, Dairy & Sweets'} | FSSAI: 21524012000341`,
-      periodText: `${'Invoice No.'}: ${sale.invoice_no} | ${'Bill Date & Time'}: ${dateTimeFormatted}`,
+      title: `${activeStore.name || t('shopName')} - Cash Memo & Tax Invoice`,
+      subtitle: shopSubtitle,
+      periodText: `Invoice No.: ${sale.invoice_no} | Bill Date & Time: ${dateTimeFormatted}`,
       createdAt: sale.created_at,
       language,
       kpis: [
@@ -1033,7 +1052,7 @@ export const BillingCounter: React.FC = () => {
           `₹${Number(sale.net_amount || 0).toLocaleString('en-IN')}`
         ]
       },
-      notes: `${'Thank you! Visit again • Purity is our identity'} | UPI ID: Q226038088@ybl (IDFC FIRST Bank)`
+      notes: footerNotes
     };
   };
 
@@ -1443,75 +1462,31 @@ export const BillingCounter: React.FC = () => {
           )}
         </div>
 
-        {/* MOBILE STICKY BOTTOM BAR (POS Scan when bill is empty; Scan + View Bill when bill has items) */}
-        <div className="lg:hidden">
-          {mobileTab === 'products' && cart.length === 0 && (
-            <StickyActionBar
-              onClick={() => {
-                unlockAudioFeedback();
-                setShowBarcodeScanner(true);
-              }}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                  <Barcode className="w-4 h-4 text-white" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
-                    Scan Barcode to Bill
-                  </span>
-                  <span className="text-[10px] text-emerald-100 font-medium block truncate">
-                    Tap to scan &amp; add items fast
-                  </span>
-                </div>
+        {/* STICKY BILL BAR (Visible on mobile when bill has items) */}
+        {mobileTab === 'products' && cart.length > 0 && (
+          <StickyActionBar className="lg:hidden" onClick={() => setMobileTab('cart')}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-4 h-4 text-white" />
               </div>
-              <div className="flex items-center gap-1.5 bg-white text-emerald-800 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs shrink-0">
-                <Barcode className="w-3.5 h-3.5" />
-                <span>Scan</span>
+              <div className="min-w-0">
+                <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
+                  {cart.reduce((sum, item) => sum + item.quantity, 0)} items • ₹{netTotal.toFixed(0)}
+                </span>
+                <span className="text-[10px] text-emerald-100 font-medium block truncate">
+                  Tap to view bill &amp; checkout
+                </span>
               </div>
-            </StickyActionBar>
-          )}
+            </div>
+            <div className="flex items-center gap-1 bg-white text-emerald-800 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs shrink-0">
+              <span>View Bill</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </StickyActionBar>
+        )}
 
-          {mobileTab === 'products' && cart.length > 0 && (
-            <StickyActionBar onClick={() => setMobileTab('cart')}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                  <ShoppingCart className="w-4 h-4 text-white" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
-                    {cart.reduce((sum, item) => sum + item.quantity, 0)} items • ₹{netTotal.toFixed(0)}
-                  </span>
-                  <span className="text-[10px] text-emerald-100 font-medium block truncate">
-                    Tap to view bill &amp; checkout
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    unlockAudioFeedback();
-                    setShowBarcodeScanner(true);
-                  }}
-                  aria-label="Scan barcode to add item"
-                  className="bg-emerald-900/60 hover:bg-emerald-950/70 text-white border border-white/25 font-bold text-xs px-2.5 py-2 rounded-xl flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
-                >
-                  <Barcode className="w-3.5 h-3.5" />
-                  <span>Scan</span>
-                </button>
-                <div className="flex items-center gap-1 bg-white text-emerald-800 font-extrabold text-xs px-3 py-2 rounded-xl shadow-xs">
-                  <span>View Bill</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </div>
-              </div>
-            </StickyActionBar>
-          )}
-        </div>
-
-        {/* DESKTOP BOTTOM SCAN CTA (Pinned at bottom of products column) */}
-        <div className="hidden lg:flex sticky bottom-3 z-20 justify-end pointer-events-none pt-1">
+        {/* MOBILE FLOATING SCAN FAB (Matches Stock & Inventory FAB logo & position) */}
+        {mobileTab === 'products' && (
           <button
             type="button"
             onClick={() => {
@@ -1519,10 +1494,32 @@ export const BillingCounter: React.FC = () => {
               setShowBarcodeScanner(true);
             }}
             aria-label="Scan barcode to add item to bill"
-            className="pointer-events-auto h-11 px-4 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl shadow-emerald-950/25 border border-emerald-500/30 flex items-center gap-2 text-xs font-bold active:scale-95 transition-transform cursor-pointer"
+            title="Scan Barcode"
+            className={`lg:hidden fixed right-4 ${
+              cart.length > 0
+                ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+9.5rem)]'
+                : 'bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)]'
+            } z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer`}
           >
-            <Barcode className="w-4 h-4 shrink-0" />
-            <span>Scan to Bill</span>
+            <Barcode className="w-6 h-6 shrink-0" />
+            <span className="hidden sm:inline">Scan</span>
+          </button>
+        )}
+
+        {/* DESKTOP BOTTOM SCAN FAB (Matches Stock & Inventory FAB logo) */}
+        <div className="hidden lg:flex sticky bottom-4 z-20 justify-end pointer-events-none pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudioFeedback();
+              setShowBarcodeScanner(true);
+            }}
+            aria-label="Scan barcode to add item to bill"
+            title="Scan Barcode"
+            className="pointer-events-auto h-14 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+          >
+            <Barcode className="w-6 h-6 shrink-0" />
+            <span>Scan</span>
           </button>
         </div>
       </div>
@@ -2354,7 +2351,7 @@ export const BillingCounter: React.FC = () => {
                 ₹{(paymentMode === 'Split' ? (splitOnlineAmount || netTotal) : netTotal).toFixed(2)}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
-                {t('shopName')} Official Merchant QR
+                {activeStore.name || t('shopName')} Official Merchant QR
               </p>
             </div>
 
@@ -2362,7 +2359,7 @@ export const BillingCounter: React.FC = () => {
             <div className="bg-white p-2 sm:p-3 rounded-2xl border-2 border-emerald-500/40 shadow-md inline-block max-w-[280px] sm:max-w-[320px] mx-auto overflow-hidden">
               <img
                 src="/QR.jpg"
-                alt="Quicker Store Official UPI QR Code"
+                alt={`${activeStore.name || 'Shop'} Official UPI QR Code`}
                 className="w-full max-h-[300px] sm:max-h-[340px] object-contain rounded-xl"
               />
             </div>
@@ -2374,13 +2371,13 @@ export const BillingCounter: React.FC = () => {
                   {'Official UPI ID:'}
                 </span>
                 <span className="text-xs sm:text-sm font-black font-mono text-purple-700 dark:text-purple-300 truncate select-all block">
-                  Q226038088@ybl
+                  {activeStore.upi_id || 'Q226038088@ybl'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText('Q226038088@ybl');
+                  navigator.clipboard.writeText(activeStore.upi_id || 'Q226038088@ybl');
                   setCopiedUpi(true);
                   setTimeout(() => setCopiedUpi(false), 2000);
                 }}
@@ -2442,12 +2439,34 @@ export const BillingCounter: React.FC = () => {
 
           {/* Printable Thermal Receipt Container */}
           <div id="printable-receipt" className="bg-slate-50 dark:bg-[#1A2A25] p-4 rounded-xl border border-dashed border-slate-300 dark:border-[#24352F] font-mono text-xs space-y-2">
-            <div className="text-center border-b border-slate-200 dark:border-[#24352F] pb-2">
-              <div className="font-bold text-sm text-slate-900 dark:text-white">{t('shopName')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
-                {'Fresh Milk, Paneer, Curd, Pure Ghee'}
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">FSSAI Lic: 21524012000341 &bull; Mo: 9823XXXXXX</div>
+            <div className="text-center border-b border-slate-200 dark:border-[#24352F] pb-2 space-y-0.5">
+              {hasCustomStoreLogo(activeStore) && (
+                <img
+                  src={activeStore.logo_url!}
+                  alt={activeStore.name}
+                  className="w-11 h-11 rounded-xl object-contain mx-auto mb-1 border border-slate-200 dark:border-[#24352F] bg-white p-0.5"
+                />
+              )}
+              <div className="font-bold text-sm text-slate-900 dark:text-white">{activeStore.name || t('shopName')}</div>
+              {activeStore.tagline && (
+                <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">{activeStore.tagline}</div>
+              )}
+              {(activeStore.address || activeStore.city || activeStore.phone) && (
+                <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
+                  {[
+                    [activeStore.address, activeStore.city, activeStore.pincode].filter(Boolean).join(', '),
+                    activeStore.phone ? `Mo: ${activeStore.phone}` : ''
+                  ].filter(Boolean).join(' • ')}
+                </div>
+              )}
+              {(activeStore.gst_number || activeStore.fssai_number) && (
+                <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
+                  {[
+                    activeStore.gst_number ? `GSTIN: ${activeStore.gst_number}` : '',
+                    activeStore.fssai_number ? `FSSAI: ${activeStore.fssai_number}` : ''
+                  ].filter(Boolean).join(' • ')}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between items-center text-[11px] text-slate-700 dark:text-[#E7F0EC] pt-1">
@@ -2500,14 +2519,16 @@ export const BillingCounter: React.FC = () => {
               <div className="text-sm text-emerald-700 dark:text-emerald-400">{t('netAmount')} ₹{lastCompletedSale?.net_amount}</div>
               <div className="text-[10px] font-normal text-slate-500 dark:text-[#8FA69C]">
                 {t('paymentMethod')}: {lastCompletedSale?.payment_mode}
-                {lastCompletedSale?.payment_mode === 'Online_UPI' && (
-                  <span className="block font-mono text-[9px] text-purple-700 dark:text-purple-400 font-bold">UPI ID: Q226038088@ybl</span>
+                {lastCompletedSale?.payment_mode === 'Online_UPI' && activeStore.upi_id && (
+                  <span className="block font-mono text-[9px] text-purple-700 dark:text-purple-400 font-bold">
+                    UPI ID: {activeStore.upi_id}
+                  </span>
                 )}
               </div>
             </div>
 
             <div className="text-center text-[10px] text-slate-500 dark:text-[#8FA69C] pt-2 border-t border-slate-200 dark:border-[#24352F]">
-              {'Thank you! Visit again • Purity is our identity'}
+              {activeStore.bill_footer_note || 'Thank you! Visit again'}
             </div>
           </div>
 

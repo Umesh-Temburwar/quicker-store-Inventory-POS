@@ -77,11 +77,11 @@ export const CompactPageHeader: React.FC<CompactPageHeaderProps> = ({
             {icon}
           </div>
           <div className="min-w-0">
-            <h1 className="text-[16px] sm:text-lg font-bold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate leading-tight">
+            <h1 className="text-[17px] sm:text-xl font-bold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate leading-tight">
               {title}
             </h1>
             {subtitle && (
-              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">
+              <p className="hidden sm:block text-xs text-slate-500 dark:text-[#8FA69C] truncate">
                 {subtitle}
               </p>
             )}
@@ -239,18 +239,18 @@ export const CompactStatStrip: React.FC<CompactStatStripProps> = ({
       {items.map((item, idx) => {
         const content = (
           <>
-            <span className="text-[11px] font-medium text-slate-500 dark:text-[#8FA69C] block truncate">
+            <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C] block truncate">
               {item.label}
             </span>
             <span
-              className={`text-[15px] sm:text-lg font-bold tabular-nums leading-tight block mt-0.5 truncate ${
+              className={`text-base sm:text-lg font-bold tabular-nums leading-tight block mt-0.5 truncate ${
                 item.valueClassName || toneValueClass(item.tone)
               }`}
             >
               {item.value}
             </span>
             {item.sublabel && (
-              <span className="text-[10px] text-slate-400 dark:text-[#7F988E] block truncate mt-0.5">
+              <span className="text-[11px] text-slate-400 dark:text-[#7F988E] block truncate mt-0.5">
                 {item.sublabel}
               </span>
             )}

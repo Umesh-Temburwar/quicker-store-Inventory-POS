@@ -33,6 +33,7 @@ import { ReturnProductModal } from '../Returns/ReturnProductModal';
 import { CompactPageHeader, CompactStatStrip } from '../Common/CompactPageHeader';
 import { LoadOlderHistoryButton } from '../Common/LoadOlderHistoryButton';
 import { useAuth } from '../../context/AuthContext';
+import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { CustomerGender, CustomerAgeGroup, PaymentMode, SaleItem } from '../../types';
 
@@ -40,6 +41,7 @@ export const DailySalesTracker: React.FC = () => {
   const { filteredSales, metrics, setActiveView, returns, deleteSale, updateSale } = useStore();
   const { t, language, tr } = useLanguage();
   const { role, workerProfile, ownerAvatarUrl } = useAuth();
+  const activeStore = useActiveStoreProfile();
   const isOwnerAccount = getEffectiveUserAccess(role, workerProfile).isOwnerAccount;
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -171,12 +173,17 @@ export const DailySalesTracker: React.FC = () => {
   };
 
   const getSalesPDFPayload = () => {
-    const isMr = language === 'mr';
-    const isHi = language === 'hi';
+    const storeSubtitle = [
+      activeStore.tagline || 'Inventory, POS & Retail Billing',
+      activeStore.phone ? `Mo: ${activeStore.phone}` : '',
+      activeStore.gst_number ? `GSTIN: ${activeStore.gst_number}` : ''
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     return {
       title: 'Daily Sales & Cash/Online Ledger Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: storeSubtitle,
       periodText: 'Selected Period Sales & Collections',
       language,
       kpis: [
@@ -236,14 +243,21 @@ export const DailySalesTracker: React.FC = () => {
   };
 
   const getSaleInvoicePayload = (sale: Sale) => {
-    const isMr = language === 'mr';
-    const isHi = language === 'hi';
     const { dateFormatted, timeFormatted, dateTimeFormatted } = formatSaleDateTime(sale.created_at, sale.sale_date);
+    const invoiceSubtitle = [
+      activeStore.tagline || 'Tax / Retail Invoice',
+      activeStore.address ? [activeStore.address, activeStore.city].filter(Boolean).join(', ') : '',
+      activeStore.phone ? `Mo: ${activeStore.phone}` : '',
+      activeStore.gst_number ? `GSTIN: ${activeStore.gst_number}` : '',
+      activeStore.fssai_number ? `FSSAI: ${activeStore.fssai_number}` : ''
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     return {
-      title: `${'Sales Invoice'} (${sale.invoice_no})`,
-      subtitle: 'Quicker Store Tax / Retail Invoice',
-      periodText: `${'Invoice No.'}: ${sale.invoice_no} | ${'Bill Date & Time'}: ${dateTimeFormatted}`,
+      title: `${activeStore.name || t('shopName')} - Sales Invoice (${sale.invoice_no})`,
+      subtitle: invoiceSubtitle,
+      periodText: `Invoice No.: ${sale.invoice_no} | Bill Date & Time: ${dateTimeFormatted}`,
       createdAt: sale.created_at,
       language,
       kpis: [
@@ -280,7 +294,12 @@ export const DailySalesTracker: React.FC = () => {
           `₹${sale.net_amount.toLocaleString('en-IN')}`
         ]
       },
-      notes: 'Thank you! Visit again • Purity is our identity | UPI ID: Q226038088@ybl'
+      notes: [
+        activeStore.bill_footer_note || 'Thank you! Visit again',
+        activeStore.upi_id ? `UPI ID: ${activeStore.upi_id}` : ''
+      ]
+        .filter(Boolean)
+        .join(' | ')
     };
   };
 
@@ -738,11 +757,27 @@ export const DailySalesTracker: React.FC = () => {
             </div>
 
             <div id="printable-receipt" className="bg-slate-50 dark:bg-[#1A2A25] p-4 rounded-xl border border-dashed border-slate-300 dark:border-[#24352F] font-mono text-xs space-y-2">
-              <div className="text-center border-b border-slate-200 dark:border-[#24352F] pb-2">
-                <div className="font-bold text-sm text-slate-900 dark:text-white">{t('shopName')}</div>
-                <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
-                  {'Fresh Milk, Paneer, Curd, Pure Desi Ghee'}
-                </div>
+              <div className="text-center border-b border-slate-200 dark:border-[#24352F] pb-2 space-y-0.5">
+                {hasCustomStoreLogo(activeStore) && (
+                  <img
+                    src={activeStore.logo_url!}
+                    alt={activeStore.name}
+                    className="w-11 h-11 rounded-xl object-contain mx-auto mb-1 border border-slate-200 dark:border-[#24352F] bg-white p-0.5"
+                  />
+                )}
+                <div className="font-bold text-sm text-slate-900 dark:text-white">{activeStore.name || t('shopName')}</div>
+                {activeStore.tagline && (
+                  <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">{activeStore.tagline}</div>
+                )}
+                {(activeStore.address || activeStore.city || activeStore.phone || activeStore.gst_number) && (
+                  <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
+                    {[
+                      [activeStore.address, activeStore.city].filter(Boolean).join(', '),
+                      activeStore.phone ? `Mo: ${activeStore.phone}` : '',
+                      activeStore.gst_number ? `GSTIN: ${activeStore.gst_number}` : ''
+                    ].filter(Boolean).join(' • ')}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-between items-center text-[11px] text-slate-700 dark:text-[#E7F0EC] pt-1">

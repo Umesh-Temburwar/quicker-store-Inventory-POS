@@ -4,6 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import {
   EcommerceOrder,
   EcommerceOrderStatus,
@@ -49,7 +50,12 @@ import { BlinkitOrderPackingModal } from '../OnlineOrders/BlinkitOrderPackingMod
 import { PromotionalBannersModal } from './PromotionalBannersModal';
 import { BrandLogoManagerModal } from './BrandLogoManagerModal';
 import { NotificationPermissionBanner } from '../Common/NotificationPermissionBanner';
-import { convertOnlineOrderToCompletedSale } from '../../services/onlineOrdersService';
+import {
+  convertOnlineOrderToCompletedSale,
+  fetchOnlineStoreConfig,
+  updateOnlineStoreDeliveryTime,
+  updateOnlineStoreStatus
+} from '../../services/onlineOrdersService';
 import {
   playBlinkitAlertTone,
   startBlinkitOrderAlarm,
@@ -72,6 +78,7 @@ export const EcommerceOrdersView: React.FC = () => {
   const { batches } = useStore();
   const { t } = useLanguage();
   const { role, workerProfile } = useAuth();
+  const activeStore = useActiveStoreProfile();
   const isOwnerUi = getEffectiveUserAccess(role, workerProfile).hasOwnerUiAccess;
 
   const [orders, setOrders] = useState<EcommerceOrder[]>([]);
@@ -302,65 +309,33 @@ export const EcommerceOrdersView: React.FC = () => {
     return () => clearInterval(pollTimer);
   }, [fetchOrders]);
 
-  // Synchronize Online Store Open / Closed status & Delivery ETA with Supabase profiles
+  // Synchronize Online Store Open / Closed status & Delivery ETA for the active store
   useEffect(() => {
     const fetchStoreStatus = async () => {
       try {
-        const { data } = await supabase
-          .from('profiles')
-          .select('default_redirect_view, ecommerce_delivery_time')
-          .eq('role', 'Owner')
-          .single();
-        if (data && data.default_redirect_view) {
-          const val = data.default_redirect_view;
-          const isClosed = val.includes('store_closed');
-          setIsStoreOpen(!isClosed);
-          try {
-            localStorage.setItem('ydo_online_store_open', String(!isClosed));
-          } catch { }
-
-          let eta = (data as any).ecommerce_delivery_time;
-          if (!eta && val.includes('eta_')) {
-            const match = val.match(/eta_([a-zA-Z0-9_\-]+)/);
-            if (match && match[1]) {
-              eta = match[1].replace(/_/g, ' ');
-            }
-          }
-          if (eta) {
-            setDeliveryEta(eta);
-            try {
-              localStorage.setItem('ydo_online_delivery_time', eta);
-            } catch { }
-          }
-        }
-      } catch { }
+        const cfg = await fetchOnlineStoreConfig();
+        setIsStoreOpen(cfg.isOpen);
+        setDeliveryEta(cfg.deliveryTime);
+        try {
+          localStorage.setItem('ydo_online_store_open', String(cfg.isOpen));
+          localStorage.setItem('ydo_online_delivery_time', cfg.deliveryTime);
+        } catch {}
+      } catch {}
     };
     fetchStoreStatus();
 
-    // Listen to real-time changes on profiles for multi-counter & customer web sync
-    const profileSub = supabase
+    const storeSub = supabase
       .channel('store-status-sync-live')
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'profiles' },
+        { event: 'UPDATE', schema: 'public', table: 'stores' },
         (payload: any) => {
-          if (payload.new && payload.new.role === 'Owner') {
-            const val = payload.new.default_redirect_view || '';
-            const isClosed = val.includes('store_closed');
-            setIsStoreOpen(!isClosed);
-
-            let eta = payload.new.ecommerce_delivery_time;
-            if (!eta && val.includes('eta_')) {
-              const match = val.match(/eta_([a-zA-Z0-9_\-]+)/);
-              if (match && match[1]) {
-                eta = match[1].replace(/_/g, ' ');
-              }
+          if (payload.new && (!activeStore.id || payload.new.id === activeStore.id)) {
+            if (typeof payload.new.is_open === 'boolean') {
+              setIsStoreOpen(payload.new.is_open);
             }
-            if (eta) {
-              setDeliveryEta(eta);
-              try {
-                localStorage.setItem('ydo_online_delivery_time', eta);
-              } catch { }
+            if (payload.new.delivery_eta) {
+              setDeliveryEta(payload.new.delivery_eta);
             }
           }
         }
@@ -368,9 +343,9 @@ export const EcommerceOrdersView: React.FC = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(profileSub);
+      supabase.removeChannel(storeSub);
     };
-  }, []);
+  }, [activeStore.id]);
 
   // Save Delivery Time ETA promise & broadcast to E-Commerce customer app in real-time
   const handleSaveDeliveryEta = async (newEta: string) => {
@@ -378,23 +353,9 @@ export const EcommerceOrdersView: React.FC = () => {
     if (!cleanEta) return;
     setIsUpdatingDeliveryEta(true);
     setDeliveryEta(cleanEta);
-    try {
-      localStorage.setItem('ydo_online_delivery_time', cleanEta);
-    } catch { }
 
     try {
-      const sanitizedEta = cleanEta.replace(/\s+/g, '_');
-      const baseTag = isStoreOpen ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
-      const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
-
-      await supabase
-        .from('profiles')
-        .update({
-          default_redirect_view: redirectTag,
-          ecommerce_delivery_time: cleanEta,
-          updated_at: new Date().toISOString()
-        })
-        .eq('role', 'Owner');
+      await updateOnlineStoreDeliveryTime(cleanEta);
 
       // Also notify backend server store status if active
       try {
@@ -423,25 +384,11 @@ export const EcommerceOrdersView: React.FC = () => {
     setIsUpdatingStoreStatus(true);
     const nextState = !isStoreOpen;
     setIsStoreOpen(nextState);
-    try {
-      localStorage.setItem('ydo_online_store_open', String(nextState));
-    } catch { }
 
     try {
-      const sanitizedEta = deliveryEta.replace(/\s+/g, '_');
-      const baseTag = nextState ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
-      const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
-
-      await supabase
-        .from('profiles')
-        .update({
-          default_redirect_view: redirectTag,
-          ecommerce_delivery_time: deliveryEta,
-          updated_at: new Date().toISOString()
-        })
-        .eq('role', 'Owner');
+      await updateOnlineStoreStatus(nextState, deliveryEta);
     } catch (e) {
-      console.warn('Failed to sync store status to profiles:', e);
+      console.warn('Failed to sync store status:', e);
     } finally {
       setIsUpdatingStoreStatus(false);
     }
@@ -1965,19 +1912,30 @@ export const EcommerceOrdersView: React.FC = () => {
                 }`}
             >
               {/* Header */}
-              <div className="text-center border-b border-slate-200 pb-2">
-                <div className="font-bold text-sm text-slate-900">
-                  QUICKER STORE
+              <div className="text-center border-b border-slate-200 pb-2 space-y-0.5">
+                {hasCustomStoreLogo(activeStore) && (
+                  <img
+                    src={activeStore.logo_url!}
+                    alt={activeStore.name}
+                    className="w-10 h-10 rounded-lg object-contain mx-auto mb-1 border border-slate-200 bg-white p-0.5"
+                  />
+                )}
+                <div className="font-bold text-sm text-slate-900 uppercase">
+                  {activeStore.name}
                 </div>
-                <div className="text-[10px] text-slate-600">
-                  Inventory, POS &amp; Express Store Delivery
-                </div>
-                <div className="text-[10px] text-slate-600">
-                  Store Partner Dispatch Center
-                </div>
-                <div className="text-[9px] text-slate-600">
-                  Daily Express Fulfillment
-                </div>
+                {activeStore.tagline && (
+                  <div className="text-[10px] text-slate-600">
+                    {activeStore.tagline}
+                  </div>
+                )}
+                {(activeStore.address || activeStore.city || activeStore.phone) && (
+                  <div className="text-[10px] text-slate-600">
+                    {[
+                      [activeStore.address, activeStore.city].filter(Boolean).join(', '),
+                      activeStore.phone ? `Mo: ${activeStore.phone}` : ''
+                    ].filter(Boolean).join(' • ')}
+                  </div>
+                )}
                 <div className="text-[11px] font-black pt-1 uppercase tracking-wider text-emerald-800">
                   ** ONLINE DELIVERY SLIP **
                 </div>

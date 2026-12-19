@@ -74,6 +74,12 @@ export const INITIAL_DEFAULT_BANNERS: PromotionalBanner[] = BANNER_PRESETS.slice
   created_at: new Date().toISOString()
 }));
 
+export function clearBannersCache(): void {
+  try {
+    localStorage.removeItem(BANNERS_CACHE_KEY);
+  } catch {}
+}
+
 /**
  * Fetch promotional banners from Supabase with localStorage caching.
  */
@@ -91,7 +97,7 @@ export async function fetchPromotionalBanners(activeOnly = false): Promise<Promo
       }
 
       const { data, error } = await query;
-      if (!error && data && data.length > 0) {
+      if (!error && data) {
         const banners = data as PromotionalBanner[];
         try {
           localStorage.setItem(BANNERS_CACHE_KEY, JSON.stringify(banners));
@@ -105,12 +111,12 @@ export async function fetchPromotionalBanners(activeOnly = false): Promise<Promo
     console.warn('[bannerService] Error fetching banners from Supabase:', err);
   }
 
-  // Fallback to cache or initial defaults
+  // Fallback to cache only when offline
   try {
     const cached = localStorage.getItem(BANNERS_CACHE_KEY);
     if (cached) {
       const parsed = JSON.parse(cached) as PromotionalBanner[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return activeOnly ? parsed.filter((b) => b.is_active) : parsed;
       }
     }
@@ -118,7 +124,7 @@ export async function fetchPromotionalBanners(activeOnly = false): Promise<Promo
     // ignore
   }
 
-  return activeOnly ? INITIAL_DEFAULT_BANNERS.filter((b) => b.is_active) : INITIAL_DEFAULT_BANNERS;
+  return [];
 }
 
 /**

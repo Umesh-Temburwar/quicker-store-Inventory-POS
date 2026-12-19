@@ -575,7 +575,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         className="hidden"
       />
 
-      <div className="bg-white dark:bg-[#131F1B] rounded-none sm:rounded-3xl w-full h-dvh sm:h-auto sm:max-w-2xl sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border border-slate-200 dark:border-[#24352F] animate-scale-in">
+      <div className="bg-white dark:bg-[#131F1B] rounded-none sm:rounded-3xl w-full h-dvh sm:h-[92dvh] sm:max-w-6xl flex flex-col shadow-2xl overflow-hidden border-0 sm:border border-slate-200 dark:border-[#24352F] animate-scale-in">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-[#24352F] flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#1A2A25]/50 shrink-0 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] sm:pt-4">
           <div className="flex items-center gap-2.5 min-w-0">
