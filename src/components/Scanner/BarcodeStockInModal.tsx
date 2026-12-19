@@ -109,7 +109,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
 
   // New Product Registration Form (Catalogue only, stock = 0)
   const [newProdName, setNewProdName] = useState('');
-  const [newProdBrand, setNewProdBrand] = useState('Yogeshwari Dairy');
+  const [newProdBrand, setNewProdBrand] = useState('Quicker Store');
   const [newProdCategory, setNewProdCategory] = useState<ProductCategory>('Bakery & Extras');
   const [newProdUnit, setNewProdUnit] = useState<ProductUnit>('Piece');
   const [newProdPackSize, setNewProdPackSize] = useState('');
@@ -261,7 +261,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setBarcodeInput('');
     setSelectedProduct(null);
     setNewProdName('');
-    setNewProdBrand('Yogeshwari Dairy');
+    setNewProdBrand('Quicker Store');
     setQuantity('');
     setPurchasePrice('');
     setSellingPrice('');

@@ -25,7 +25,7 @@ Your mission is to perform the complete, end-to-end integration of the customer 
 
 2. **Existing Production Inventory Admin System:**
    - Directory: `D:\Projects\Yogeshwari Dairy Shop Inventory System`
-   - GitHub: `https://github.com/Umesh-Temburwar/Yogeshwari-Dairy-Shop-Inventory-System`
+   - GitHub: `https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS`
    - Branch: `feature/ecommerce-backend-integration`
    - Manages physical counter POS billing, milk collection, suppliers, purchases, and khata ledger.
 

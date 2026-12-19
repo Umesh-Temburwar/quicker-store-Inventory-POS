@@ -1,244 +1,235 @@
-# ⚡ Quicker Store (`quickerstore`) — Store Partner Platform
+# ⚡ Quicker Store — Inventory, POS & Quick-Commerce ERP
 
-> **Quicker Quick-Commerce Ecosystem** — *Faster Shopping. Smarter Living.*
-> **Registered Active Store:** `Yogeshwari Dairy Products` (**Store ID:** `YOGESHWARI_MAIN` • Single Active Store)
-> *(Pre-Launch Brand Check: Verify Quicker trademark & domain availability against Quikr before commercial release.)*
+> **Store Partner Platform (`quickerstore`)** • *Part of the Quicker Quick-Commerce Ecosystem*
+> **Repository:** [`https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS`](https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS)
 
-| App | Name | Repo | Role |
-| :--- | :--- | :--- | :--- |
-| Customer App | **Quicker** | `quicker-customer` | Shopping Storefront & Live Order Tracking |
-| Store Partner *(This App)* | **Quicker Store** (`quickerstore`) | `quicker-store` | Inventory, FEFO Batches, POS Billing & Dark-Store Dispatch |
-| Delivery Rider App | **Quicker Partner** | `quicker-partner` | Pickup, Live GPS, Delivery OTP & COD Settlement |
-| Super Admin Platform | **Quicker Control** | `quicker-control` | Platform Analytics, Store Control & Audit Monitoring |
-| Shared API | **Quicker Backend** | `quicker-backend` | Express `/api/v1` + Single Supabase PostgreSQL |
+[![Version](https://img.shields.io/badge/Version-2.0.0--QuickerStore-emerald)](https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS)
+[![React](https://img.shields.io/badge/React-19-blue)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6)](https://www.typescriptlang.org/)
+[![Express](https://img.shields.io/badge/Backend-Express%20API-000000)](./server)
+[![Supabase](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ECF8E)](https://supabase.com/)
+[![Tests](https://img.shields.io/badge/Vitest-63%20Tests%20Passing-brightgreen)](#-testing--verification)
 
-[![](https://img.shields.io/badge/Version-v2.0.0--QuickerStore-emerald)](https://github.com/your-org/Yogeshwari-Dairy-Shop-Inventory-System)
-[![](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![](https://img.shields.io/badge/Node-18%2B-red)](https://nodejs.org/)
-[![](https://img.shields.io/badge/React-19-blue)](https://reactjs.org/)
-[![](https://img.shields.io/badge/Supabase-PostgreSQL-teal)](https://supabase.com/)
-[![](https://img.shields.io/badge/Tests-62%20Passing-brightgreen)](#-automated-testing)
-
-A production-ready **Quick-Commerce Store Partner (`quickerstore`), Inventory ERP, Barcode Tracking, POS Billing & E-Commerce Fulfillment** platform currently operating for **Yogeshwari Dairy Products (`YOGESHWARI_MAIN`)** with batch-wise FEFO expiry management, customer udhar ledger, and role-based access control (RBAC).
+**Quicker Store** is a full-stack **Inventory Management, Counter POS Billing, FEFO Batch & Expiry Tracking, Retail ERP, and Quick-Commerce Order Fulfillment** platform built with React, TypeScript, Vite, Tailwind CSS, Node.js/Express, Supabase PostgreSQL, and Capacitor Android.
 
 ---
 
 ## 📑 Table of Contents
-- [Architecture & Tech Stack](#-architecture--tech-stack)
-- [Phase 55: Product Catalogue & PackSense India Barcode Architecture](#-phase-55-product-catalogue--packsense-india-barcode-architecture)
-- [PackSense India Dataset & Provenance](#-packsense-india-dataset--provenance)
-- [How to Run Catalogue Import](#-how-to-run-catalogue-import)
-- [Barcode Scanning & Stock-In Workflow](#-barcode-scanning--stock-in-workflow)
-- [Database Schema & Migrations](#-database-schema--migrations)
-- [Automated Testing](#-automated-testing)
-- [Installation & Quick Start](#-installation--quick-start)
-- [License & Credits](#-license--credits)
+
+- [Core Capabilities](#-core-capabilities)
+- [Technology Stack](#-technology-stack)
+- [System Architecture](#-system-architecture)
+- [Repository Layout](#-repository-layout)
+- [Installation & Local Setup](#-installation--local-setup)
+- [Environment Configuration](#-environment-configuration)
+- [Testing & Verification](#-testing--verification)
+- [Deployment](#-deployment)
+- [Documentation](#-documentation)
 
 ---
 
-## 🏛️ Architecture & Tech Stack
+## 🚀 Core Capabilities
+
+### 1. Inventory Management & Catalogue Separation
+- **Master Catalogue vs. Live Stock:** Separates catalogue products (`public.products`, including PackSense India barcode imports) from physical store stock (`stock_quantity > 0`) and batch lots.
+- **Fast Mobile-First Stock Controls:** Status filters (`In Stock`, `Low Stock`, `Expiring`, `Out of Stock`, `All`), brand filter bottom sheet, cascading category chips, and instant search by name or barcode.
+- **Barcode Scanning & Stock-In:** Camera (`@zxing/browser`) and hardware/USB barcode scanning with synthetic audio beep feedback, quick stock-in/out steppers, and new product registration.
+- **Supplier PDF, Tally XML & Labels:** OCR/PDF supplier bill parsing (`pdfjs-dist` + `tesseract.js`), TallyPrime XML export, and printable A4/thermal barcode label generation (`jsPDF`).
+- **Catalog Media & Merchandising Sync:** Manage category images, product images, brand master logos (`BrandLogoManagerModal`), and promotional banners (`PromotionalBannersModal`) synchronized via Supabase Realtime.
+
+### 2. Counter POS Billing & FEFO Deduction
+- **2-Tab Mobile Counter UI:** `1. Products` (search, barcode scan, brand sheet, category row, loose-weight/gram calculator, ₹0 price guard) and `2. Bill` with a sticky live bill summary bar.
+- **FEFO (First-Expired-First-Out):** Sales automatically deduct from earliest-expiring active batches while excluding expired stock.
+- **Multi-Mode Checkout & Receipts:** Supports **Cash**, **Online UPI / QR**, **Udhar (Credit)**, and **Split** payments, with printable/downloadable PDF invoices and cash memos.
+
+### 3. FEFO Batch, Expiry & Spoilage Tracking
+- **Batch-Wise Lot Tracking (`public.batches`):** Tracks manufacturing date, expiry date, remaining quantity, and cost per lot.
+- **Expiry Dashboard & Reorder Needs:** Flags expired, expiring today/tomorrow/3-day items, supports write-offs (`DamageTracker`), customer & supplier returns (`ReturnsTracker`, `SupplierReturnModal`), and WhatsApp reorder/expiry alerts.
+
+### 4. Quick-Commerce Online Orders & Dispatch (`server/` + `EcommerceOrdersView`)
+- **Live Order Alarm & Lifecycle:** Incoming customer orders trigger a counter speaker alarm chime and advance through `PLACED → CONFIRMED → PREPARING → RIDER_ASSIGNED → OUT_FOR_DELIVERY → DELIVERED` (plus cancellation/failed delivery handling).
+- **Store Controls & Rider Dispatch:** Store open/closed switch, live delivery ETA promise sync, FEFO picking checklist, slip printing, 1-tap Call/WhatsApp, rider assignment (`AssignRiderModal`), and Leaflet GPS delivery route view (`DeliveryNavigationModal`).
+
+### 5. Retail ERP, Udhar Khata & Financial Reports
+- **Udhar Khata (`KhataBook`):** Tracks customer credit balances, partial repayments, and 1-tap WhatsApp payment reminders.
+- **Daily Sales, Expenses & Profit/Loss:** Operating/capital expense tracking (`ExpenseTracker`), invoice ledger (`DailySalesTracker`), and Profit & Loss analytics (`ProfitReport`) with PDF and native `.xlsx` / CSV exports.
+
+### 6. Role-Based Access Control (RBAC) & Store Isolation
+- **Store Owner & Worker Accounts:** Owners can create and manage store-scoped Worker IDs/usernames/passwords (`WorkerManagerModal` + `public.store_workers`), assign roles (`Cashier`, `Manager`, `Admin`, `inventory_staff`, `packer`, `delivery_boy`), and toggle granular per-module permissions (`pos`, `inventory_view`, `inventory_edit`, `online_orders`, `khata`, `expenses`, `reports`).
+- **Strict UI & Route Enforcement:** Workers only see permitted navigation links and actions; Settings, Photo Database, Store toggles, cost prices, and Owner bills are hidden from unauthorized worker accounts.
+- **Counter Security Gate:** Master numeric passcode lock (SHA-256) and optional WebAuthn biometric/fingerprint unlock (`MasterSecurityModal`) with inactivity auto-lock.
+- **Multi-Store Architecture Readiness:** Phase 85 & Phase 87 SQL schemas include `public.stores`, `store_id` scoping on tenant-owned tables, and RLS policies preparing the platform for multi-store expansion while operating the active store safely.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend (`quicker-store-frontend`)** | React 19, TypeScript, Vite 8, Tailwind CSS 3, Lucide React, Recharts, Leaflet, `@zxing/browser`, `jsPDF`, `pdfjs-dist`, `tesseract.js` |
+| **Mobile Wrapper** | Capacitor 8 Android (`@capacitor/android`, App, Camera, Filesystem, Share, SplashScreen, StatusBar, Network, Keyboard) |
+| **Shared Backend (`quicker-store-backend`)** | Node.js, Express 4, TypeScript, Zod, Helmet, `express-rate-limit`, `@supabase/supabase-js` |
+| **Database & Realtime** | Supabase PostgreSQL, Supabase Auth, Supabase Storage, Supabase Realtime, Row Level Security (RLS), PL/pgSQL RPCs |
+| **Testing & Tooling** | Vitest, Supertest, `oxlint`, `tsc` |
+
+---
+
+## 🏛️ System Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│ 1. MASTER PRODUCT CATALOGUE (public.products)                              │
-│ - Stores all shop items + imported PackSense catalogue items                │
-│ - Catalogue items default to stock_quantity = 0.00 until physically added   │
-│ - Preserves shop purchase_price & selling_price where configured            │
-│ - Additive fields: brand, pack_size, source, source_code, description       │
-└──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │ 1:N
-┌──────────────────────────────────────▼──────────────────────────────────────┐
-│ 2. PRODUCT BARCODES (public.product_barcodes)                               │
-│ - id (UUID PK), product_id (UUID FK), barcode (TEXT UNIQUE)                 │
-│ - barcode_type ('EAN-13', 'UPC-A', 'CODE-128')                             │
-│ - is_primary (BOOLEAN), source ('PackSense', 'MANUAL', 'SHOP')              │
-│ - Supports multiple barcodes per product variant                            │
-│ - Indexes on barcode and product_id                                         │
-└──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │ 1:N
-┌──────────────────────────────────────▼──────────────────────────────────────┐
-│ 3. PRODUCT BATCHES & ACTUAL INVENTORY (public.batches)                      │
-│ - Tracks REAL physical lots received via confirmed stock-in                 │
-│ - qty_received, qty_remaining, mfg_date, expiry_date                         │
-│ - FEFO stock deduction via fn_fefo_deduct_and_allocate                      │
-└──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │ 1:N
-┌──────────────────────────────────────▼──────────────────────────────────────┐
-│ 4. AUDITABLE STOCK MOVEMENTS (public.stock_movements)                       │
-│ - Immutable ledger of all PURCHASE, SALE, RETURN, DAMAGE, ADJUSTMENT        │
-└─────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────┐       HTTPS / REST + JWT       ┌──────────────────────────────────┐
+│      Quicker Store Frontend      │ ◄────────────────────────────► │   Shared Express API (server/)   │
+│  React + Vite + Tailwind + PWA   │                                │   /api/v1 (POS, E-Com, Rider,    │
+│    + Capacitor Android Wrapper   │                                │   Super Admin, Notifications)      │
+└────────────────┬─────────────────┘                                └────────────────┬─────────────────┘
+                 │                                                                   │
+                 │ Supabase Auth + Scoped Queries + Realtime                         │ Service Role / Validated RPCs
+                 ▼                                                                   ▼
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                              Supabase PostgreSQL + Auth + Storage + Realtime                         │
+│  stores • profiles • store_workers • products • product_barcodes • batches • sales • sale_items      │
+│  stock_movements • ecommerce_orders • delivery_zones • riders • audit_logs • store_banners • brands  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, `@zxing/browser` for camera & hardware barcode scanning.
-- **Backend:** Node.js, Express, TypeScript, Zod validation, `@supabase/supabase-js`.
-- **Database:** Supabase PostgreSQL with Row Level Security (RLS) & transactional RPC functions.
-- **Testing:** Vitest runner with 24 automated unit & integration tests.
+---
+
+## 📁 Repository Layout
+
+```text
+quicker-store-Inventory-POS/
+├── src/                        # React + TypeScript Store Partner frontend
+│   ├── components/             # POS, Inventory, Online Orders, Auth, Khata, Reports, Settings
+│   ├── config/                 # Centralized platform branding & app version config
+│   ├── context/                # AuthContext, StoreContext, LanguageContext, ThemeContext
+│   ├── lib/                    # Permissions, security, PDF/Excel exports, barcode & Supabase helpers
+│   └── services/               # Worker auth, store profile, banners, online orders, realtime sync
+├── server/                     # Shared Express.js TypeScript backend (quicker-store-backend)
+│   └── src/                    # Controllers, routes, services, Zod schemas, Vitest tests
+├── supabase/                   # Versioned additive PostgreSQL migrations & rollback scripts
+├── android/                    # Capacitor Android native project
+├── docs/                       # Architecture, API contracts, OpenAPI spec, deployment & handoff docs
+├── public/                     # PWA manifest, service worker, icons, downloadable assets
+├── vercel.json                 # Vercel SPA + /api/* & /health proxy configuration
+└── capacitor.config.ts         # Capacitor runtime configuration
+```
 
 ---
 
-## 🚀 Phase 55: Product Catalogue & PackSense India Barcode Architecture
+## 💻 Installation & Local Setup
 
-### Key Design Guarantees:
-1. **Catalogue Separation from Inventory:**
-   - Products can exist in the Master Product Catalogue with `stock_quantity = 0.00`.
-   - Importing catalogue items **never** creates stock or fake batches.
-   - The **Current Inventory** screen strictly displays items where `stock_quantity > 0`.
-2. **Barcode Integrity:**
-   - Barcodes are stored strictly as `TEXT`, preserving leading zeros (e.g. `08901030384721`).
-   - Supports 1:N barcodes per product variant.
-3. **Price Safety:**
-   - Existing shop purchase and selling rates are 100% preserved.
-   - PackSense does not supply shop-specific costs; catalogue items default to 0 until physical stock-in.
+### Prerequisites
+- **Node.js** 18+ (20+ recommended) and **npm**
+- A **Supabase** project with migrations applied from `supabase/*.sql`
 
----
-
-## 📦 PackSense India Dataset & Provenance
-
-The latest official dataset was retrieved directly from Hugging Face:
-
-| Parameter | Value | Verification Status |
-| :--- | :--- | :--- |
-| **Dataset Repository** | [PackSense/packsense-india](https://huggingface.co/datasets/PackSense/packsense-india) | ✅ Verified Official |
-| **Commit / Release** | `78b27c016af681e589795988da447ca37ac5ea75` (`2026-11-03`) | ✅ Latest Available |
-| **Raw CSV File** | `data/packsense/raw/india_products.csv` | ✅ 5,657,152 bytes (25,209 rows) |
-| **SHA-256 Checksum** | `9007b7a48fe9bc129e6a90a6fc7dfb4dfdcb6a72f53b3a3aabc74eda0d5d1951` | ✅ Exact Match |
-| **Cleaned Candidates** | `data/packsense/processed/india_products_cleaned.csv` | ✅ 21,963 Valid Rows |
-
-### Matching Reports:
-- `data/packsense/reports/dataset_import_report.md`: Complete provenance and validation metrics.
-- `data/packsense/reports/existing_products_matched.csv`: 7 high-confidence exact matches with existing 368 shop items.
-- `data/packsense/reports/manual_review_required.csv`: 82 candidate matches requiring pack-size review.
-- `data/packsense/reports/existing_products_unmatched.csv`: 279 in-house shop products preserved.
-- `data/packsense/reports/possible_duplicates.csv`: 0 duplicate barcodes in shop catalogue.
-
----
-
-## ⚙️ How to Run Catalogue Import
-
-Both Node.js and Python importers are provided with dry-run support.
-
-### Option 1: Node.js (via tsx in server)
-
+### 1. Clone the Repository
 ```bash
-# Dry-run test (simulates 10 products with zero DB writes)
-npm --prefix server run import:catalog -- --dry-run --limit=10
-
-# Full dry-run across all 21,963 records
-npm --prefix server run import:catalog -- --dry-run
-
-# Live import test (100 products with stock_quantity = 0.00)
-npm --prefix server run import:catalog -- --live --limit=100
-
-# Full live import (chunks of 500)
-npm --prefix server run import:catalog -- --live --chunk-size=500
+git clone https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS.git
+cd quicker-store-Inventory-POS
 ```
 
-### Option 2: Standalone Python Script
-
+### 2. Install Dependencies
 ```bash
-# Dry-run test
-python scripts/import_packsence_catalog.py --limit 10
-
-# Full dry-run simulation
-python scripts/import_packsence_catalog.py
-
-# Live import with limit
-python scripts/import_packsence_catalog.py --live --limit 100
-
-# Full live import
-python scripts/import_packsence_catalog.py --live --chunk-size 500
-```
-
----
-
-## 📱 Barcode Scanning & Stock-In Workflow
-
-```
-1. Scan Barcode (Camera / USB Scanner / Manual Input)
-   │
-   ├─► Found in Catalogue?
-   │     ├─► YES: Display Product Details, Brand, Pack Size & Current Stock
-   │     └─► NO:  "Product Not Found" -> Register in Catalogue (Stock = 0)
-   │
-2. Enter Stock Details (Qty, Purchase Price, Selling Price, Batch No, Expiry)
-   │
-3. Review Summary Modal
-   │
-4. Confirm Inward -> Atomic DB RPC (fn_barcode_stock_in):
-   - Creates Batch (public.batches)
-   - Increments stock_quantity (public.products)
-   - Records Movement (public.stock_movements)
-   - Logs Audit Trail (public.admin_audit_logs)
-```
-
----
-
-## 🛠️ Database Schema & Migrations
-
-All migrations are version-controlled in `supabase/*.sql`.
-
-The latest Phase 55 migration script:
-`supabase/55_phase55_product_barcodes_and_catalogue_architecture.sql`
-
-To apply:
-1. Open [Supabase Dashboard](https://supabase.com/dashboard/project/pfamoxreojbejufwhgiu) -> **SQL Editor**.
-2. Paste the contents of `supabase/55_phase55_product_barcodes_and_catalogue_architecture.sql`.
-3. Click **Run**.
-
----
-
-## 🧪 Automated Testing
-
-Run the Vitest test suite:
-
-```bash
-npm run server:test
-```
-
-### Test Coverage (24 Passing Tests):
-- **Catalogue Import Guarantee:** 100 catalogue products imported with strictly `stock_quantity = 0.00`.
-- **Duplicate Prevention:** Re-importing same dataset creates 0 duplicate barcodes.
-- **Integrity:** Existing 368 shop items, batch allocations, and sales history remain untouched.
-- **Leading Zeros:** Barcode `'08901030384721'` preserved as TEXT.
-- **Lookup:** Known barcode identifies exact variant and pack size.
-- **Manual Registration:** Unknown barcode registered with zero initial stock.
-- **Variant Separation:** 500ml and 1L variants remain independent products.
-- **Inward Accuracy:** Inward of 50 units increments inventory by exactly 50 units.
-- **Cancellation:** Closing stock-in modal leaves inventory unchanged.
-- **Idempotency Guard:** Rapid double-clicks do not duplicate stock.
-- **Multi-Batch:** Distinct batches maintain individual expiry dates.
-- **FEFO:** Allocations deduct strictly from earliest expiring lot.
-- **Catalogue vs Inventory UI:** Catalogue shows all items; Current Inventory strictly shows `stock_quantity > 0`.
-
----
-
-## 💻 Installation & Quick Start
-
-```bash
-# 1. Install dependencies
+# Install frontend dependencies
 npm install
+
+# Install backend dependencies
 npm --prefix server install
+```
 
-# 2. Configure .env file
+### 3. Configure Environment Files
+```bash
 cp .env.example .env
+cp server/.env.example server/.env
+```
+Fill in your Supabase project URL, keys, and `DELIVERY_OTP_SECRET` (never commit `.env` files).
 
-# 3. Type check & build
-npm run typecheck
-npm run build
-npm run server:build
-
-# 4. Start Development Servers
-# Frontend:
+### 4. Run Development Servers
+```bash
+# Start frontend (Vite dev server)
 npm run dev
 
-# Backend:
+# Start shared backend API (in a separate terminal)
 npm run server:dev
 ```
 
 ---
 
-## 📄 License & Maintainers
+## 🔐 Environment Configuration
 
-- **License:** MIT License
-- **Maintainer:** Umesh (@umesh)
-- **Shop:** Yogeshwari Dairy Farm & Products
+### Frontend (`.env`)
+See [`.env.example`](./.env.example):
+- `VITE_BACKEND_URL` — Shared Express backend root URL
+- `VITE_API_BASE_URL` — Shared Express `/api/v1` base URL
+- `VITE_SUPABASE_URL` — Supabase project URL
+- `VITE_SUPABASE_ANON_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY` — Public client key
+- `VITE_ENABLE_GUEST_MODE` / `VITE_ENABLE_REGISTRATION` — Keep `false` in production
+
+### Backend (`server/.env`)
+See [`server/.env.example`](./server/.env.example):
+- `PORT`, `NODE_ENV`
+- `CLIENT_URL`, `APP_URL`, `CUSTOMER_APP_URL`, `RIDER_APP_URL`, `SUPER_ADMIN_APP_URL`, `CORS_ORIGINS`
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server-only)
+- `DELIVERY_OTP_SECRET` — 64-char hex secret (`openssl rand -hex 32`)
+- `ALLOW_DEV_AUTH` — Must remain `false` in production
+
+---
+
+## 🧪 Testing & Verification
+
+```bash
+# Frontend TypeScript check
+npm run typecheck
+
+# Frontend lint check
+npm run lint
+
+# Frontend production build
+npm run build
+
+# Backend TypeScript check & production build
+npm run server:build
+
+# Backend Vitest unit & integration suite
+npm run server:test
+```
+
+---
+
+## 🌐 Deployment
+
+### Frontend — Vercel
+- **Build Command:** `vite build` (`vercel.json`)
+- **Output Directory:** `dist`
+- **Production Branch:** `main`
+- `vercel.json` rewrites `/api/(.*)` and `/health` to the deployed Render backend and falls back SPA routes to `/index.html`.
+- Ensure the GitHub integration in Vercel points to `Umesh-Temburwar/quicker-store-Inventory-POS`.
+
+### Backend — Render
+- **Root Directory:** `server`
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start` (`node dist/index.js`)
+- Configure all variables from `server/.env.example` in **Render Dashboard → Environment** with `ALLOW_DEV_AUTH=false`.
+
+### Android — Capacitor
+```bash
+npm run cap:sync
+npm run cap:open
+```
+> Keep `appId` (`com.yogeshwari.dairyinventory`) unchanged to preserve existing Android signing/package continuity while displaying **Quicker Store** as the app name.
+
+---
+
+## 📚 Documentation
+
+- [`docs/FOUR_APP_ARCHITECTURE.md`](./docs/FOUR_APP_ARCHITECTURE.md) — Ecosystem boundaries across Quicker apps
+- [`docs/SHARED_API_CONTRACT.md`](./docs/SHARED_API_CONTRACT.md) & [`docs/openapi.json`](./docs/openapi.json) — Backend REST API specification
+- [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md) — PostgreSQL tables, RPCs & RLS overview
+- [`docs/DEPLOYMENT_GUIDE.md`](./docs/DEPLOYMENT_GUIDE.md) — Rollout sequence & environment checklist
+- [`docs/ROLE_PERMISSION_MATRIX.md`](./docs/ROLE_PERMISSION_MATRIX.md) — RBAC role and permission definitions
+
+---
+
+## 📄 License
+
+MIT License • **Quicker Store** (`https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS`)

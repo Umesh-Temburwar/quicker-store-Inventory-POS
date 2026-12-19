@@ -3,7 +3,7 @@
 **Document Date:** November 22, 2026  
 **Status:** Backend Feature Complete in Branch `feature/ecommerce-backend-integration` (0 Production Mutations Executed)  
 **Target Repositories:**
-- **Inventory Admin System:** `https://github.com/Umesh-Temburwar/Yogeshwari-Dairy-Shop-Inventory-System` (`feature/ecommerce-backend-integration`)
+- **Inventory Admin System:** `https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS` (`feature/ecommerce-backend-integration`)
 - **Customer E-Commerce Web:** `https://github.com/Umesh-Temburwar/Yogeshwari-Dairy-Ecommerce` (`D:\Projects\Yogeshwari-Dairy-Ecommerce`)
 
 ---

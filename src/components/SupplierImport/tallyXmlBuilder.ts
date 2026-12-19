@@ -41,7 +41,7 @@ function mapTallyUnit(appUnit: string): string {
 }
 
 export const DEFAULT_TALLY_CONFIG: TallyCompanyConfig = {
-  companyName: 'YOGESHWARI DAIRY',
+  companyName: 'QUICKER STORE',
   purchaseLedgerName: 'Purchase Account',
   cgstLedgerName: 'Input CGST',
   sgstLedgerName: 'Input SGST',

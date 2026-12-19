@@ -270,7 +270,7 @@ export const ProfitReport: React.FC = () => {
   const getPLReportPayload = () => {
     return {
       title: 'Dairy Profit & Loss Statement & Sales Intelligence Report',
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: periodLabels[timeFilter] || 'Period Financial Statement',
       language,
       kpis: [
@@ -321,7 +321,7 @@ export const ProfitReport: React.FC = () => {
           }
         }
       ],
-      notes: 'Yogeshwari Dairy official financial audit statement. Valid for accounting and taxation.'
+      notes: 'Quicker Store official financial audit statement. Valid for accounting and taxation.'
     };
   };
 

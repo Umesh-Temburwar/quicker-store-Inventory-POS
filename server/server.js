@@ -19,7 +19,7 @@ app.use(express.json());
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'online',
-    system: 'Yogeshwari Dairy Shop ERP & Inventory Backend',
+    system: 'Quicker Store — Inventory, POS & ERP Backend',
     timestamp: new Date().toISOString()
   });
 });
@@ -42,7 +42,7 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`\n======================================================`);
-  console.log(`🥛 Yogeshwari Dairy Shop Inventory & ERP Server Running`);
+  console.log(`⚡ Quicker Store — Inventory, POS & ERP Server Running`);
   console.log(`🚀 Access application at: http://localhost:${PORT}`);
   console.log(`======================================================\n`);
 });

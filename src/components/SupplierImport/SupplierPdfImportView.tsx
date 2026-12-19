@@ -935,7 +935,7 @@ export const SupplierPdfImportView: React.FC = () => {
                   Live Label Preview
                 </span>
                 <div className="max-w-xs mx-auto bg-white text-slate-900 p-3 rounded-lg border border-slate-300 shadow-sm text-center">
-                  <div className="text-[10px] font-bold tracking-tight">YOGESHWARI DAIRY</div>
+                  <div className="text-[10px] font-bold tracking-tight">QUICKER STORE</div>
                   <div className="text-[9px] font-medium text-slate-600 truncate mt-0.5">
                     {items[0]?.name || 'Sample Dairy Item'}
                   </div>

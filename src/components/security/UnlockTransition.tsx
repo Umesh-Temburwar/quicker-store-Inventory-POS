@@ -77,7 +77,7 @@ export function UnlockOverlay({ phase }: { phase: UnlockPhase }) {
 
         <div>
           <p className="unlock-title">Access Granted!</p>
-          <p className="unlock-sub">Welcome to Yogeshwari Dairy POS</p>
+          <p className="unlock-sub">Welcome to Quicker Store POS</p>
         </div>
       </div>
     </div>

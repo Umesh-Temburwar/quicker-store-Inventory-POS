@@ -1,7 +1,7 @@
 {
-  "name": "dairy-shop-server",
+  "name": "quicker-store-backend",
   "version": "1.0.0",
-  "description": "Enterprise Dairy Shop Management & Inventory Backend API",
+  "description": "Quicker Store — Inventory, POS & Quick-Commerce Backend API",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

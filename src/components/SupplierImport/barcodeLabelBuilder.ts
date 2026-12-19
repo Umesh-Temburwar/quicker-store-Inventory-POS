@@ -113,7 +113,7 @@ export async function generatePrintableLabelsPdf(
       // Shop Header
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7);
-      doc.text('YOGESHWARI DAIRY', 25, 3.5, { align: 'center' });
+      doc.text('QUICKER STORE', 25, 3.5, { align: 'center' });
 
       // Product Name
       doc.setFont('helvetica', 'normal');
@@ -188,7 +188,7 @@ export async function generatePrintableLabelsPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(20, 20, 20);
-    doc.text('YOGESHWARI DAIRY', centerX, y + 4.5, { align: 'center' });
+    doc.text('QUICKER STORE', centerX, y + 4.5, { align: 'center' });
 
     // Product Title
     doc.setFont('helvetica', 'normal');

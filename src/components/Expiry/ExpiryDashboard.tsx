@@ -290,7 +290,7 @@ export const ExpiryDashboard: React.FC = () => {
         b.expiryStatus === 'EXPIRING_TOMORROW'
     );
 
-    let text = `🚨 *Yogeshwari Dairy Farm - Urgent Expiry Alert* 🚨\nDate: ${dateStr}\n\n`;
+    let text = `🚨 *Quicker Store - Urgent Expiry Alert* 🚨\nDate: ${dateStr}\n\n`;
     urgentItems.forEach((it, idx) => {
       const statusText =
         it.expiryStatus === 'EXPIRED'
@@ -342,7 +342,7 @@ export const ExpiryDashboard: React.FC = () => {
   const getExpiryReportPayload = () => {
     return {
       title: 'Expiry Management & Risk Assessment Report',
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: 'Active Batches Expiry Audit',
       language,
       kpis: [

@@ -19,7 +19,7 @@ export const PLATFORM_BRANDING = {
       handle: 'quickerstore',
       role: 'Inventory & POS',
       subtitle: 'Store Partner Platform',
-      repo: 'quicker-store',
+      repo: 'quicker-store-Inventory-POS',
     },
     partner: {
       name: 'Quicker Partner',

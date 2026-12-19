@@ -9,7 +9,7 @@
 | Application | Brand Name | Repository | Handle / Role |
 | :--- | :--- | :--- | :--- |
 | **Customer Shopping App** | **Quicker** | `quicker-customer` | Storefront, Cart & Order Tracking |
-| **Inventory & POS App (This Repo)** | **Quicker Store** (`quickerstore`) | `quicker-store` | Store Partner Platform (`YOGESHWARI_MAIN`) |
+| **Inventory & POS App (This Repo)** | **Quicker Store** (`quickerstore`) | `quicker-store-Inventory-POS` | Store Partner Platform (`QUICKER_MAIN`) |
 | **Delivery Rider App** | **Quicker Partner** | `quicker-partner` | Pickup, Live GPS, OTP Delivery & COD |
 | **Super Admin Platform** | **Quicker Control** | `quicker-control` | Platform Monitoring, Stores, Riders & Settlements |
 | **Shared API Gateway** | **Quicker Backend** | `quicker-backend` | Express `/api/v1` + Supabase Integration |

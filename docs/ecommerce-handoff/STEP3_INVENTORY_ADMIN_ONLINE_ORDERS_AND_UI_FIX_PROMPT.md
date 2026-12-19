@@ -13,7 +13,7 @@
 You are acting as the Lead Full-Stack Engineer and UI/UX Architect for **Yogeshwari Dairy Shop Inventory System**.
 
 **Working Directory:** `D:\Projects\Yogeshwari Dairy Shop Inventory System`  
-**Target Repository:** `https://github.com/Umesh-Temburwar/Yogeshwari-Dairy-Shop-Inventory-System`  
+**Target Repository:** `https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS`  
 **Active Branch:** `feature/ecommerce-backend-integration`
 
 ---

@@ -4,7 +4,7 @@
 
 | App | Repo Name | Deployment Target | URL Status |
 | :--- | :--- | :--- | :--- |
-| **Quicker Store** (Inventory & POS) | `quicker-store` | Vercel + Capacitor Android | Currently deployed (`https://yogeshwari-dairy-shop.vercel.app`) |
+| **Quicker Store** (Inventory & POS) | `quicker-store-Inventory-POS` | Vercel + Capacitor Android | Deployed (`https://quicker-store.vercel.app`) |
 | **Quicker Backend** (`server/`) | `quicker-backend` | Render | Currently deployed (`https://yogeshwari-dairy-shop-inventory-system.onrender.com`) |
 | **Quicker** (Customer Shopping App) | `quicker-customer` | Vercel | Pending deployment (use placeholder until live) |
 | **Quicker Partner** (Rider App) | `quicker-partner` | Vercel / Capacitor | Not yet developed (use placeholder until live) |

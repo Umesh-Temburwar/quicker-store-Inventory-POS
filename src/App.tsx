@@ -330,7 +330,7 @@ const MainContent: React.FC = () => {
       {/* Native Double-Tap Exit Notification Toast */}
       {showExitToast && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[999999] px-4 py-2 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-semibold shadow-2xl border border-slate-700/60 flex items-center gap-2 pointer-events-none animate-view-enter">
-          <span>Press back again to exit Yogeshwari Dairy</span>
+          <span>Press back again to exit Quicker Store</span>
         </div>
       )}
       {/* Global Root-Level Shake-to-Scan Detector across all pages */}

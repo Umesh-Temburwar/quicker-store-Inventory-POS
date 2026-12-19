@@ -9,7 +9,7 @@
 
 ## 📌 Executive Summary
 
-This audit provides a factual, deep inspection of the existing production inventory repository (`Yogeshwari-Dairy-Shop-Inventory-System`), its Express backend, Supabase PostgreSQL database schema, authentication & authorization architecture, stock & FEFO batch mechanics, and deployment pipelines (Vercel & Render).
+This audit provides a factual, deep inspection of the existing production inventory repository (`quicker-store-Inventory-POS`, formerly `Yogeshwari-Dairy-Shop-Inventory-System`), its Express backend, Supabase PostgreSQL database schema, authentication & authorization architecture, stock & FEFO batch mechanics, and deployment pipelines (Vercel & Render).
 
 The goal is to safely integrate a brand new mobile-first e-commerce store (`Yogeshwari-Dairy-Ecommerce`) inspired by YogiMart and Flipkart without disrupting POS billing, physical counter operations, supplier workflows, or data integrity in the physical shop.
 

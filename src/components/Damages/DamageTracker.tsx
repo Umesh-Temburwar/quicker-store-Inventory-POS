@@ -88,7 +88,7 @@ export const DamageTracker: React.FC = () => {
 
     return {
       title: 'Dairy Damages, Spoilage & Loss Audit Report',
-      subtitle: 'Yogeshwari Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: 'Selected Spoilage & Loss Period',
       language,
       kpis: [

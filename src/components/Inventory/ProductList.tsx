@@ -812,7 +812,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     return {
       title: tabTitle,
       toolbarTitle: 'Stock Valuation Report',
-      subtitle: 'Dairy Farm & Products ERP',
+      subtitle: 'Quicker Store — Inventory, POS & ERP',
       periodText: periodParts.join(' • '),
       language,
       kpis: [

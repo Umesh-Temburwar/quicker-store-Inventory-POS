@@ -20,7 +20,7 @@ You are working inside:
 
 Our existing production system consists of:
 1. **Existing Inventory Admin Repository:**
-   - GitHub: `https://github.com/Umesh-Temburwar/Yogeshwari-Dairy-Shop-Inventory-System`
+   - GitHub: `https://github.com/Umesh-Temburwar/quicker-store-Inventory-POS`
    - Active Branch: `feature/ecommerce-backend-integration`
    - Handles POS billing, purchases, supplier management, and counter sales.
 2. **Existing Render Backend Service:**
