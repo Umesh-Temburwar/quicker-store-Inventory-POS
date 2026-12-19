@@ -3,6 +3,7 @@ import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { UdharCustomer } from '../../types';
 import { exportReportToPDF, printReport, downloadReportPDF, viewReportPDF } from '../../lib/exportUtils';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { CompactPageHeader, CompactStatStrip } from '../Common/CompactPageHeader';
 import { LoadOlderHistoryButton } from '../Common/LoadOlderHistoryButton';
 import {
@@ -23,6 +24,7 @@ import {
 export const KhataBook: React.FC = () => {
   const { customers, udharTransactions, addUdharCustomer, recordUdharPayment, metrics } = useStore();
   const { t, language } = useLanguage();
+  const activeStore = useActiveStoreProfile();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'cleared'>('pending');
@@ -70,10 +72,11 @@ export const KhataBook: React.FC = () => {
     const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     const currentDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-    const messageText = `Hello ${customer.name}!\n\nThis is a friendly payment reminder from Quicker Store (${currentDate}):\n` +
+    const shopName = activeStore.name || 'Quicker Store';
+    const messageText = `Hello ${customer.name}!\n\nThis is a friendly payment reminder from ${shopName} (${currentDate}):\n` +
       `📌 *Outstanding Balance: ₹${customer.current_balance.toLocaleString('en-IN')}*\n\n` +
       `Kindly settle the due amount at your earliest convenience.\n` +
-      `Thank you!\nQuicker Store`;
+      `Thank you!\n${shopName}`;
 
     const message = encodeURIComponent(messageText);
     window.open(`https://wa.me/${phoneWithCode}?text=${message}`, '_blank');
@@ -179,7 +182,7 @@ export const KhataBook: React.FC = () => {
 
     return {
       title: `${customer.name} - ${'Customer Account Statement'}`,
-      subtitle: `Quicker Store ERP — Phone: ${customer.phone || '—'} | ${customer.address || 'Local'}`,
+      subtitle: `${activeStore.name || 'Quicker Store'} — Phone: ${customer.phone || '—'} | ${customer.address || activeStore.city || 'Local'}`,
       periodText: 'Individual Account Ledger & Transactions',
       language,
       kpis: [
@@ -208,7 +211,7 @@ export const KhataBook: React.FC = () => {
           `₹${customer.total_paid.toLocaleString('en-IN')}`
         ]
       },
-      notes: `Customer Signature: ___________________ | Authorized Stamp: Quicker Store. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
+      notes: `Customer Signature: ___________________ | Authorized Stamp: ${activeStore.name || 'Quicker Store'}. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
     };
   };
 

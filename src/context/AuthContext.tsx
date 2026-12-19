@@ -17,6 +17,11 @@ import {
   getMasterUnlockMethod,
   setMasterUnlockMethod as persistMasterUnlockMethod,
   subscribeToSecuritySettings,
+  setSecurityAccountContext,
+  clearSecurityAccountContext,
+  needsMasterPasscodeSetup,
+  setupInitialMasterPasscode,
+  skipInitialMasterPasscodeSetup as persistSkipPasscodeSetup,
   MasterUnlockMethod
 } from '../lib/security';
 import {
@@ -32,7 +37,12 @@ import {
   normalizePermissions,
   type WorkerPermissions,
 } from '../services/workerService';
-import { fetchActiveStoreProfile } from '../services/storeProfileService';
+import {
+  fetchActiveStoreProfile,
+  clearCachedActiveStoreProfile
+} from '../services/storeProfileService';
+import { clearCategoriesCache } from '../services/categoryService';
+import { clearBannersCache } from '../services/bannerService';
 
 export interface WorkerSessionProfile {
   storeId: string | null;
@@ -55,6 +65,12 @@ interface AuthContextType {
   setRole: (role: UserRole, slot?: 1 | 2 | null) => void;
   defaultRedirectView: 'dashboard' | 'pos' | 'inventory';
   isSecurityUnlocked: boolean;
+  needsPasscodeSetup: boolean;
+  completeInitialPasscodeSetup: (newPin: string, confirmPin: string) => Promise<{
+    success: boolean;
+    error?: 'INVALID_NEW_FORMAT' | 'PASSCODE_MISMATCH' | 'CRYPTO_UNAVAILABLE';
+  }>;
+  skipInitialPasscodeSetup: () => Promise<void>;
   unlockSecurity: (passcode: string, deferReveal?: boolean) => Promise<{
     success: boolean;
     attemptsLeft: number;
@@ -130,6 +146,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Second-factor Master Security Passcode verification state
   const [masterLockEnabled, setMasterLockEnabledState] = useState<boolean>(() => isMasterLockEnabled());
   const [unlockMethod, setUnlockMethodState] = useState<MasterUnlockMethod>(() => getMasterUnlockMethod());
+  const [needsPasscodeSetup, setNeedsPasscodeSetup] = useState<boolean>(() => needsMasterPasscodeSetup());
   const [isSecurityUnlocked, setIsSecurityUnlocked] = useState<boolean>(() => !isMasterLockEnabled());
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(() =>
@@ -191,6 +208,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               .from('profiles')
               .update({ auth_user_id: authUser.id, is_active: true })
               .eq('id', byEmail.data.id);
+          }
+        }
+
+        if (!prof) {
+          try {
+            const { data: provisionedId } = await supabase.rpc('fn_resolve_or_provision_caller_profile');
+            if (provisionedId) {
+              const { data: healedProf } = await supabase
+                .from('profiles')
+                .select('role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
+                .eq('id', provisionedId)
+                .limit(1)
+                .maybeSingle();
+              if (healedProf) {
+                prof = healedProf;
+              }
+            }
+          } catch {
+            // Non-blocking fallback on pre-Phase 87 databases
           }
         }
 
@@ -271,9 +307,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {}
 
     void fetchActiveStoreProfile(resolvedStoreId);
+    setSecurityAccountContext(authUser.id, authUser.email);
+    await syncMasterPasscodeHashFromCloud(true);
+    const lockEnabled = isMasterLockEnabled();
+    setMasterLockEnabledState(lockEnabled);
+    setUnlockMethodState(getMasterUnlockMethod());
+    setNeedsPasscodeSetup(needsMasterPasscodeSetup());
+    if (!lockEnabled) {
+      pendingUnlockVerifiedRef.current = false;
+      setIsSecurityUnlocked(true);
+    }
   }, []);
 
   const applyRoleForUser = useCallback((authUser: User) => {
+    setSecurityAccountContext(authUser.id, authUser.email);
+    setNeedsPasscodeSetup(needsMasterPasscodeSetup());
+    void isSessionSecurityValid().then((valid) => {
+      if (valid) setIsSecurityUnlocked(true);
+    });
     const userEmail = authUser.email?.trim().toLowerCase() || '';
     const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
     const metaRole = typeof meta.role === 'string' ? meta.role : '';
@@ -357,12 +408,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const enabled = isMasterLockEnabled();
       setMasterLockEnabledState(enabled);
       setUnlockMethodState(getMasterUnlockMethod());
+      setNeedsPasscodeSetup(needsMasterPasscodeSetup());
       if (!enabled) {
         pendingUnlockVerifiedRef.current = false;
         setIsSecurityUnlocked(true);
       }
     });
   }, []);
+
+  const completeInitialPasscodeSetup = async (newPin: string, confirmPin: string) => {
+    const res = await setupInitialMasterPasscode(newPin, confirmPin);
+    if (res.success) {
+      setNeedsPasscodeSetup(false);
+      setMasterLockEnabledState(true);
+    }
+    return res;
+  };
+
+  const skipInitialPasscodeSetup = async () => {
+    await persistSkipPasscodeSetup();
+    setNeedsPasscodeSetup(false);
+    setMasterLockEnabledState(false);
+    pendingUnlockVerifiedRef.current = false;
+    setIsSecurityUnlocked(true);
+  };
 
   const unlockSecurity = async (passcode: string, deferReveal = false) => {
     const res = await verifyMasterPasscode(passcode);
@@ -451,6 +520,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
           if (event === 'SIGNED_OUT') {
             setSession(null);
+            clearCachedActiveStoreProfile();
+            clearSecurityAccountContext();
+            setNeedsPasscodeSetup(false);
             if (hadCloudSessionRef.current) {
               // Live cloud session ended unexpectedly (e.g. unrecoverable mid-session refresh failure)
               hadCloudSessionRef.current = false;
@@ -861,11 +933,34 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUser(null);
       setSession(null);
       setWorkerProfile(null);
+      clearCachedActiveStoreProfile();
+      clearCategoriesCache();
+      clearBannersCache();
+      clearSecurityAccountContext();
+      setNeedsPasscodeSetup(false);
       lockSecurity();
       try {
-        localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
-        localStorage.removeItem(ADMIN_SLOT_STORAGE_KEY);
-        localStorage.removeItem('yd_auth_guest_mode');
+        [
+          LOCAL_USER_STORAGE_KEY,
+          ADMIN_SLOT_STORAGE_KEY,
+          'yd_auth_guest_mode',
+          'yd_products',
+          'yd_batches',
+          'yd_sales',
+          'yd_purchases',
+          'yd_damages',
+          'yd_customers',
+          'yd_udhar_transactions',
+          'yd_expenses',
+          'yd_returns',
+          'yd_supplier_returns',
+          'yd_admin_activities',
+          'yd_active_view',
+          'ydo_categories_custom_cache_v1',
+          'ydo_promotional_banners_cache_v1',
+          'ydo_online_store_open',
+          'ydo_online_delivery_time',
+        ].forEach((k) => localStorage.removeItem(k));
       } catch {}
     } catch (err) {
       console.warn('Sign out warning:', err instanceof Error ? err.message : 'Unknown error');
@@ -1007,6 +1102,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setRole,
         defaultRedirectView,
         isSecurityUnlocked,
+        needsPasscodeSetup,
+        completeInitialPasscodeSetup,
+        skipInitialPasscodeSetup,
         unlockSecurity,
         unlockSecurityWithBiometrics,
         confirmSecurityUnlock,

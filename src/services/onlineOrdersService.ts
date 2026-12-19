@@ -501,31 +501,52 @@ export const cancelOnlineOrderByStaff = async (
 };
 
 /**
- * Fetches current Online Store status & delivery ETA promise from Supabase profiles.
+ * Fetches current Online Store status & delivery ETA promise for the caller's store.
  */
 export const fetchOnlineStoreConfig = async (): Promise<{ isOpen: boolean; deliveryTime: string }> => {
   const defaultRes = { isOpen: true, deliveryTime: '15-25 mins' };
   try {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('default_redirect_view, ecommerce_delivery_time')
-      .eq('role', 'Owner')
-      .single();
+    const { data: authData } = await supabase.auth.getUser();
+    const uid = authData?.user?.id;
+    if (uid) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('store_id, default_redirect_view, ecommerce_delivery_time')
+        .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
+        .limit(1)
+        .maybeSingle();
 
-    if (!error && data) {
-      const val = data.default_redirect_view || '';
-      const isClosed = val.includes('store_closed');
-      let deliveryTime = (data as any).ecommerce_delivery_time;
-      if (!deliveryTime && val.includes('eta_')) {
-        const match = val.match(/eta_([a-zA-Z0-9_\-]+)/);
-        if (match && match[1]) {
-          deliveryTime = match[1].replace(/_/g, ' ');
+      if (prof?.store_id) {
+        const { data: storeRow } = await supabase
+          .from('stores')
+          .select('is_open, delivery_eta')
+          .eq('id', prof.store_id)
+          .limit(1)
+          .maybeSingle();
+
+        if (storeRow) {
+          return {
+            isOpen: typeof storeRow.is_open === 'boolean' ? storeRow.is_open : true,
+            deliveryTime: storeRow.delivery_eta || defaultRes.deliveryTime,
+          };
         }
       }
-      return {
-        isOpen: !isClosed,
-        deliveryTime: deliveryTime || defaultRes.deliveryTime,
-      };
+
+      if (prof) {
+        const val = prof.default_redirect_view || '';
+        const isClosed = val.includes('store_closed');
+        let deliveryTime = (prof as any).ecommerce_delivery_time;
+        if (!deliveryTime && val.includes('eta_')) {
+          const match = val.match(/eta_([a-zA-Z0-9_\-]+)/);
+          if (match && match[1]) {
+            deliveryTime = match[1].replace(/_/g, ' ');
+          }
+        }
+        return {
+          isOpen: !isClosed,
+          deliveryTime: deliveryTime || defaultRes.deliveryTime,
+        };
+      }
     }
   } catch {
     // Fallback to localStorage or defaults
@@ -541,7 +562,7 @@ export const fetchOnlineStoreConfig = async (): Promise<{ isOpen: boolean; deliv
 };
 
 /**
- * Updates Online Store Delivery ETA promise and broadcasts to E-Commerce in realtime.
+ * Updates Online Store Delivery ETA promise for the caller's own store & profile.
  */
 export const updateOnlineStoreDeliveryTime = async (deliveryTime: string): Promise<boolean> => {
   const cleanTime = deliveryTime.trim() || '15-25 mins';
@@ -550,31 +571,101 @@ export const updateOnlineStoreDeliveryTime = async (deliveryTime: string): Promi
   } catch {}
 
   try {
-    // 1. Fetch current profile to preserve store_open / store_closed
-    const { data } = await supabase
-      .from('profiles')
-      .select('default_redirect_view')
-      .eq('role', 'Owner')
-      .single();
+    const { data: authData } = await supabase.auth.getUser();
+    const uid = authData?.user?.id;
+    if (!uid) return false;
 
-    const currentVal = data?.default_redirect_view || '';
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('id, store_id, default_redirect_view')
+      .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
+      .limit(1)
+      .maybeSingle();
+
+    if (prof?.store_id) {
+      await supabase
+        .from('stores')
+        .update({ delivery_eta: cleanTime, updated_at: new Date().toISOString() })
+        .eq('id', prof.store_id);
+    }
+
+    const currentVal = prof?.default_redirect_view || '';
     const isClosed = currentVal.includes('store_closed');
     const baseTag = isClosed ? 'dashboard:reg_off:store_closed' : 'dashboard:reg_off:store_open';
     const sanitizedEta = cleanTime.replace(/\s+/g, '_');
     const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
 
-    await supabase
-      .from('profiles')
-      .update({
-        default_redirect_view: redirectTag,
-        ecommerce_delivery_time: cleanTime,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('role', 'Owner');
+    if (prof?.id) {
+      await supabase
+        .from('profiles')
+        .update({
+          default_redirect_view: redirectTag,
+          ecommerce_delivery_time: cleanTime,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', prof.id);
+    }
 
     return true;
   } catch (err) {
-    console.warn('Failed to update delivery time in profiles:', err);
+    console.warn('Failed to update delivery time in store/profile:', err);
+    return false;
+  }
+};
+
+/**
+ * Updates Online Store Open/Closed status + ETA for the caller's own store & profile.
+ */
+export const updateOnlineStoreStatus = async (
+  isOpen: boolean,
+  deliveryTime: string
+): Promise<boolean> => {
+  const cleanTime = deliveryTime.trim() || '15-25 mins';
+  try {
+    localStorage.setItem('ydo_online_store_open', String(isOpen));
+    localStorage.setItem('ydo_online_delivery_time', cleanTime);
+  } catch {}
+
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    const uid = authData?.user?.id;
+    if (!uid) return false;
+
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('id, store_id')
+      .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
+      .limit(1)
+      .maybeSingle();
+
+    if (prof?.store_id) {
+      await supabase
+        .from('stores')
+        .update({
+          is_open: isOpen,
+          delivery_eta: cleanTime,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', prof.store_id);
+    }
+
+    if (prof?.id) {
+      const sanitizedEta = cleanTime.replace(/\s+/g, '_');
+      const baseTag = isOpen ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
+      const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
+      await supabase
+        .from('profiles')
+        .update({
+          default_redirect_view: redirectTag,
+          ecommerce_delivery_time: cleanTime,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', prof.id);
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('Failed to update online store status:', err);
     return false;
   }
 };

@@ -99,15 +99,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isSidebarCollapsed ? <PanelLeft className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
           </button>
 
-          {/* Quicker Store Brand Icon + Platform & Active Store Title (hidden on desktop where Sidebar shows it) */}
-          <div className="flex lg:hidden items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+          {/* Quicker Inventory & POS Platform Title (Desktop & Mobile Navbar) */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <QuickerStoreLogo size="sm" showWordmark={false} />
 
-            {/* Platform & Active Store Title - single line, truncate, online dot beside title */}
+            {/* Platform Title - single line, truncate, online dot beside title */}
             <div className="min-w-0 truncate">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                  {PLATFORM_BRANDING.appName}
+                  {PLATFORM_BRANDING.ecosystemName} {PLATFORM_BRANDING.apps.store.role}
                 </span>
                 <span className="relative flex h-2 w-2 shrink-0" title={realtimeStatus === 'CONNECTED' ? 'Online' : 'Syncing'}>
                   {realtimeStatus === 'CONNECTED' ? (
@@ -119,12 +119,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                   )}
                 </span>
-                <span className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 shrink-0">
-                  {PLATFORM_BRANDING.appSubtitle}
-                </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-medium truncate">
-                Active Store: <span className="font-semibold text-slate-700 dark:text-slate-200">{activeStore.name}</span>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-medium truncate lg:hidden">
+                {activeStore.name}
               </p>
             </div>
           </div>

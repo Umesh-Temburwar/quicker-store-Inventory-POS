@@ -4,6 +4,7 @@
 // ============================================================================
 
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Search, Check, Tag, RotateCcw } from 'lucide-react';
 
 export interface BrandOption {
@@ -38,15 +39,15 @@ export const BrandFilterSheet: React.FC<BrandFilterSheetProps> = ({
     return brands.filter((b) => b.name.toLowerCase().includes(q));
   }, [brands, search]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       {/* Backdrop tap to close */}
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Sheet Content */}
-      <div className="relative w-full sm:max-w-md bg-white dark:bg-[#131F1B] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-[#24352F] shadow-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-8 duration-200">
+      <div className="relative w-full sm:max-w-lg bg-white dark:bg-[#131F1B] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-[#24352F] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-8 duration-200">
         
         {/* Handle for mobile pull-down feeling */}
         <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-2.5 sm:hidden shrink-0" />
@@ -155,7 +156,7 @@ export const BrandFilterSheet: React.FC<BrandFilterSheetProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#182722] flex items-center justify-end shrink-0">
+        <div className="p-3 border-t border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#182722] flex items-center justify-end shrink-0 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-3">
           <button
             type="button"
             onClick={onClose}
@@ -166,6 +167,7 @@ export const BrandFilterSheet: React.FC<BrandFilterSheetProps> = ({
         </div>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

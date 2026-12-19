@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { jsPDF } from 'jspdf';
 import { ExtractedSupplierItem } from './types';
+import { getCachedActiveStoreProfile } from '../../services/storeProfileService';
 
 export type LabelCodeType = 'BARCODE_128' | 'QR_CODE';
 export type LabelSheetFormat = 'A4_24_LABELS' | 'A4_30_LABELS' | 'THERMAL_50x25';
@@ -113,7 +114,7 @@ export async function generatePrintableLabelsPdf(
       // Shop Header
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7);
-      doc.text('QUICKER STORE', 25, 3.5, { align: 'center' });
+      doc.text((getCachedActiveStoreProfile().name || 'QUICKER STORE').toUpperCase(), 25, 3.5, { align: 'center' });
 
       // Product Name
       doc.setFont('helvetica', 'normal');
@@ -188,7 +189,7 @@ export async function generatePrintableLabelsPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(20, 20, 20);
-    doc.text('QUICKER STORE', centerX, y + 4.5, { align: 'center' });
+    doc.text((getCachedActiveStoreProfile().name || 'QUICKER STORE').toUpperCase(), centerX, y + 4.5, { align: 'center' });
 
     // Product Title
     doc.setFont('helvetica', 'normal');

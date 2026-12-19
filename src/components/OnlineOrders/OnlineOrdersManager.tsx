@@ -22,8 +22,10 @@ import { playNewOrderChime, testOrderChime, isSoundAlertsEnabled, setSoundAlerts
 import { supabase } from '../../lib/supabase';
 import { DeliveryMapModal } from '../Admin/DeliveryMapModal';
 import { YogiMartOrderPackingModal } from './YogiMartOrderPackingModal';
+import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 
 export const OnlineOrdersManager: React.FC = () => {
+  const activeStore = useActiveStoreProfile();
   const [orders, setOrders] = useState<OnlineOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'ALL' | OnlineOrderStatus>('ALL');
@@ -617,9 +619,18 @@ export const OnlineOrdersManager: React.FC = () => {
       {printSlipOrder && (
         <div className="fixed inset-0 z-[120] bg-black/60 flex items-center justify-center p-3 animate-fadeIn">
           <div className="bg-white rounded-2xl max-w-xs w-full p-4 text-slate-900 shadow-2xl space-y-3 text-xs font-mono">
-            <div className="text-center border-b pb-2">
-              <h3 className="font-black text-sm uppercase">QUICKER STORE</h3>
-              <p className="text-[10px] text-slate-500">Online Store Delivery</p>
+            <div className="text-center border-b pb-2 space-y-0.5">
+              {hasCustomStoreLogo(activeStore) && (
+                <img
+                  src={activeStore.logo_url!}
+                  alt={activeStore.name}
+                  className="w-10 h-10 rounded-lg object-contain mx-auto mb-1 border border-slate-200 bg-white p-0.5"
+                />
+              )}
+              <h3 className="font-black text-sm uppercase">{activeStore.name}</h3>
+              <p className="text-[10px] text-slate-500">
+                {activeStore.tagline || 'Online Store Delivery'}
+              </p>
               <p className="text-[11px] font-bold mt-1">Order #{printSlipOrder.order_no}</p>
             </div>
 

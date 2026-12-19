@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { QuickerStoreLogo } from './Common/QuickerStoreLogo';
-import { useActiveStoreProfile } from '../services/storeProfileService';
+import { hasCustomStoreLogo, useActiveStoreProfile } from '../services/storeProfileService';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { getEffectiveUserAccess, canAccessView, getWorkerDisplayRole } from '../lib/permissions';
-import { PLATFORM_BRANDING } from '../config/branding';
 import {
   House,
   ShoppingCart,
@@ -19,6 +17,7 @@ import {
   Fuel,
   TrendingUp,
   ShieldAlert,
+  Store,
   X,
   Camera,
   Settings,
@@ -490,7 +489,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     return (
       <div className="flex flex-col h-full min-h-0">
-        {/* 1. FIXED HEADER: Logo + Quicker Store + Collapse / Close */}
+        {/* 1. FIXED HEADER: Active Shop Logo + Shop Name + Collapse / Close */}
         <div
           className={`shrink-0 h-14 px-3 border-b border-slate-200/80 dark:border-[#1E2E28] flex items-center ${
             rail ? 'justify-center' : 'justify-between gap-2'
@@ -499,18 +498,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!rail ? (
             <>
               <div className="flex items-center gap-2.5 min-w-0">
-                <QuickerStoreLogo size="sm" showWordmark={false} />
+                {hasCustomStoreLogo(activeStore) ? (
+                  <img
+                    src={activeStore.logo_url!}
+                    alt={activeStore.name}
+                    className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 dark:border-emerald-800/40 p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600/15 dark:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <Store className="w-4 h-4" />
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[14px] font-extrabold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                      {PLATFORM_BRANDING.appName}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
-                      POS
-                    </span>
+                  <div className="text-[14px] font-extrabold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
+                    {activeStore.name}
                   </div>
                   <div className="text-[10px] font-medium text-slate-500 dark:text-[#8FA69C] truncate">
-                    {activeStore.name} • {activeStore.code}
+                    {activeStore.city ? `${activeStore.city} • ` : ''}{activeStore.code}
                   </div>
                 </div>
               </div>

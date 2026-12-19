@@ -52,7 +52,20 @@
     background-color: var(--bg);
     color: var(--text);
     font-family: 'Inter', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Comfortable, zoom-free form typography on mobile screens */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   /* Hide native browser password reveal & search clear icons to prevent duplicate toggles */
@@ -106,6 +119,16 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Global typography floor: keep micro-badges/labels clean and readable (>= 11px) outside thermal slips */
+@layer utilities {
+  :not(#printable-receipt):not(#printable-receipt *):not(#printable-delivery-slip):not(#printable-delivery-slip *).text-\[8px\],
+  :not(#printable-receipt):not(#printable-receipt *):not(#printable-delivery-slip):not(#printable-delivery-slip *).text-\[9px\],
+  :not(#printable-receipt):not(#printable-receipt *):not(#printable-delivery-slip):not(#printable-delivery-slip *).text-\[10px\] {
+    font-size: 0.6875rem;
+    line-height: 1.35;
+  }
 }
 
 /* Opening Splash Screen & Logo Animations */

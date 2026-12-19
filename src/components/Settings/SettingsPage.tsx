@@ -28,10 +28,13 @@ import {
   CloudUpload,
   Clock,
   ShoppingBag,
-  Users
+  Users,
+  Store,
+  Upload,
+  Save
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime } from '../../services/onlineOrdersService';
+import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime, updateOnlineStoreStatus } from '../../services/onlineOrdersService';
 import { useStore } from '../../context/StoreContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -55,7 +58,12 @@ import {
 } from './SettingsPrimitives';
 import { CURRENT_APP_VERSION, CURRENT_BUILD_NUMBER } from '../../config/appVersion';
 import { PLATFORM_BRANDING } from '../../config/branding';
-import { useActiveStoreProfile } from '../../services/storeProfileService';
+import {
+  useActiveStoreProfile,
+  hasCustomStoreLogo,
+  updateMyStoreBranding,
+  uploadStoreLogoFile
+} from '../../services/storeProfileService';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 
 interface SettingsPageProps {
@@ -140,6 +148,93 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isUpdatingOnlineSetting, setIsUpdatingOnlineSetting] = useState<boolean>(false);
   const [onlineSettingFeedback, setOnlineSettingFeedback] = useState<string | null>(null);
 
+  // Shop Profile & Bill Branding Editor State (Owner)
+  const storeLogoInputRef = useRef<HTMLInputElement | null>(null);
+  const [shopNameInput, setShopNameInput] = useState<string>(() => activeStore.name || '');
+  const [shopLogoInput, setShopLogoInput] = useState<string>(() =>
+    hasCustomStoreLogo(activeStore) ? activeStore.logo_url || '' : ''
+  );
+  const [shopTaglineInput, setShopTaglineInput] = useState<string>(() => activeStore.tagline || '');
+  const [shopPhoneInput, setShopPhoneInput] = useState<string>(() => activeStore.phone || '');
+  const [shopAddressInput, setShopAddressInput] = useState<string>(() => activeStore.address || '');
+  const [shopCityInput, setShopCityInput] = useState<string>(() => activeStore.city || '');
+  const [shopPincodeInput, setShopPincodeInput] = useState<string>(() => activeStore.pincode || '');
+  const [shopGstInput, setShopGstInput] = useState<string>(() => activeStore.gst_number || '');
+  const [shopFssaiInput, setShopFssaiInput] = useState<string>(() => activeStore.fssai_number || '');
+  const [shopUpiInput, setShopUpiInput] = useState<string>(() => activeStore.upi_id || '');
+  const [shopFooterInput, setShopFooterInput] = useState<string>(() => activeStore.bill_footer_note || '');
+  const [isUploadingShopLogo, setIsUploadingShopLogo] = useState<boolean>(false);
+  const [isSavingShopBranding, setIsSavingShopBranding] = useState<boolean>(false);
+  const [shopBrandingStatus, setShopBrandingStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setShopNameInput(activeStore.name || '');
+    setShopLogoInput(hasCustomStoreLogo(activeStore) ? activeStore.logo_url || '' : '');
+    setShopTaglineInput(activeStore.tagline || '');
+    setShopPhoneInput(activeStore.phone || '');
+    setShopAddressInput(activeStore.address || '');
+    setShopCityInput(activeStore.city || '');
+    setShopPincodeInput(activeStore.pincode || '');
+    setShopGstInput(activeStore.gst_number || '');
+    setShopFssaiInput(activeStore.fssai_number || '');
+    setShopUpiInput(activeStore.upi_id || '');
+    setShopFooterInput(activeStore.bill_footer_note || '');
+  }, [activeStore]);
+
+  const handleShopLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setIsUploadingShopLogo(true);
+    setShopBrandingStatus(null);
+    const res = await uploadStoreLogoFile(file, activeStore.id);
+    setIsUploadingShopLogo(false);
+    if (res.error || !res.publicUrl) {
+      setShopBrandingStatus({
+        type: 'error',
+        message: res.error || 'Failed to upload shop logo.',
+      });
+      return;
+    }
+    setShopLogoInput(res.publicUrl);
+    setShopBrandingStatus({
+      type: 'success',
+      message: 'Logo uploaded! Tap "Save Shop Profile" to apply on all bills.',
+    });
+  };
+
+  const handleSaveShopBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role !== 'Owner' || isSavingShopBranding) return;
+    setIsSavingShopBranding(true);
+    setShopBrandingStatus(null);
+    const res = await updateMyStoreBranding({
+      name: shopNameInput,
+      logo_url: shopLogoInput.trim() || '',
+      tagline: shopTaglineInput,
+      phone: shopPhoneInput,
+      address: shopAddressInput,
+      city: shopCityInput,
+      pincode: shopPincodeInput,
+      gst_number: shopGstInput,
+      fssai_number: shopFssaiInput,
+      upi_id: shopUpiInput,
+      bill_footer_note: shopFooterInput,
+    });
+    setIsSavingShopBranding(false);
+    if (res.error) {
+      setShopBrandingStatus({ type: 'error', message: res.error });
+      return;
+    }
+    setShopBrandingStatus({
+      type: 'success',
+      message: `Saved! Bills & receipts now show "${res.profile?.name}" and your shop logo.`,
+    });
+  };
+
   // Shake-to-Scan setting
   const [shakeToScanEnabled, setShakeToScanEnabled] = useLocalStorage<boolean>('ydo_shake_to_scan_enabled', true);
 
@@ -182,21 +277,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     const nextOpen = !onlineStoreOpen;
     setOnlineStoreOpen(nextOpen);
     try {
-      localStorage.setItem('ydo_online_store_open', String(nextOpen));
-    } catch {}
-
-    try {
-      const sanitizedEta = deliveryEtaSetting.replace(/\s+/g, '_');
-      const baseTag = nextOpen ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
-      const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
-      await supabase
-        .from('profiles')
-        .update({
-          default_redirect_view: redirectTag,
-          ecommerce_delivery_time: deliveryEtaSetting,
-          updated_at: new Date().toISOString()
-        })
-        .eq('role', 'Owner');
+      await updateOnlineStoreStatus(nextOpen, deliveryEtaSetting);
       setOnlineSettingFeedback(`Online store is now ${nextOpen ? 'OPEN' : 'CLOSED'}`);
       setTimeout(() => setOnlineSettingFeedback(null), 3000);
     } catch (e) {
@@ -811,6 +892,242 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }
           />
         </SettingSection>
+
+        {/* SECTION: MY SHOP PROFILE & BILL BRANDING (Owner Editable) */}
+        {role === 'Owner' && (
+          <SettingSection title="SHOP PROFILE & BILL BRANDING">
+            <form
+              onSubmit={(e) => void handleSaveShopBranding(e)}
+              className="p-4 bg-white dark:bg-[#131F1B] space-y-4"
+            >
+              <input
+                ref={storeLogoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => void handleShopLogoUpload(e)}
+                className="hidden"
+              />
+
+              {shopBrandingStatus && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 border ${
+                    shopBrandingStatus.type === 'success'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {shopBrandingStatus.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{shopBrandingStatus.message}</span>
+                </div>
+              )}
+
+              {/* Shop Logo Picker */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 p-3 rounded-2xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F]">
+                <div className="w-16 h-16 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] flex items-center justify-center overflow-hidden shrink-0 p-1 shadow-2xs">
+                  {shopLogoInput ? (
+                    <img
+                      src={shopLogoInput}
+                      alt={shopNameInput || 'Shop Logo'}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <QuickerStoreLogo size="md" showWordmark={false} />
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isUploadingShopLogo}
+                      onClick={() => storeLogoInputRef.current?.click()}
+                      className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs active:scale-95 transition cursor-pointer disabled:opacity-60"
+                    >
+                      {isUploadingShopLogo ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{shopLogoInput ? 'Change Shop Logo' : 'Upload Shop Logo'}</span>
+                    </button>
+
+                    {shopLogoInput && (
+                      <button
+                        type="button"
+                        onClick={() => setShopLogoInput('')}
+                        className="h-9 px-3 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#22352E] cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={shopLogoInput}
+                    onChange={(e) => setShopLogoInput(e.target.value)}
+                    placeholder="Or paste custom shop logo URL (https://...)"
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-[#E7F0EC] text-xs font-mono focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+              </div>
+
+              {/* Shop Details Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Shop Name (Shown on Bills, PDFs &amp; Receipts) *
+                  </label>
+                  <div className="relative">
+                    <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      value={shopNameInput}
+                      onChange={(e) => setShopNameInput(e.target.value)}
+                      placeholder="e.g. Shree Ganesh Dairy & Kirana"
+                      className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                    />
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Bill Subtitle / Tagline
+                  </label>
+                  <input
+                    type="text"
+                    value={shopTaglineInput}
+                    onChange={(e) => setShopTaglineInput(e.target.value)}
+                    placeholder="e.g. Fresh Milk, Dairy, Groceries & Daily Essentials"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Shop Phone Number
+                  </label>
+                  <input
+                    type="tel"
+                    value={shopPhoneInput}
+                    onChange={(e) => setShopPhoneInput(e.target.value)}
+                    placeholder="e.g. +91 98XXXXXXXX"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Store UPI ID (for Bills &amp; QR)
+                  </label>
+                  <input
+                    type="text"
+                    value={shopUpiInput}
+                    onChange={(e) => setShopUpiInput(e.target.value)}
+                    placeholder="e.g. yourshop@ybl"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Shop Address
+                  </label>
+                  <input
+                    type="text"
+                    value={shopAddressInput}
+                    onChange={(e) => setShopAddressInput(e.target.value)}
+                    placeholder="Street / Market / Landmark"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    City
+                  </label>
+                  <input
+                    type="text"
+                    value={shopCityInput}
+                    onChange={(e) => setShopCityInput(e.target.value)}
+                    placeholder="City"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    PIN Code
+                  </label>
+                  <input
+                    type="text"
+                    value={shopPincodeInput}
+                    onChange={(e) => setShopPincodeInput(e.target.value)}
+                    placeholder="431517"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    GSTIN (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={shopGstInput}
+                    onChange={(e) => setShopGstInput(e.target.value.toUpperCase())}
+                    placeholder="27ABCDE1234F1Z5"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-mono uppercase focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    FSSAI / License No. (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={shopFssaiInput}
+                    onChange={(e) => setShopFssaiInput(e.target.value)}
+                    placeholder="Optional license number"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    Bill Thank-You / Footer Note
+                  </label>
+                  <input
+                    type="text"
+                    value={shopFooterInput}
+                    onChange={(e) => setShopFooterInput(e.target.value)}
+                    placeholder="Thank you! Visit again"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSavingShopBranding}
+                className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60"
+              >
+                {isSavingShopBranding ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{isSavingShopBranding ? 'Saving Shop Branding...' : 'Save Shop Profile & Bill Branding'}</span>
+              </button>
+            </form>
+          </SettingSection>
+        )}
 
         {/* SECTION: ONLINE STORE & E-COMMERCE (डिलिव्हरी टाइम सेटिंग) */}
         <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)">
