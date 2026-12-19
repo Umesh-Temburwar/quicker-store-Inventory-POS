@@ -106,3 +106,5 @@ data/
 exports/
 barcode_database/
 integrations/
+
+.astro/
