@@ -133,7 +133,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
   return (
     <div className="border-t border-slate-200/80 dark:border-[#1E2E28] bg-white dark:bg-[#0D1613] transition-colors">
       {/* 1. CORE MODULES SHOWCASE */}
-      <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+      <section id="features" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
         <div className="max-w-2xl space-y-2 mb-8 sm:mb-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
             Store Partner Capabilities
@@ -174,7 +174,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
       {/* 2. COUNTER-TO-CLOUD WORKFLOW */}
       <section
         id="workflow"
-        className="border-y border-slate-200/80 dark:border-[#1E2E28] bg-slate-50/70 dark:bg-[#0B1210]"
+        className="scroll-mt-16 border-y border-slate-200/80 dark:border-[#1E2E28] bg-slate-50/70 dark:bg-[#0B1210]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
@@ -225,7 +225,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
       </section>
 
       {/* 3. SECURITY, RBAC & QUICKER ECOSYSTEM */}
-      <section id="security" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+      <section id="security" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">

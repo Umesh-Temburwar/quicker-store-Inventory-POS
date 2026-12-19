@@ -971,7 +971,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto pb-28 lg:pb-10 space-y-2">
+    <div className="max-w-7xl mx-auto pb-32 lg:pb-20 space-y-2">
       {/* 1. COMPACT SCROLL-AWAY HEADER (Row 1 + Slim 3-Stat Strip + Dismissible Low Stock Alert) */}
       <div className="space-y-1.5">
         {/* Row 1: Icon + Title + More (⋮) + Round "+ Add" Button */}
@@ -1416,7 +1416,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] lg:bottom-6 z-40 max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#131F1B] dark:bg-[#1E312B] text-white border border-emerald-500/40 shadow-xl flex items-center gap-3 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+8rem)] lg:bottom-20 z-40 max-w-[92vw] sm:max-w-md px-3.5 py-2.5 rounded-2xl bg-[#131F1B] dark:bg-[#1E312B] text-white border border-emerald-500/40 shadow-xl flex items-center gap-3 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span className="truncate">{stockToast.message}</span>
@@ -1432,6 +1432,22 @@ export const ProductList: React.FC<ProductListProps> = ({
           )}
         </div>
       )}
+
+      {/* STICKY BOTTOM STOCK SCAN CTA */}
+      <div className="fixed right-3.5 sm:right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+4.6rem)] lg:bottom-5 z-30 flex items-center gap-2 pointer-events-none">
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudioFeedback();
+            setShowBarcodeScanner(true);
+          }}
+          aria-label="Scan barcode for stock lookup or stock in"
+          className="pointer-events-auto h-11 px-4 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl shadow-emerald-950/25 border border-emerald-500/30 flex items-center gap-2 text-xs font-bold active:scale-95 transition-transform cursor-pointer"
+        >
+          <Barcode className="w-4 h-4 shrink-0" />
+          <span>Scan Stock</span>
+        </button>
+      </div>
 
       {/* PRODUCT DETAIL & STOCK STEPPER BOTTOM SHEET */}
       <ProductDetailBottomSheet

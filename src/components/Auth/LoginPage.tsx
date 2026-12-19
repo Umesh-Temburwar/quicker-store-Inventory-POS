@@ -305,7 +305,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#f8fafc] dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] transition-colors selection:bg-emerald-500 selection:text-white overflow-x-hidden font-sans relative">
+    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f8fafc] dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] transition-colors selection:bg-emerald-500 selection:text-white font-sans relative">
       {/* Accessibility Skip-To-Form Link */}
       <a
         href="#auth-form-card"
@@ -758,7 +758,7 @@ export const LoginPage: React.FC = () => {
                               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                             />
                           </svg>
-                          <span>Continue with Google (Gmail)</span>
+                          <span>Continue with Google</span>
                         </>
                       )}
                     </button>

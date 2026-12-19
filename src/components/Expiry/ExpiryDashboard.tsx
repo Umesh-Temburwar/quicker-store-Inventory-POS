@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { computeExpiryStatus, ExpiryStatus } from '../../lib/shelfLifeUtils';
@@ -532,7 +533,7 @@ export const ExpiryDashboard: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search product, batch no., or supplier..."
             aria-label="Search expiry batches"
-            className="w-full h-10 pl-9 pr-10 rounded-xl border border-slate-300/90 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-[#E7F0EC] text-xs font-medium placeholder:text-slate-400 dark:placeholder:text-[#6F877D] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full h-10 pl-9 pr-10 rounded-xl border border-slate-300/90 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-[#E7F0EC] text-xs font-medium placeholder:text-slate-400 dark:placeholder:text-[#6F877D] focus:outline-none focus:ring-0 focus:border-slate-300 dark:focus:border-[#344A42]"
           />
           {searchQuery && (
             <button
@@ -892,9 +893,9 @@ export const ExpiryDashboard: React.FC = () => {
       )}
 
       {/* MORE OPTIONS BOTTOM SHEET (Exact Stock Page More Sheet) */}
-      {showMoreSheet && (
+      {showMoreSheet && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[105] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setShowMoreSheet(false)}
           role="dialog"
           aria-modal="true"
@@ -902,7 +903,7 @@ export const ExpiryDashboard: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md bg-white dark:bg-[#131F1B] text-slate-900 dark:text-[#E7F0EC] border-t sm:border border-slate-200 dark:border-[#24352F] rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
+            className="w-full sm:max-w-md bg-white dark:bg-[#131F1B] text-slate-900 dark:text-[#E7F0EC] border-t sm:border border-slate-200 dark:border-[#24352F] rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
           >
             <div className="sm:hidden flex justify-center pt-2 pb-1 shrink-0">
               <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-[#2C4139]" />
@@ -922,7 +923,7 @@ export const ExpiryDashboard: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-4 space-y-4 overflow-y-auto overscroll-contain">
+            <div className="flex-1 min-h-0 p-4 space-y-4 overflow-y-auto overscroll-contain pb-28 sm:pb-6">
               {/* Layout View */}
               <div className="space-y-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8FA69C]">
@@ -1044,7 +1045,8 @@ export const ExpiryDashboard: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* WRITE-OFF MODAL DIALOG */}
