@@ -8,16 +8,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { PLATFORM_BRANDING } from '../../config/branding';
-import {
-  isRegistrationAllowedSync,
-  syncRegistrationSettingFromCloud,
-  subscribeToRegistrationSetting
-} from '../../lib/registrationConfig';
 import { PreLoginSections } from './PreLoginSections';
 import {
   Lock,
   Mail,
   User as UserIcon,
+  Store,
   Eye,
   EyeOff,
   ArrowRight,
@@ -59,32 +55,6 @@ export const LoginPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // Registration toggle state (Controlled dynamically by Shop Owner)
-  const [isRegistrationEnabled, setIsRegistrationEnabled] = useState<boolean>(() =>
-    isRegistrationAllowedSync()
-  );
-
-  // Listen to registration toggle changes (real-time & cloud sync)
-  React.useEffect(() => {
-    syncRegistrationSettingFromCloud().then((allowed) => {
-      setIsRegistrationEnabled(allowed);
-      if (!allowed && mode === 'signup') {
-        setMode('signin');
-      }
-    });
-
-    const unsubscribe = subscribeToRegistrationSetting((allowed) => {
-      setIsRegistrationEnabled(allowed);
-      if (!allowed && mode === 'signup') {
-        setMode('signin');
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [mode]);
-
   // Zod Schemas based on current mode
   const signInSchema = z.object({
     email: z
@@ -103,9 +73,11 @@ export const LoginPage: React.FC = () => {
 
   const signUpSchema = z
     .object({
-      fullName: z.string().min(1, { message: t('authFullNameRequired') }),
+      fullName: z.string().trim().min(2, { message: 'Full name is required (min 2 characters)' }),
+      shopName: z.string().trim().optional(),
       email: z
         .string()
+        .trim()
         .min(1, { message: t('authEmailRequired') })
         .email({ message: t('authEmailInvalid') }),
       password: z
@@ -145,7 +117,7 @@ export const LoginPage: React.FC = () => {
     }
   });
 
-  // React Hook Form for Sign Up
+  // React Hook Form for Create Account
   const {
     register: registerSignUp,
     handleSubmit: handleSignUpSubmit,
@@ -155,6 +127,7 @@ export const LoginPage: React.FC = () => {
     resolver: zodResolver(signUpSchema),
     defaultValues: {
       fullName: '',
+      shopName: '',
       email: '',
       password: '',
       confirmPassword: ''
@@ -222,53 +195,39 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  // Sign Up Submission
   const onSignUp = async (data: SignUpFormData) => {
     setFormError(null);
     setFormSuccess(null);
+    clearSessionExpiredNotice();
     setIsSubmitting(true);
     try {
       const res = await signUpWithEmail(
         data.email.trim(),
         data.password,
-        data.fullName.trim()
+        data.fullName.trim(),
+        'Owner',
+        null,
+        data.shopName?.trim() || undefined
       );
       if (res.error) {
         const msg = res.error.message || '';
         if (msg.includes('already registered') || msg.includes('user_already_exists')) {
           setFormError('This email is already registered. Please sign in.');
-        } else if (msg.includes('Database error') || msg.includes('finding user')) {
-          setFormError(
-            'Server database error. Please sign in directly from the "Sign In" tab.'
-          );
+        } else if (msg.includes('rate limit') || msg.includes('too many')) {
+          setFormError(t('authTooManyAttempts'));
         } else {
-          setFormError(msg || t('authInvalidCredentials'));
+          setFormError(msg || 'Could not create account. Please try again.');
         }
-      } else if (res.redirectView) {
-        const viewLabel =
-          res.redirectView === 'dashboard'
-            ? 'Dashboard'
-            : res.redirectView === 'pos'
-            ? 'Billing Counter'
-            : 'Inventory';
-
-        setFormSuccess(`Account authorized! Redirecting to ${viewLabel}...`);
       } else if (res.needsEmailConfirmation) {
-        setFormSuccess('Registration successful! Please sign in with your credentials.');
+        setFormSuccess('Account created! Please check your email to confirm, then sign in.');
         resetSignIn({
           email: data.email.trim(),
           password: data.password,
-          rememberMe: true
+          rememberMe: false
         });
         setMode('signin');
       } else {
-        setFormSuccess(t('authAccountCreated'));
-        resetSignIn({
-          email: data.email.trim(),
-          password: data.password,
-          rememberMe: true
-        });
-        setMode('signin');
+        setFormSuccess('Account created! Opening your Store Partner workspace...');
       }
     } catch {
       setFormError(t('authNetworkError'));
@@ -346,7 +305,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#f8fafc] dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] transition-colors selection:bg-emerald-500 selection:text-white overflow-x-hidden font-sans relative">
+    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f8fafc] dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] transition-colors selection:bg-emerald-500 selection:text-white font-sans relative">
       {/* Accessibility Skip-To-Form Link */}
       <a
         href="#auth-form-card"
@@ -549,38 +508,36 @@ export const LoginPage: React.FC = () => {
                 </p>
                 <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
                   {mode === 'signin' && 'Sign in with Owner Email, Google, or Worker ID'}
-                  {mode === 'signup' && 'Create new operator account'}
+                  {mode === 'signup' && 'Create a new Quicker Store user & shop account'}
                   {mode === 'forgot' && 'Reset your password'}
                 </p>
               </div>
 
-              {/* Top Auth Mode Tabs: Sign In vs Register (Only when enabled by Owner) */}
-              {isRegistrationEnabled && (
-                <div className="flex p-1 mb-4 bg-slate-100 dark:bg-[#1A2A25] rounded-2xl border border-slate-200/80 dark:border-[#24352F]">
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signin')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      mode === 'signin'
-                        ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
-                        : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
-                    }`}
-                  >
-                    <span>Sign In</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signup')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      mode === 'signup'
-                        ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
-                        : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
-                    }`}
-                  >
-                    <span>Register</span>
-                  </button>
-                </div>
-              )}
+              {/* Auth Mode Switcher: Sign In vs Create Account */}
+              <div className="flex p-1 mb-4 bg-slate-100 dark:bg-[#1A2A25] rounded-2xl border border-slate-200/80 dark:border-[#24352F]">
+                <button
+                  type="button"
+                  onClick={() => switchMode('signin')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    mode === 'signin'
+                      ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
+                      : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
+                  }`}
+                >
+                  <span>Sign In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    mode === 'signup'
+                      ? 'bg-white dark:bg-[#131F1B] text-emerald-700 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-[#24352F]'
+                      : 'text-slate-500 dark:text-[#8FA69C] hover:text-slate-800 dark:hover:text-white'
+                  }`}
+                >
+                  <span>Create Account</span>
+                </button>
+              </div>
 
               {/* Session Expired Recovery Notice */}
               {sessionExpiredNotice && !formError && (
@@ -801,216 +758,229 @@ export const LoginPage: React.FC = () => {
                               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                             />
                           </svg>
-                          <span>Continue with Google (Gmail)</span>
+                          <span>Continue with Google</span>
                         </>
                       )}
                     </button>
                   </form>
 
-                  {/* Conditional Registration Link */}
-                  {isRegistrationEnabled ? (
-                    <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-2">
-                      <span>{t('authNewOperator')} </span>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('signup')}
-                        className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                      >
-                        {t('authRegisterHere')}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-center text-[11px] text-slate-400 dark:text-[#8FA69C]/80 pt-2 flex items-center justify-center gap-1.5 font-semibold">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Authorized Store Personnel Only</span>
-                    </div>
-                  )}
+                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-2">
+                    <span>New user? </span>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('signup')}
+                      className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Create an account
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {/* 2. SIGN UP FORM FLOW */}
+              {/* 2. CREATE ACCOUNT (NEW USER) FLOW */}
               {mode === 'signup' && (
-                <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-3.5" noValidate>
-                  <div>
-                    <label
-                      htmlFor="signup-fullname"
-                      className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                    >
-                      {t('authFullName')}
-                    </label>
-                    <div className="relative">
-                      <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                      <input
-                        id="signup-fullname"
-                        type="text"
-                        placeholder={t('authFullNamePlaceholder')}
-                        aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
-                        aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
-                        {...registerSignUp('fullName')}
-                        className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                          signUpErrors.fullName
-                            ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                            : 'border-slate-300 dark:border-[#24352F]'
-                        }`}
-                      />
+                <div className="space-y-4">
+                  <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-3" noValidate>
+                    <div>
+                      <label
+                        htmlFor="signup-fullname"
+                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                      >
+                        {t('authFullName')}
+                      </label>
+                      <div className="relative">
+                        <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <input
+                          id="signup-fullname"
+                          type="text"
+                          placeholder={t('authFullNamePlaceholder')}
+                          aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
+                          aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
+                          {...registerSignUp('fullName')}
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            signUpErrors.fullName
+                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
+                              : 'border-slate-300 dark:border-[#24352F]'
+                          }`}
+                        />
+                      </div>
+                      {signUpErrors.fullName && (
+                        <p
+                          id="signup-name-error"
+                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{signUpErrors.fullName.message}</span>
+                        </p>
+                      )}
                     </div>
-                    {signUpErrors.fullName && (
-                      <p
-                        id="signup-name-error"
-                        className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                      >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{signUpErrors.fullName.message}</span>
-                      </p>
-                    )}
-                  </div>
 
-                  <div>
-                    <label
-                      htmlFor="signup-email"
-                      className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                    >
-                      {t('authEmail')}
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                      <input
-                        id="signup-email"
-                        type="email"
-                        inputMode="email"
-                        autoComplete="username"
-                        placeholder={t('authEmailPlaceholder')}
-                        aria-invalid={signUpErrors.email ? 'true' : 'false'}
-                        aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
-                        {...registerSignUp('email')}
-                        className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                          signUpErrors.email
-                            ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                            : 'border-slate-300 dark:border-[#24352F]'
-                        }`}
-                      />
+                    <div>
+                      <label
+                        htmlFor="signup-shopname"
+                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                      >
+                        Shop / Store Name <span className="font-normal text-slate-400">(Optional)</span>
+                      </label>
+                      <div className="relative">
+                        <Store className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <input
+                          id="signup-shopname"
+                          type="text"
+                          placeholder="e.g. Sharma Fresh Mart"
+                          {...registerSignUp('shopName')}
+                          className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border border-slate-300 dark:border-[#24352F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        />
+                      </div>
                     </div>
-                    {signUpErrors.email && (
-                      <p
-                        id="signup-email-error"
-                        className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                      >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{signUpErrors.email.message}</span>
-                      </p>
-                    )}
-                  </div>
 
-                  <div>
-                    <label
-                      htmlFor="signup-password"
-                      className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                    >
-                      {t('authPassword')}
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                      <input
-                        id="signup-password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder={t('authPasswordPlaceholder')}
-                        aria-invalid={signUpErrors.password ? 'true' : 'false'}
-                        aria-describedby={
-                          signUpErrors.password ? 'signup-password-error' : undefined
-                        }
-                        {...registerSignUp('password')}
-                        onKeyDown={handleKeyModifier}
-                        onKeyUp={handleKeyModifier}
-                        className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                          signUpErrors.password
-                            ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                            : 'border-slate-300 dark:border-[#24352F]'
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
-                        aria-pressed={showPassword}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-[#8FA69C] dark:hover:text-white p-1 cursor-pointer"
+                    <div>
+                      <label
+                        htmlFor="signup-email"
+                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
                       >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
+                        {t('authEmail')}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <input
+                          id="signup-email"
+                          type="email"
+                          inputMode="email"
+                          autoComplete="username"
+                          placeholder={t('authEmailPlaceholder')}
+                          aria-invalid={signUpErrors.email ? 'true' : 'false'}
+                          aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
+                          {...registerSignUp('email')}
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            signUpErrors.email
+                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
+                              : 'border-slate-300 dark:border-[#24352F]'
+                          }`}
+                        />
+                      </div>
+                      {signUpErrors.email && (
+                        <p
+                          id="signup-email-error"
+                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{signUpErrors.email.message}</span>
+                        </p>
+                      )}
                     </div>
-                    {isCapsLockOn && (
-                      <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t('authCapsLockOn')}</span>
-                      </p>
-                    )}
-                    {signUpErrors.password && (
-                      <p
-                        id="signup-password-error"
-                        className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
-                      >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{signUpErrors.password.message}</span>
-                      </p>
-                    )}
-                  </div>
 
-                  <div>
-                    <label
-                      htmlFor="signup-confirm-password"
-                      className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
-                    >
-                      Confirm Password
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
-                      <input
-                        id="signup-confirm-password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder="••••••••"
-                        aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
-                        aria-describedby={
-                          signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
-                        }
-                        {...registerSignUp('confirmPassword')}
-                        className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                          signUpErrors.confirmPassword
-                            ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
-                            : 'border-slate-300 dark:border-[#24352F]'
-                        }`}
-                      />
+                    <div>
+                      <label
+                        htmlFor="signup-password"
+                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
+                      >
+                        {t('authPassword')}
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <input
+                          id="signup-password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          placeholder={t('authPasswordPlaceholder')}
+                          aria-invalid={signUpErrors.password ? 'true' : 'false'}
+                          aria-describedby={
+                            signUpErrors.password ? 'signup-password-error' : undefined
+                          }
+                          {...registerSignUp('password')}
+                          onKeyDown={handleKeyModifier}
+                          onKeyUp={handleKeyModifier}
+                          className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            signUpErrors.password
+                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
+                              : 'border-slate-300 dark:border-[#24352F]'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
+                          aria-pressed={showPassword}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-[#8FA69C] dark:hover:text-white p-1 cursor-pointer"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      {isCapsLockOn && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('authCapsLockOn')}</span>
+                        </p>
+                      )}
+                      {signUpErrors.password && (
+                        <p
+                          id="signup-password-error"
+                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{signUpErrors.password.message}</span>
+                        </p>
+                      )}
                     </div>
-                    {signUpErrors.confirmPassword && (
-                      <p
-                        id="signup-confirm-password-error"
-                        className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+
+                    <div>
+                      <label
+                        htmlFor="signup-confirm-password"
+                        className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
                       >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{signUpErrors.confirmPassword.message}</span>
-                      </p>
-                    )}
-                  </div>
+                        Confirm Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
+                        <input
+                          id="signup-confirm-password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          placeholder="••••••••"
+                          aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
+                          aria-describedby={
+                            signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
+                          }
+                          {...registerSignUp('confirmPassword')}
+                          className={`w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#f8fafc] dark:bg-[#1A2A25] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            signUpErrors.confirmPassword
+                              ? 'border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
+                              : 'border-slate-300 dark:border-[#24352F]'
+                          }`}
+                        />
+                      </div>
+                      {signUpErrors.confirmPassword && (
+                        <p
+                          id="signup-confirm-password-error"
+                          className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{signUpErrors.confirmPassword.message}</span>
+                        </p>
+                      )}
+                    </div>
 
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>{t('authCreatingAccount')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{t('authCreateAccountButton')}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{t('authCreatingAccount')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{t('authCreateAccountButton')}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </button>
+                  </form>
 
-                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-2">
+                  <div className="text-center text-xs text-slate-600 dark:text-[#8FA69C] pt-1">
                     <span>{t('authAlreadyHaveAccount')} </span>
                     <button
                       type="button"
@@ -1020,7 +990,7 @@ export const LoginPage: React.FC = () => {
                       {t('authBackToSignIn')}
                     </button>
                   </div>
-                </form>
+                </div>
               )}
 
               {/* 3. FORGOT PASSWORD FLOW */}

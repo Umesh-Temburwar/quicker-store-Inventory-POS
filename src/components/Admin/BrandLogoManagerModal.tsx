@@ -4,6 +4,7 @@
 // ============================================================================
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Upload,
@@ -554,10 +555,10 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-0 sm:p-4 bg-black/65 backdrop-blur-xs animate-fade-in">
       {/* Hidden File Inputs */}
       <input
         type="file"
@@ -574,33 +575,33 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         className="hidden"
       />
 
-      <div className="bg-white dark:bg-[#131F1B] rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 dark:border-[#24352F] animate-scale-in">
+      <div className="bg-white dark:bg-[#131F1B] rounded-none sm:rounded-3xl w-full h-dvh sm:h-auto sm:max-w-2xl sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border border-slate-200 dark:border-[#24352F] animate-scale-in">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-[#24352F] flex items-center justify-between bg-slate-50/80 dark:bg-[#1A2A25]/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 flex items-center justify-center border border-emerald-300/60 dark:border-emerald-800/50 shadow-2xs">
-              <Tag className="w-5 h-5" />
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-[#24352F] flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#1A2A25]/50 shrink-0 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] sm:pt-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 flex items-center justify-center border border-emerald-300/60 dark:border-emerald-800/50 shadow-2xs shrink-0">
+              <Tag className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white leading-tight truncate">
                   Brand Master Manager
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shrink-0">
                   Realtime Sync
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
                 Manage logos, priority order &amp; visibility for E-Commerce &amp; POS
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={handleOpenAddNew}
-              className="h-9 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Brand</span>
@@ -608,6 +609,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close Brand Master Manager"
               className="w-9 h-9 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E28] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -618,7 +620,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         {/* Status Toast */}
         {statusMessage && (
           <div
-            className={`px-4 py-2.5 text-xs font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2.5 text-xs font-bold flex items-center gap-2 transition-all shrink-0 ${
               statusMessage.type === 'success'
                 ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border-b border-emerald-200 dark:border-emerald-800'
                 : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border-b border-rose-200 dark:border-rose-800'
@@ -634,7 +636,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         )}
 
         {/* Search & Filter Strip */}
-        <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-[#24352F] bg-white dark:bg-[#131F1B] space-y-2">
+        <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-[#24352F] bg-white dark:bg-[#131F1B] space-y-2 shrink-0">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
@@ -642,7 +644,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search brands (e.g. Amul, Parle, Britannia)..."
-              className="w-full h-10 bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#2A3E37] rounded-xl pl-10 pr-4 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
+              className="w-full h-10 bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#2A3E37] rounded-xl pl-10 pr-4 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-0 focus:border-slate-300 dark:focus:border-[#344A42]"
             />
           </div>
 
@@ -681,7 +683,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
         </div>
 
         {/* Brands List */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] space-y-2">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
               <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
@@ -1028,6 +1030,7 @@ export const BrandLogoManagerModal: React.FC<BrandLogoManagerModalProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -19,10 +19,6 @@ import {
   subscribeToSecuritySettings,
   MasterUnlockMethod
 } from '../lib/security';
-import { 
-  isRegistrationAllowedSync, 
-  syncRegistrationSettingFromCloud 
-} from '../lib/registrationConfig';
 import {
   getCachedProfileAvatar,
   getCachedOwnerAvatar,
@@ -75,7 +71,8 @@ interface AuthContextType {
     password: string, 
     fullName?: string, 
     roleChoice?: UserRole, 
-    slotChoice?: 1 | 2 | null
+    slotChoice?: 1 | 2 | null,
+    shopName?: string
   ) => Promise<{ 
     error: any; 
     user?: User | null; 
@@ -562,7 +559,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
 
         // 3. Run background cloud config sync AFTER session restoration settles so queries never race token refresh
-        syncRegistrationSettingFromCloud().catch(() => {});
         syncMasterPasscodeHashFromCloud().catch(() => {});
       } catch (err) {
         if (isInvalidRefreshTokenError(err)) {
@@ -778,34 +774,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Sign Up with Email (Supports Owner & Admin registration with auto-linking)
+  // Create New User / Store Owner Account via Supabase Auth (handle_new_user provisions store & owner profile)
   const signUpWithEmail = async (
-    email: string, 
-    password: string, 
-    fullName?: string, 
-    roleChoice?: UserRole, 
-    slotChoice?: 1 | 2 | null
+    email: string,
+    password: string,
+    fullName?: string,
+    roleChoice?: UserRole,
+    slotChoice?: 1 | 2 | null,
+    shopName?: string
   ) => {
-    // Security Gatekeeper: Check if registration is allowed by Shop Owner
-    if (!isRegistrationAllowedSync()) {
-      return { 
-        error: { 
-          message: 'New operator registration is currently disabled by the Shop Owner.' 
-        } 
-      };
-    }
-
-    if (!supabase) return { error: { message: 'Supabase client not initialized' } };
+    if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
     setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const detected = detectRoleAndSlot(cleanEmail);
-      const assignedRole = roleChoice || detected.role;
-      const assignedSlot = slotChoice !== undefined ? slotChoice : detected.slot;
-      const targetRedirect = detected.redirectView;
-      const finalName = fullName?.trim() || detected.fullName;
-
-      const isOfficial = false;
+      const finalName = fullName?.trim() || cleanEmail.split('@')[0] || 'Store Owner';
+      const cleanShopName = shopName?.trim() || '';
+      const assignedRole: UserRole = roleChoice || 'Owner';
+      const assignedSlot = slotChoice !== undefined ? slotChoice : null;
+      const targetRedirect = assignedRole === 'Owner' ? ('dashboard' as const) : ('pos' as const);
 
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
@@ -813,88 +799,41 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         options: {
           data: {
             full_name: finalName,
+            ...(cleanShopName ? { shop_name: cleanShopName, business_name: cleanShopName } : {}),
             role: assignedRole,
             admin_slot: assignedSlot,
-            default_redirect_view: targetRedirect
+            default_redirect_view: targetRedirect,
           },
         },
       });
 
       if (error) {
-        const isDbError = error.message?.toLowerCase().includes('database error') || error.message?.toLowerCase().includes('finding user');
-        const isNetworkError = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('network');
-
-        // If official account and there is a database/network error, activate local authorized account immediately!
-        if (isOfficial && (isDbError || isNetworkError)) {
-          console.warn('Supabase auth signup server error, activating authorized account locally:', error.message);
-          const localUser: any = {
-            id: `ydo-${assignedRole.toLowerCase()}${assignedSlot ? assignedSlot : ''}-counter`,
-            email: cleanEmail,
-            user_metadata: {
-              full_name: finalName,
-              role: assignedRole,
-              admin_slot: assignedSlot,
-              default_redirect_view: targetRedirect,
-            },
-            aud: 'authenticated',
-            created_at: new Date().toISOString(),
-          };
-
-          setUser(localUser);
-          setSession(null);
-          setRole(assignedRole, assignedSlot);
-          try {
-            localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(localUser));
-            localStorage.setItem('yd_active_view', targetRedirect);
-            if (typeof window !== 'undefined') {
-              window.location.hash = `#/${targetRedirect}`;
-            }
-          } catch {}
-
-          lockSecurity();
-          return {
-            error: null,
-            user: localUser,
-            session: null,
-            needsEmailConfirmation: false,
-            redirectView: targetRedirect
-          };
-        }
-
-        throw error;
-      }
-
-      // Upsert profile in public.profiles table
-      if (data.user) {
-        try {
-          await supabase.from('profiles').upsert({
-            id: data.user.id,
-            auth_user_id: data.user.id,
-            email: cleanEmail,
-            full_name: finalName,
-            role: assignedRole,
-            admin_slot: assignedSlot,
-            default_redirect_view: targetRedirect,
-            is_active: true
-          }, { onConflict: 'email' });
-        } catch (profErr) {
-          console.warn('Profile sync on signup:', profErr);
-        }
+        return { error };
       }
 
       if (data.user && data.session) {
+        hadCloudSessionRef.current = true;
+        hasRecoveredInvalidSessionRef.current = false;
+        setSessionExpiredNotice(null);
         setUser(data.user);
         setSession(data.session);
-        setRole(assignedRole, assignedSlot);
+        applyRoleForUser(data.user);
         lockSecurity();
+        return {
+          error: null,
+          user: data.user,
+          session: data.session,
+          needsEmailConfirmation: false,
+          redirectView: targetRedirect,
+        };
       }
 
-      return { 
-        error: null, 
-        user: data.user, 
+      return {
+        error: null,
+        user: data.user,
         session: data.session,
-        needsEmailConfirmation: !data.session && !!data.user,
-        redirectView: targetRedirect
+        needsEmailConfirmation: Boolean(data.user && !data.session),
+        redirectView: targetRedirect,
       };
     } catch (err: any) {
       return { error: err };

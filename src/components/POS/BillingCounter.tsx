@@ -1243,7 +1243,7 @@ export const BillingCounter: React.FC = () => {
                     }
                   }
                 }}
-                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] lg:dark:bg-[#1A2A25] text-slate-900 dark:text-[#E7F0EC] focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-transparent text-xs sm:text-sm font-medium"
+                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] lg:dark:bg-[#1A2A25] text-slate-900 dark:text-[#E7F0EC] focus:outline-none focus:ring-0 focus:border-slate-300 dark:focus:border-[#344A42] text-xs sm:text-sm font-medium"
               />
               {searchQuery && (
                 <button 
@@ -1443,28 +1443,88 @@ export const BillingCounter: React.FC = () => {
           )}
         </div>
 
-        {/* STICKY BILL BAR (Visible on mobile when bill has items) */}
-        {mobileTab === 'products' && cart.length > 0 && (
-          <StickyActionBar onClick={() => setMobileTab('cart')}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                <ShoppingCart className="w-4 h-4 text-white" />
+        {/* MOBILE STICKY BOTTOM BAR (POS Scan when bill is empty; Scan + View Bill when bill has items) */}
+        <div className="lg:hidden">
+          {mobileTab === 'products' && cart.length === 0 && (
+            <StickyActionBar
+              onClick={() => {
+                unlockAudioFeedback();
+                setShowBarcodeScanner(true);
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <Barcode className="w-4 h-4 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
+                    Scan Barcode to Bill
+                  </span>
+                  <span className="text-[10px] text-emerald-100 font-medium block truncate">
+                    Tap to scan &amp; add items fast
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
-                  {cart.reduce((sum, item) => sum + item.quantity, 0)} items • ₹{netTotal.toFixed(0)}
-                </span>
-                <span className="text-[10px] text-emerald-100 font-medium block truncate">
-                  Tap to view bill & checkout
-                </span>
+              <div className="flex items-center gap-1.5 bg-white text-emerald-800 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs shrink-0">
+                <Barcode className="w-3.5 h-3.5" />
+                <span>Scan</span>
               </div>
-            </div>
-            <div className="flex items-center gap-1 bg-white text-emerald-800 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs shrink-0">
-              <span>View Bill</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </div>
-          </StickyActionBar>
-        )}
+            </StickyActionBar>
+          )}
+
+          {mobileTab === 'products' && cart.length > 0 && (
+            <StickyActionBar onClick={() => setMobileTab('cart')}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <ShoppingCart className="w-4 h-4 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
+                    {cart.reduce((sum, item) => sum + item.quantity, 0)} items • ₹{netTotal.toFixed(0)}
+                  </span>
+                  <span className="text-[10px] text-emerald-100 font-medium block truncate">
+                    Tap to view bill &amp; checkout
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    unlockAudioFeedback();
+                    setShowBarcodeScanner(true);
+                  }}
+                  aria-label="Scan barcode to add item"
+                  className="bg-emerald-900/60 hover:bg-emerald-950/70 text-white border border-white/25 font-bold text-xs px-2.5 py-2 rounded-xl flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Barcode className="w-3.5 h-3.5" />
+                  <span>Scan</span>
+                </button>
+                <div className="flex items-center gap-1 bg-white text-emerald-800 font-extrabold text-xs px-3 py-2 rounded-xl shadow-xs">
+                  <span>View Bill</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </div>
+              </div>
+            </StickyActionBar>
+          )}
+        </div>
+
+        {/* DESKTOP BOTTOM SCAN CTA (Pinned at bottom of products column) */}
+        <div className="hidden lg:flex sticky bottom-3 z-20 justify-end pointer-events-none pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudioFeedback();
+              setShowBarcodeScanner(true);
+            }}
+            aria-label="Scan barcode to add item to bill"
+            className="pointer-events-auto h-11 px-4 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl shadow-emerald-950/25 border border-emerald-500/30 flex items-center gap-2 text-xs font-bold active:scale-95 transition-transform cursor-pointer"
+          >
+            <Barcode className="w-4 h-4 shrink-0" />
+            <span>Scan to Bill</span>
+          </button>
+        </div>
       </div>
 
       {/* RIGHT COLUMN: Active Cart, Customer Info & Payment Checkout */}

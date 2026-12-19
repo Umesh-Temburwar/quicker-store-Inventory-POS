@@ -38,7 +38,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
   return (
     <div
-      className={`relative h-11 w-full rounded-xl bg-slate-100 dark:bg-[#16231E] border border-transparent focus-within:border-emerald-500/60 focus-within:bg-white dark:focus-within:bg-[#131F1B] focus-within:shadow-xs transition-all duration-150 flex items-center px-3 gap-2.5 ${className}`}
+      className={`relative h-11 w-full rounded-xl bg-slate-100 dark:bg-[#16231E] border border-slate-200/70 dark:border-[#24352F] focus-within:border-slate-300 dark:focus-within:border-[#344A42] focus-within:bg-white dark:focus-within:bg-[#131F1B] transition-colors duration-150 flex items-center px-3 gap-2.5 ${className}`}
     >
       <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
 
@@ -50,7 +50,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         placeholder={placeholder}
         autoFocus={autoFocus}
         disabled={disabled}
-        className="w-full h-full bg-transparent border-none outline-none text-slate-900 dark:text-[#E7F0EC] placeholder:text-slate-400 text-[16px] sm:text-sm font-normal"
+        className="w-full h-full bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-slate-900 dark:text-[#E7F0EC] placeholder:text-slate-400 text-[16px] sm:text-sm font-normal [&::-webkit-search-cancel-button]:hidden"
         style={{ fontSize: '16px' }} // Explicitly enforce >= 16px to prevent iOS mobile safari auto-zoom
       />
 

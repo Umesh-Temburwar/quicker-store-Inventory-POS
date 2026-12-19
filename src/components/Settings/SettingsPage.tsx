@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShieldCheck,
   KeyRound,
-  UserPlus,
   Activity,
   Sun,
   Moon,
@@ -44,12 +43,6 @@ import { isBiometricSupported } from '../../lib/biometricAuth';
 import type { MasterUnlockMethod } from '../../lib/security';
 import { getHapticSettings, saveHapticSettings, triggerHaptic, HapticMode } from '../../services/hapticService';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
-import {
-  isRegistrationAllowedSync,
-  setRegistrationSetting,
-  subscribeToRegistrationSetting,
-  syncRegistrationSettingFromCloud
-} from '../../lib/registrationConfig';
 import {
   isAuditStreamEnabledSync,
   setAuditStreamEnabled,
@@ -126,10 +119,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     message: string;
   } | null>(null);
 
-  // Security Controls (Registration & Audit Stream)
-  const [isRegistrationAllowed, setIsRegistrationAllowed] = useState<boolean>(() => isRegistrationAllowedSync());
-  const [isUpdatingReg, setIsUpdatingReg] = useState(false);
-  const [regFeedback, setRegFeedback] = useState<string | null>(null);
+  // Security Controls (Audit Stream)
   const [isAuditStreamEnabled, setIsAuditStreamEnabledState] = useState<boolean>(() => isAuditStreamEnabledSync());
 
   // Online Store & Delivery ETA Setting
@@ -176,16 +166,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   useEffect(() => {
-    syncRegistrationSettingFromCloud().then(setIsRegistrationAllowed).catch(() => {});
     fetchOnlineStoreConfig().then((cfg) => {
       setOnlineStoreOpen(cfg.isOpen);
       setDeliveryEtaSetting(cfg.deliveryTime);
     }).catch(() => {});
-    const unsubReg = subscribeToRegistrationSetting(setIsRegistrationAllowed);
     const unsubAudit = subscribeToAuditStreamSetting(setIsAuditStreamEnabledState);
     isBiometricSupported().then(setBiometricSupported).catch(() => setBiometricSupported(false));
     return () => {
-      unsubReg();
       unsubAudit();
     };
   }, []);
@@ -250,31 +237,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     role === 'Owner'
       ? 'Owner'
       : workerProfile?.staffRole || 'Operator';
-
-  const handleToggleRegistration = async () => {
-    if (role !== 'Owner' || isUpdatingReg) return;
-    setIsUpdatingReg(true);
-    setRegFeedback(null);
-    const nextVal = !isRegistrationAllowed;
-    try {
-      const res = await setRegistrationSetting(
-        nextVal,
-        role,
-        user?.email || 'owner@quickerstore.app',
-        typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name
-          ? user.user_metadata.full_name
-          : 'Shop Owner'
-      );
-      if (res.success) {
-        setIsRegistrationAllowed(nextVal);
-        setRegFeedback(nextVal ? 'Operator registration enabled' : 'Operator registration disabled');
-      } else {
-        setRegFeedback(res.error || 'Error updating setting');
-      }
-    } finally {
-      setIsUpdatingReg(false);
-    }
-  };
 
   const handleToggleAuditStream = () => {
     if (role !== 'Owner') return;
@@ -394,14 +356,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     triggerGlobalBillingScanner();
   };
-
-  const registrationSubtitle = regFeedback
-    ? regFeedback
-    : role !== 'Owner'
-    ? 'Only Shop Owner can change this'
-    : isRegistrationAllowed
-    ? 'Enabled (ON)'
-    : 'Disabled (OFF)';
 
   const shakeSubtitle = shakeToScanEnabled
     ? isMobileDevice()
@@ -693,23 +647,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               showChevron
             />
           )}
-
-          <SettingRow
-            icon={<UserPlus className="w-5 h-5" />}
-            tone="emerald"
-            title="New Operator Registration"
-            subtitle={registrationSubtitle}
-            onClick={role === 'Owner' && !isUpdatingReg ? () => void handleToggleRegistration() : undefined}
-            disabled={role !== 'Owner' || isUpdatingReg}
-            rightContent={
-              <ToggleSwitch
-                checked={isRegistrationAllowed}
-                onChange={() => void handleToggleRegistration()}
-                disabled={role !== 'Owner' || isUpdatingReg}
-                ariaLabel="New Operator Registration"
-              />
-            }
-          />
 
           <SettingRow
             icon={<Activity className="w-5 h-5" />}
