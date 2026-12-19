@@ -20,12 +20,6 @@ import {
 } from 'lucide-react';
 import { formatTimeAgo } from '../../lib/dateUtils';
 import { 
-  isRegistrationAllowedSync, 
-  setRegistrationSetting, 
-  subscribeToRegistrationSetting,
-  syncRegistrationSettingFromCloud
-} from '../../lib/registrationConfig';
-import { 
   isAuditStreamEnabledSync, 
   setAuditStreamEnabled, 
   subscribeToAuditStreamSetting 
@@ -67,10 +61,6 @@ export const OwnerAdminCounterWidget: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showAllActivities, setShowAllActivities] = useState(false);
 
-  // Registration setting state & sync
-  const [isRegistrationAllowed, setIsRegistrationAllowed] = useState<boolean>(() => isRegistrationAllowedSync());
-  const [isTogglingReg, setIsTogglingReg] = useState(false);
-
   // Live Audit Stream ON / OFF state (Shop Owner controlled)
   const [isAuditStreamEnabled, setIsAuditStreamEnabled] = useState<boolean>(() => isAuditStreamEnabledSync());
 
@@ -85,24 +75,6 @@ export const OwnerAdminCounterWidget: React.FC = () => {
     const res = setAuditStreamEnabled(nextState, role);
     if (res.success) {
       setIsAuditStreamEnabled(nextState);
-    }
-  };
-
-  useEffect(() => {
-    syncRegistrationSettingFromCloud().then(setIsRegistrationAllowed);
-    const unsubscribe = subscribeToRegistrationSetting(setIsRegistrationAllowed);
-    return () => unsubscribe();
-  }, []);
-
-  const handleToggleRegistration = async () => {
-    if (role !== 'Owner') return;
-    const nextState = !isRegistrationAllowed;
-    setIsTogglingReg(true);
-    try {
-      await setRegistrationSetting(nextState, 'Owner', 'owner@quickerstore.app', 'Shop Owner');
-      setIsRegistrationAllowed(nextState);
-    } finally {
-      setIsTogglingReg(false);
     }
   };
 
@@ -340,23 +312,6 @@ export const OwnerAdminCounterWidget: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto">
-              {/* Registration Toggle Switch */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isRegistrationAllowed}
-                onClick={handleToggleRegistration}
-                disabled={isTogglingReg}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
-                  isRegistrationAllowed
-                    ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60'
-                    : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-900/60'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full ${isRegistrationAllowed ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                <span>Registration: {isRegistrationAllowed ? 'ON' : 'OFF'}</span>
-              </button>
-
               {/* Refresh button */}
               <button
                 type="button"
