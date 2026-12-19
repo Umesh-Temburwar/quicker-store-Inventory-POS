@@ -19,7 +19,8 @@ import {
   UserX,
   Sparkles,
   BadgeCheck,
-  Lock
+  Lock,
+  Trash2
 } from 'lucide-react';
 import {
   StoreWorkerRecord,
@@ -29,6 +30,7 @@ import {
   listStoreWorkers,
   createStoreWorker,
   updateStoreWorkerCredentials,
+  deleteStoreWorker,
   isMissingPhase87SchemaError,
   extractSupabaseErrorMessage
 } from '../../services/workerService';
@@ -69,6 +71,10 @@ const generateSecureTempPassword = (): string => {
   return result;
 };
 
+const generateSecureMasterPin = (): string => {
+  return String(Math.floor(100000 + Math.random() * 900000));
+};
+
 const slugifyUsername = (name: string): string =>
   name
     .trim()
@@ -95,6 +101,7 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
     workerCode: string;
     username: string;
     password: string;
+    masterPin: string;
     storeCode: string;
     loginEmail: string;
   } | null>(null);
@@ -108,6 +115,8 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
   const [usernameEditedManually, setUsernameEditedManually] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(true);
+  const [masterPin, setMasterPin] = useState('');
+  const [showMasterPin, setShowMasterPin] = useState(true);
   const [role, setRole] = useState<WorkerRoleOption>('Cashier');
   const [counterName, setCounterName] = useState('Counter 1');
   const [phone, setPhone] = useState('');
@@ -117,6 +126,8 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
   });
   const [isActive, setIsActive] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteWorkerId, setConfirmDeleteWorkerId] = useState<string | null>(null);
+  const [isDeletingWorkerId, setIsDeletingWorkerId] = useState<string | null>(null);
 
   const loadWorkers = useCallback(async () => {
     setIsLoading(true);
@@ -169,6 +180,8 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
     setUsernameEditedManually(false);
     setPassword('');
     setShowPassword(true);
+    setMasterPin(generateSecureMasterPin());
+    setShowMasterPin(true);
     setRole('Cashier');
     setCounterName(`Counter ${nextIdx}`);
     setPhone('');
@@ -190,6 +203,8 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
     setUsernameEditedManually(true);
     setPassword('');
     setShowPassword(false);
+    setMasterPin('');
+    setShowMasterPin(false);
     setRole(safeRole);
     setCounterName(w.counter_name || 'Counter 1');
     setPhone(w.phone || '');
@@ -253,6 +268,21 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
       setStatusBanner({ type: 'error', message: 'New password must be at least 6 characters.' });
       return;
     }
+    const cleanMasterPin = masterPin.replace(/\D/g, '');
+    if (formMode === 'create' && (cleanMasterPin.length < 4 || cleanMasterPin.length > 16)) {
+      setStatusBanner({
+        type: 'error',
+        message: 'Master Security PIN must be 4 to 16 numeric digits (required to unlock worker ID).',
+      });
+      return;
+    }
+    if (formMode === 'edit' && cleanMasterPin.length > 0 && (cleanMasterPin.length < 4 || cleanMasterPin.length > 16)) {
+      setStatusBanner({
+        type: 'error',
+        message: 'New Master Security PIN must be 4 to 16 numeric digits.',
+      });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -281,17 +311,19 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
           counterName,
           permissions,
           mustChangePassword: false,
+          masterPasscodePin: cleanMasterPin,
         });
         setCreatedSummary({
           workerCode: created.worker_code,
           username: created.username,
           password,
+          masterPin: cleanMasterPin,
           storeCode: created.store_code || activeStore.code,
           loginEmail: created.login_email,
         });
         setStatusBanner({
           type: 'success',
-          message: `Worker ${created.worker_code} (${created.username}) created and linked to ${activeStore.name}.`,
+          message: `Worker ${created.worker_code} (${created.username}) created with Master Security PIN and linked to ${activeStore.name}.`,
         });
       } else if (editingWorker) {
         await updateStoreWorkerCredentials({
@@ -305,10 +337,11 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
           counterName,
           permissions,
           isActive,
+          newMasterPasscodePin: cleanMasterPin || undefined,
         });
         setStatusBanner({
           type: 'success',
-          message: `Updated credentials for ${workerCode.trim().toUpperCase()}${password ? ' (password changed)' : ''}.`,
+          message: `Updated credentials for ${workerCode.trim().toUpperCase()}${password ? ' (password changed)' : ''}${cleanMasterPin ? ' (Master PIN updated)' : ''}.`,
         });
       }
 
@@ -348,6 +381,30 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
         type: 'error',
         message: extractSupabaseErrorMessage(err, 'Failed to update worker status.'),
       });
+    }
+  };
+
+  const handleDeleteWorker = async (worker: StoreWorkerRecord) => {
+    setStatusBanner(null);
+    setIsDeletingWorkerId(worker.id);
+    try {
+      await deleteStoreWorker(worker.id);
+      setConfirmDeleteWorkerId(null);
+      if (createdSummary?.workerCode === worker.worker_code) {
+        setCreatedSummary(null);
+      }
+      await loadWorkers();
+      setStatusBanner({
+        type: 'success',
+        message: `Worker ID ${worker.worker_code} (${worker.full_name}) permanently deleted. Historical bills remain preserved.`,
+      });
+    } catch (err) {
+      setStatusBanner({
+        type: 'error',
+        message: extractSupabaseErrorMessage(err, 'Failed to delete worker account.'),
+      });
+    } finally {
+      setIsDeletingWorkerId(null);
     }
   };
 
@@ -469,7 +526,7 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                   type="button"
                   onClick={() =>
                     void handleCopyCredentials(
-                      `Store: ${activeStore.name} (${createdSummary.storeCode})\nWorker ID: ${createdSummary.workerCode}\nUsername: ${createdSummary.username}\nPassword: ${createdSummary.password}`,
+                      `Store: ${activeStore.name} (${createdSummary.storeCode})\nWorker ID: ${createdSummary.workerCode}\nUsername: ${createdSummary.username}\nLogin Password: ${createdSummary.password}\nMaster Security PIN: ${createdSummary.masterPin}`,
                       'created-summary'
                     )
                   }
@@ -488,7 +545,7 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                   )}
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F]">
                   <span className="block text-[10px] text-slate-500 uppercase font-bold">Worker ID</span>
                   <span className="font-mono font-extrabold text-slate-900 dark:text-white">
@@ -502,12 +559,18 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F]">
-                  <span className="block text-[10px] text-slate-500 uppercase font-bold">Password</span>
+                  <span className="block text-[10px] text-slate-500 uppercase font-bold">Login Password</span>
                   <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                     {createdSummary.password}
                   </span>
                 </div>
-                <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F]">
+                <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-200 dark:border-emerald-800/60">
+                  <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 uppercase font-bold">Master PIN</span>
+                  <span className="font-mono font-extrabold text-emerald-800 dark:text-emerald-300">
+                    {createdSummary.masterPin}
+                  </span>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F] col-span-2 sm:col-span-1">
                   <span className="block text-[10px] text-slate-500 uppercase font-bold">Shop Code</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-white">
                     {createdSummary.storeCode}
@@ -620,6 +683,51 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC]">
+                      {formMode === 'create'
+                        ? 'Master Security PIN * (4–16 digits)'
+                        : 'Reset Master Security PIN (Optional)'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMasterPin(generateSecureMasterPin());
+                        setShowMasterPin(true);
+                      }}
+                      className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Generate PIN</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <ShieldCheck className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400 pointer-events-none" />
+                    <input
+                      type={showMasterPin ? 'text' : 'password'}
+                      inputMode="numeric"
+                      maxLength={16}
+                      required={formMode === 'create'}
+                      value={masterPin}
+                      onChange={(e) => setMasterPin(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                      placeholder={formMode === 'create' ? '4 to 16 digit PIN' : 'Enter new PIN to reset'}
+                      className="w-full min-h-[44px] pl-10 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-emerald-200 dark:border-emerald-900/60 text-base sm:text-sm font-mono tracking-widest text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowMasterPin((prev) => !prev)}
+                      aria-label={showMasterPin ? 'Hide Master PIN' : 'Show Master PIN'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                    >
+                      {showMasterPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA69C]">
+                    Worker must enter this Master PIN immediately after login to open their counter.
+                  </p>
                 </div>
 
                 <div>
@@ -845,6 +953,12 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                             >
                               {worker.is_active ? 'Active' : 'Disabled'}
                             </span>
+                            {worker.master_passcode_configured && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50">
+                                <ShieldCheck className="w-3 h-3" />
+                                <span>Master PIN Active</span>
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-[#8FA69C]">
@@ -891,16 +1005,61 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                             type="button"
                             onClick={() => void handleQuickToggleActive(worker)}
                             aria-label={worker.is_active ? `Disable ${worker.full_name}` : `Activate ${worker.full_name}`}
+                            title={worker.is_active ? 'Disable worker login' : 'Enable worker login'}
                             className={`min-h-[38px] w-9 rounded-xl border flex items-center justify-center cursor-pointer transition ${
                               worker.is_active
-                                ? 'border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                ? 'border-amber-200 dark:border-amber-900/60 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                                 : 'border-emerald-200 dark:border-emerald-800 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                             }`}
                           >
                             {worker.is_active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStatusBanner(null);
+                              setConfirmDeleteWorkerId((prev) => (prev === worker.id ? null : worker.id));
+                            }}
+                            aria-label={`Delete Worker ID ${worker.worker_code}`}
+                            title="Delete Worker ID permanently"
+                            className="min-h-[38px] w-9 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center cursor-pointer transition"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
+
+                      {confirmDeleteWorkerId === worker.id && (
+                        <div className="mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-rose-800 dark:text-rose-200">
+                            Permanently delete Worker ID <strong className="font-mono">{worker.worker_code}</strong> ({worker.full_name})? This removes their login permanently.
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={isDeletingWorkerId === worker.id}
+                              onClick={() => setConfirmDeleteWorkerId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeletingWorkerId === worker.id}
+                              onClick={() => void handleDeleteWorker(worker)}
+                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                            >
+                              {isDeletingWorkerId === worker.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Delete Permanently</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
                         {PERMISSION_META.filter((p) => worker.permissions[p.key]).map((p) => (

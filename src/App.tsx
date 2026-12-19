@@ -384,7 +384,7 @@ const MainContent: React.FC = () => {
 
       {/* Top Header (Fixed 64px, nothing clipped or overflowing) */}
       <Navbar
-        onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+        onOpenSettings={canAccessView('settings', userAccess) ? () => setActiveView('settings') : undefined}
         onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
         onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
         isSidebarCollapsed={isSidebarCollapsed}
@@ -402,7 +402,7 @@ const MainContent: React.FC = () => {
           isMobileOpen={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
-          onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+          onOpenSettings={canAccessView('settings', userAccess) ? () => setActiveView('settings') : undefined}
           onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
           onOpenChangePasscode={userAccess.hasOwnerUiAccess ? () => setIsChangePasscodeOpen(true) : undefined}
         />
@@ -461,7 +461,7 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'settings' && userAccess.hasOwnerUiAccess && (
+              {activeView === 'settings' && canAccessView('settings', userAccess) && (
                 <SettingsPage
                   onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
                   onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}

@@ -592,8 +592,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {renderGroup('accounts', t('navSectionAccounts'), isMobileDrawer)}
         </nav>
 
-        {/* 4. PINNED SETTINGS ITEM (Owners Only — completely hidden for workers) */}
-        {userAccess.hasOwnerUiAccess && (
+        {/* 4. PINNED SETTINGS ITEM (Owners see full config; Workers see safe counter/device preferences) */}
+        {canAccessView('settings', userAccess) && (
           <div className="shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-[#1E2E28]">
             <button
               type="button"

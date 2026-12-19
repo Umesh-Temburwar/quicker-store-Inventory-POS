@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { hashMasterPasscodePin } from '../lib/security';
 
 export interface WorkerPermissions {
   pos: boolean;
@@ -33,6 +34,7 @@ export interface StoreWorkerRecord {
   permissions: WorkerPermissions;
   is_active: boolean;
   must_change_password: boolean;
+  master_passcode_configured?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -48,6 +50,7 @@ export interface CreateWorkerInput {
   counterName?: string;
   permissions?: WorkerPermissions;
   mustChangePassword?: boolean;
+  masterPasscodePin?: string;
 }
 
 export interface UpdateWorkerCredentialsInput {
@@ -62,6 +65,7 @@ export interface UpdateWorkerCredentialsInput {
   permissions?: WorkerPermissions;
   isActive?: boolean;
   mustChangePassword?: boolean;
+  newMasterPasscodePin?: string;
 }
 
 export interface ResolvedWorkerLogin {
@@ -269,12 +273,24 @@ export const createStoreWorker = async (input: CreateWorkerInput): Promise<{
   login_email: string;
   store_code: string;
   role: string;
+  master_passcode_configured?: boolean;
 }> => {
   if (!supabase) {
     throw new Error('Supabase client is not initialized.');
   }
 
-  const { data, error } = await supabase.rpc('fn_owner_create_worker', {
+  let masterHash: string | null = null;
+  let masterLength: number | null = null;
+  const cleanPin = input.masterPasscodePin?.trim() || '';
+  if (cleanPin.length > 0) {
+    masterHash = await hashMasterPasscodePin(cleanPin);
+    if (!masterHash) {
+      throw new Error('Master Passcode PIN must be 4 to 16 numeric digits (and requires HTTPS/localhost).');
+    }
+    masterLength = cleanPin.length;
+  }
+
+  const basePayload = {
     p_full_name: input.fullName.trim(),
     p_username: input.username.trim().toLowerCase(),
     p_worker_code: input.workerCode.trim().toUpperCase(),
@@ -285,9 +301,30 @@ export const createStoreWorker = async (input: CreateWorkerInput): Promise<{
     p_counter_name: input.counterName?.trim() || 'Counter 1',
     p_permissions: input.permissions || DEFAULT_PERMISSIONS_BY_ROLE[input.role],
     p_must_change_password: input.mustChangePassword ?? true,
+  };
+
+  let { data, error } = await supabase.rpc('fn_owner_create_worker', {
+    ...basePayload,
+    ...(masterHash
+      ? {
+          p_master_passcode_hash: masterHash,
+          p_master_passcode_length: masterLength,
+          p_master_unlock_method: 'password',
+        }
+      : {}),
   });
 
+  // Graceful fallback if DB is still on Phase 87 (10-arg RPC) & caller left PIN blank
+  if (error && !masterHash && (error.code === 'PGRST202' || error.message?.includes('fn_owner_create_worker'))) {
+    const retry = await supabase.rpc('fn_owner_create_worker', basePayload);
+    data = retry.data;
+    error = retry.error;
+  }
+
   if (error) {
+    if (masterHash && (error.code === 'PGRST202' || error.message?.includes('p_master_passcode_hash'))) {
+      throw new Error('Master PIN support requires Phase 91 SQL. Please run supabase/91_phase91_worker_master_passcode_on_create.sql in Supabase SQL Editor.');
+    }
     if (isMissingPhase87SchemaError(error)) throw error;
     throw new Error(extractSupabaseErrorMessage(error, 'Failed to create worker account.'));
   }
@@ -299,6 +336,7 @@ export const createStoreWorker = async (input: CreateWorkerInput): Promise<{
     login_email: string;
     store_code: string;
     role: string;
+    master_passcode_configured?: boolean;
   };
 };
 
@@ -309,7 +347,18 @@ export const updateStoreWorkerCredentials = async (
     throw new Error('Supabase client is not initialized.');
   }
 
-  const { error } = await supabase.rpc('fn_owner_update_worker_credentials', {
+  let masterHash: string | null = null;
+  let masterLength: number | null = null;
+  const cleanPin = input.newMasterPasscodePin?.trim() || '';
+  if (cleanPin.length > 0) {
+    masterHash = await hashMasterPasscodePin(cleanPin);
+    if (!masterHash) {
+      throw new Error('New Master Passcode PIN must be 4 to 16 numeric digits.');
+    }
+    masterLength = cleanPin.length;
+  }
+
+  const basePayload = {
     p_worker_id: input.workerId,
     p_username: input.username !== undefined ? input.username.trim().toLowerCase() : null,
     p_worker_code: input.workerCode !== undefined ? input.workerCode.trim().toUpperCase() : null,
@@ -322,9 +371,28 @@ export const updateStoreWorkerCredentials = async (
     p_is_active: input.isActive !== undefined ? input.isActive : null,
     p_must_change_password:
       input.mustChangePassword !== undefined ? input.mustChangePassword : null,
+  };
+
+  let { error } = await supabase.rpc('fn_owner_update_worker_credentials', {
+    ...basePayload,
+    ...(masterHash
+      ? {
+          p_master_passcode_hash: masterHash,
+          p_master_passcode_length: masterLength,
+          p_master_unlock_method: 'password',
+        }
+      : {}),
   });
 
+  if (error && !masterHash && (error.code === 'PGRST202' || error.message?.includes('fn_owner_update_worker_credentials'))) {
+    const retry = await supabase.rpc('fn_owner_update_worker_credentials', basePayload);
+    error = retry.error;
+  }
+
   if (error) {
+    if (masterHash && (error.code === 'PGRST202' || error.message?.includes('p_master_passcode_hash'))) {
+      throw new Error('Resetting Worker Master PIN requires Phase 91 SQL. Please run supabase/91_phase91_worker_master_passcode_on_create.sql in Supabase SQL Editor.');
+    }
     if (isMissingPhase87SchemaError(error)) throw error;
     throw new Error(extractSupabaseErrorMessage(error, 'Failed to update worker credentials.'));
   }
@@ -342,5 +410,28 @@ export const revokeStoreWorker = async (workerId: string): Promise<void> => {
   if (error) {
     if (isMissingPhase87SchemaError(error)) throw error;
     throw new Error(extractSupabaseErrorMessage(error, 'Failed to revoke worker account.'));
+  }
+};
+
+export const deleteStoreWorker = async (workerId: string): Promise<void> => {
+  if (!supabase) {
+    throw new Error('Supabase client is not initialized.');
+  }
+
+  const { error } = await supabase.rpc('fn_owner_delete_worker', {
+    p_worker_id: workerId,
+  });
+
+  if (error) {
+    if (
+      error.code === '42883' ||
+      error.code === 'PGRST202' ||
+      error.message?.includes('fn_owner_delete_worker')
+    ) {
+      throw new Error(
+        'Permanent worker delete requires Phase 92 SQL. Please run supabase/92_phase92_worker_delete_and_settings.sql in Supabase SQL Editor.'
+      );
+    }
+    throw new Error(extractSupabaseErrorMessage(error, 'Failed to delete worker account.'));
   }
 };

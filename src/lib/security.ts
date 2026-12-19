@@ -344,6 +344,19 @@ export async function computeSha256Hex(text: string): Promise<string> {
 }
 
 /**
+ * Computes the salted SHA-256 hex digest for a numeric 4-16 digit Master Passcode PIN.
+ * Used both for self-setup and when a Shop Owner generates a Worker's Master PIN.
+ */
+export async function hashMasterPasscodePin(pin: string): Promise<string | null> {
+  const clean = pin.trim();
+  if (!isValidMasterPasscodeFormat(clean) || clean.length < 4) {
+    return null;
+  }
+  const digest = (await computeSha256Hex(SALT + clean)).toLowerCase();
+  return isValidSha256Hex(digest) ? digest : null;
+}
+
+/**
  * First-time Master Passcode creation for newly registered accounts.
  */
 export async function setupInitialMasterPasscode(

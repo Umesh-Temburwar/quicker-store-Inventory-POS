@@ -287,8 +287,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </span>
                   </button>
 
-                  {/* 2. Settings Page (Shop Owner Only) */}
-                  {onOpenSettings && role === 'Owner' && (workerProfile === null || workerProfile.isStoreOwner) && (
+                  {/* 2. Settings Page (Owners: full settings; Workers: safe counter preferences) */}
+                  {onOpenSettings && canAccessView('settings', userAccess) && (
                     <button
                       type="button"
                       role="menuitem"

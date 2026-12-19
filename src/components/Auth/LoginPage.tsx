@@ -1,14 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
-import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { PLATFORM_BRANDING } from '../../config/branding';
 import { PreLoginSections } from './PreLoginSections';
+import { LOGIN_TRANSLATIONS, type LoginLanguage } from './loginTranslations';
 import {
   Lock,
   Mail,
@@ -21,8 +20,29 @@ import {
   Sun,
   Moon,
   AlertCircle,
-  Loader2
+  Loader2,
+  Globe,
 } from 'lucide-react';
+
+const LOGIN_LANG_STORAGE_KEY = 'quicker_login_lang';
+
+const LANGUAGE_OPTIONS: Array<{ code: LoginLanguage; shortLabel: string; nativeLabel: string }> = [
+  { code: 'en', shortLabel: 'EN', nativeLabel: 'English' },
+  { code: 'mr', shortLabel: 'मराठी', nativeLabel: 'मराठी' },
+  { code: 'hi', shortLabel: 'हिंदी', nativeLabel: 'हिंदी' },
+];
+
+const getInitialLoginLang = (): LoginLanguage => {
+  try {
+    const saved = localStorage.getItem(LOGIN_LANG_STORAGE_KEY);
+    if (saved === 'en' || saved === 'mr' || saved === 'hi') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'en';
+};
 
 export const LoginPage: React.FC = () => {
   const {
@@ -31,11 +51,21 @@ export const LoginPage: React.FC = () => {
     signUpWithEmail,
     resetPassword,
     sessionExpiredNotice,
-    clearSessionExpiredNotice
+    clearSessionExpiredNotice,
   } = useAuth();
-  const { t } = useLanguage();
   const { resolvedTheme, setTheme } = useTheme();
-  const activeStore = useActiveStoreProfile();
+
+  const [loginLang, setLoginLang] = useState<LoginLanguage>(getInitialLoginLang);
+  const copy = LOGIN_TRANSLATIONS[loginLang];
+
+  const handleLanguageChange = (nextLang: LoginLanguage) => {
+    setLoginLang(nextLang);
+    try {
+      localStorage.setItem(LOGIN_LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Mode: 'signin' | 'signup' | 'forgot'
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
@@ -48,48 +78,60 @@ export const LoginPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // Zod Schemas based on current mode
-  const signInSchema = z.object({
-    email: z
-      .string()
-      .trim()
-      .min(2, { message: 'Enter your Email, Username, or Worker ID (min 2 characters)' })
-      .refine((val) => !/\s/.test(val), {
-        message: 'Email, Username, or Worker ID cannot contain spaces'
+  // Dynamic localized Zod schemas
+  const signInSchema = useMemo(
+    () =>
+      z.object({
+        email: z
+          .string()
+          .trim()
+          .min(2, { message: copy.errIdentifierMin })
+          .refine((val) => !/\s/.test(val), {
+            message: copy.errIdentifierSpaces,
+          }),
+        password: z
+          .string()
+          .min(1, { message: copy.errPasswordRequired })
+          .min(6, { message: copy.errPasswordMin }),
+        rememberMe: z.boolean().optional(),
       }),
-    password: z
-      .string()
-      .min(1, { message: t('authPasswordRequired') })
-      .min(6, { message: t('authPasswordMinLength') }),
-    rememberMe: z.boolean().optional()
-  });
+    [copy]
+  );
 
-  const signUpSchema = z
-    .object({
-      fullName: z.string().trim().min(2, { message: 'Full name is required (min 2 characters)' }),
-      shopName: z.string().trim().optional(),
-      email: z
-        .string()
-        .trim()
-        .min(1, { message: t('authEmailRequired') })
-        .email({ message: t('authEmailInvalid') }),
-      password: z
-        .string()
-        .min(1, { message: t('authPasswordRequired') })
-        .min(6, { message: t('authPasswordMinLength') }),
-      confirmPassword: z.string().min(1, { message: 'Confirm password is required' })
-    })
-    .refine((data) => data.password === data.confirmPassword, {
-      message: 'Passwords do not match',
-      path: ['confirmPassword']
-    });
+  const signUpSchema = useMemo(
+    () =>
+      z
+        .object({
+          fullName: z.string().trim().min(2, { message: copy.errFullNameMin }),
+          shopName: z.string().trim().optional(),
+          email: z
+            .string()
+            .trim()
+            .min(1, { message: copy.errEmailRequired })
+            .email({ message: copy.errEmailInvalid }),
+          password: z
+            .string()
+            .min(1, { message: copy.errPasswordRequired })
+            .min(6, { message: copy.errPasswordMin }),
+          confirmPassword: z.string().min(1, { message: copy.errConfirmRequired }),
+        })
+        .refine((data) => data.password === data.confirmPassword, {
+          message: copy.errPasswordMismatch,
+          path: ['confirmPassword'],
+        }),
+    [copy]
+  );
 
-  const forgotSchema = z.object({
-    email: z
-      .string()
-      .min(1, { message: t('authEmailRequired') })
-      .email({ message: t('authEmailInvalid') })
-  });
+  const forgotSchema = useMemo(
+    () =>
+      z.object({
+        email: z
+          .string()
+          .min(1, { message: copy.errEmailRequired })
+          .email({ message: copy.errEmailInvalid }),
+      }),
+    [copy]
+  );
 
   type SignInFormData = z.infer<typeof signInSchema>;
   type SignUpFormData = z.infer<typeof signUpSchema>;
@@ -99,21 +141,21 @@ export const LoginPage: React.FC = () => {
     register: registerSignIn,
     handleSubmit: handleSignInSubmit,
     formState: { errors: signInErrors },
-    reset: resetSignIn
+    reset: resetSignIn,
   } = useForm<SignInFormData>({
     resolver: zodResolver(signInSchema),
     defaultValues: {
       email: '',
       password: '',
-      rememberMe: false
-    }
+      rememberMe: false,
+    },
   });
 
   const {
     register: registerSignUp,
     handleSubmit: handleSignUpSubmit,
     formState: { errors: signUpErrors },
-    reset: resetSignUp
+    reset: resetSignUp,
   } = useForm<SignUpFormData>({
     resolver: zodResolver(signUpSchema),
     defaultValues: {
@@ -121,27 +163,26 @@ export const LoginPage: React.FC = () => {
       shopName: '',
       email: '',
       password: '',
-      confirmPassword: ''
-    }
+      confirmPassword: '',
+    },
   });
 
   const {
     register: registerForgot,
     handleSubmit: handleForgotSubmit,
     formState: { errors: forgotErrors },
-    reset: resetForgot
+    reset: resetForgot,
   } = useForm<ForgotFormData>({
     resolver: zodResolver(forgotSchema),
     defaultValues: {
-      email: ''
-    }
+      email: '',
+    },
   });
 
   const handleKeyModifier = (e: React.KeyboardEvent<HTMLInputElement>) => {
     setIsCapsLockOn(e.getModifierState('CapsLock'));
   };
 
-  // Sign In Submission
   const onSignIn = async (data: SignInFormData) => {
     setFormError(null);
     setFormSuccess(null);
@@ -152,7 +193,7 @@ export const LoginPage: React.FC = () => {
       if (error) {
         const msg = error.message || '';
         if (msg.includes('Invalid login credentials') || msg.includes('invalid_grant')) {
-          setFormError(t('authInvalidCredentials'));
+          setFormError(copy.errInvalidCredentials);
         } else if (
           msg.includes('Worker') ||
           msg.includes('Username') ||
@@ -162,24 +203,24 @@ export const LoginPage: React.FC = () => {
         ) {
           setFormError(msg);
         } else if (msg.includes('too many') || msg.includes('rate limit')) {
-          setFormError(t('authTooManyAttempts'));
+          setFormError(copy.errTooManyAttempts);
         } else if (msg.includes('network') || msg.includes('fetch')) {
-          setFormError(t('authNetworkError'));
+          setFormError(copy.errNetwork);
         } else {
-          setFormError(t('authInvalidCredentials'));
+          setFormError(copy.errInvalidCredentials);
         }
       } else if (redirectView) {
         const viewLabel =
           redirectView === 'dashboard'
-            ? 'Dashboard'
+            ? copy.viewDashboard
             : redirectView === 'pos'
-            ? 'Billing Counter'
-            : 'Inventory';
+            ? copy.viewBillingCounter
+            : copy.viewInventory;
 
-        setFormSuccess(`Authorized! Redirecting to ${viewLabel}...`);
+        setFormSuccess(`${copy.msgRedirectingTo} ${viewLabel}...`);
       }
     } catch {
-      setFormError(t('authNetworkError'));
+      setFormError(copy.errNetwork);
     } finally {
       setIsSubmitting(false);
     }
@@ -199,34 +240,25 @@ export const LoginPage: React.FC = () => {
         null,
         data.shopName?.trim() || undefined
       );
+
       if (res.error) {
-        const msg = res.error.message || '';
-        if (msg.includes('already registered') || msg.includes('user_already_exists')) {
-          setFormError('This email is already registered. Please sign in.');
-        } else if (msg.includes('rate limit') || msg.includes('too many')) {
-          setFormError(t('authTooManyAttempts'));
-        } else {
-          setFormError(msg || 'Could not create account. Please try again.');
-        }
+        setFormError(res.error.message || copy.errNetwork);
       } else if (res.needsEmailConfirmation) {
-        setFormSuccess('Account created! Please check your email to confirm, then sign in.');
-        resetSignIn({
-          email: data.email.trim(),
-          password: data.password,
-          rememberMe: false
-        });
+        setFormSuccess(copy.msgCheckEmailConfirm);
         setMode('signin');
-      } else {
-        setFormSuccess('Account created! Opening your Store Partner workspace...');
+        resetSignUp();
+      } else if (!res.session) {
+        setFormSuccess(copy.msgAccountCreated);
+        setMode('signin');
+        resetSignUp();
       }
     } catch {
-      setFormError(t('authNetworkError'));
+      setFormError(copy.errNetwork);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Forgot Password Submission
   const onForgot = async (data: ForgotFormData) => {
     setFormError(null);
     setFormSuccess(null);
@@ -234,33 +266,31 @@ export const LoginPage: React.FC = () => {
     try {
       const { error } = await resetPassword(data.email.trim());
       if (error) {
-        setFormError(error.message);
+        setFormError(error.message || copy.errNetwork);
       } else {
-        setFormSuccess(t('authResetEmailSent'));
+        setFormSuccess(copy.msgResetSent);
         resetForgot();
       }
     } catch {
-      setFormError(t('authNetworkError'));
+      setFormError(copy.errNetwork);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Google OAuth Sign-In
   const handleGoogleSignIn = async () => {
     setFormError(null);
     setFormSuccess(null);
+    clearSessionExpiredNotice();
     setIsGoogleLoading(true);
     try {
       const { error } = await signInWithGoogle();
       if (error) {
-        setFormError(error.message || 'Google sign-in could not be initiated.');
-        setIsGoogleLoading(false);
+        setFormError(copy.errGoogleFailed);
       }
-    } catch (err: unknown) {
-      setFormError(
-        err instanceof Error ? err.message : 'Google sign-in failed. Please try again.'
-      );
+    } catch {
+      setFormError(copy.errNetwork);
+    } finally {
       setIsGoogleLoading(false);
     }
   };
@@ -295,57 +325,88 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#F7F6F2] dark:bg-[#101214] text-stone-900 dark:text-stone-100 transition-colors selection:bg-emerald-700 selection:text-white font-sans relative">
+    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#FAF9F6] dark:bg-[#0D1110] text-stone-900 dark:text-stone-100 transition-colors selection:bg-emerald-700 selection:text-white font-sans relative">
       {/* Accessibility Skip-To-Form Link */}
       <a
         href="#auth-form-card"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-stone-900 text-white rounded-md text-xs font-semibold"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-emerald-800 text-white rounded-md text-xs font-semibold"
       >
-        {t('authSkipToForm')}
+        {copy.skipToLogin}
       </a>
 
       {/* ============================================================ */}
-      {/* MINIMAL UTILITY TOP BAR                                      */}
+      {/* CLEAN TOP NAVIGATION BAR WITH LANGUAGE & THEME CONTROLS      */}
       {/* ============================================================ */}
-      <header className="sticky top-0 z-30 h-14 w-full bg-[#F7F6F2]/95 dark:bg-[#101214]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 min-h-14 w-full bg-[#FAF9F6]/95 dark:bg-[#0D1110]/95 backdrop-blur-md border-b border-stone-200 dark:border-emerald-950/60">
+        <div className="max-w-7xl mx-auto min-h-14 px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3">
+          {/* Brand Title */}
           <div className="flex items-center gap-2.5 min-w-0">
             <QuickerStoreLogo size="sm" showWordmark={false} />
             <div className="flex items-baseline gap-2 min-w-0">
-              <span className="font-bold text-base text-stone-900 dark:text-stone-100 tracking-tight truncate">
-                {PLATFORM_BRANDING.appName}
+              <span className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 tracking-tight truncate">
+                {PLATFORM_BRANDING.ecosystemName} {PLATFORM_BRANDING.apps.store.role}
               </span>
-              <span className="hidden sm:inline text-xs text-stone-500 dark:text-stone-400">
-                / Retail POS &amp; Inventory
+              <span className="hidden sm:inline text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                / {copy.navPlatformSub}
               </span>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 sm:gap-2 shrink-0" aria-label="Pre-login navigation">
-            <div className="hidden md:flex items-center gap-1 mr-1">
+          {/* Nav Links + Language Switcher + Theme Toggle */}
+          <nav className="flex items-center gap-2 shrink-0" aria-label="Pre-login navigation">
+            <div className="hidden xl:flex items-center gap-1 mr-1">
               {[
-                { id: 'features', label: 'Modules' },
-                { id: 'showcase', label: 'Counter Setup' },
-                { id: 'workflow', label: 'Workflow' },
-                { id: 'security', label: 'Access Control' }
+                { id: 'features', label: copy.navModules },
+                { id: 'showcase', label: copy.navCounterPhotos },
+                { id: 'workflow', label: copy.navWorkflow },
+                { id: 'security', label: copy.navSecurity },
               ].map((nav) => (
                 <button
                   key={nav.id}
                   type="button"
                   onClick={() => scrollToSection(nav.id)}
-                  className="px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
                 >
                   {nav.label}
                 </button>
               ))}
             </div>
 
+            {/* Trilingual Segmented Switcher: EN / मराठी / हिंदी */}
+            <div
+              role="group"
+              aria-label={copy.langLabel}
+              className="inline-flex items-center p-0.5 rounded-xl bg-stone-200/80 dark:bg-[#151D1A] border border-stone-300/70 dark:border-emerald-900/60"
+            >
+              <Globe className="w-3.5 h-3.5 text-stone-500 dark:text-emerald-400 ml-2 mr-1 hidden sm:block shrink-0" />
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const isActive = loginLang === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => handleLanguageChange(opt.code)}
+                    aria-pressed={isActive}
+                    title={opt.nativeLabel}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Theme Toggle */}
             <button
               type="button"
               onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              className="w-9 h-9 rounded-md text-stone-600 dark:text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 transition-colors flex items-center justify-center cursor-pointer"
-              aria-label={t('authToggleTheme')}
-              title={t('authToggleTheme')}
+              className="w-9 h-9 rounded-xl text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-[#151D1A] border border-stone-300/70 dark:border-emerald-900/60 transition-colors flex items-center justify-center cursor-pointer"
+              aria-label={copy.toggleTheme}
+              title={copy.toggleTheme}
             >
               {resolvedTheme === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -358,68 +419,128 @@ export const LoginPage: React.FC = () => {
       </header>
 
       {/* ============================================================ */}
-      {/* ARCHITECTURAL SPLIT AUTH + STORE WORKSPACE                   */}
+      {/* REDESIGNED SPLIT HERO & AUTH WORKSPACE                       */}
       {/* ============================================================ */}
-      <main className="border-b border-stone-200 dark:border-stone-800">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12">
-          {/* LEFT PANE: Direct Authentication Form */}
-          <div
-            id="auth-form-card"
-            className="lg:col-span-5 bg-white dark:bg-[#16191D] px-5 py-7 sm:p-9 lg:border-r border-stone-200 dark:border-stone-800 flex flex-col justify-center"
-          >
-            <div className="w-full max-w-[380px] mx-auto space-y-5">
-              {/* Store Context & Heading */}
+      <main className="border-b border-stone-200 dark:border-emerald-950/60 bg-gradient-to-b from-[#F3F5F2] to-[#FAF9F6] dark:from-[#0E1513] dark:to-[#0D1110]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* LEFT SHOWCASE COLUMN (desktop left, mobile second) */}
+          <div className="order-2 lg:order-1 lg:col-span-6 space-y-6">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/90 dark:bg-emerald-950/80 border border-emerald-300/70 dark:border-emerald-800/70 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                <span>{copy.heroEyebrow}</span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight text-stone-900 dark:text-white leading-[1.2]">
+                {copy.heroTitle}
+              </h1>
+
+              <p className="text-sm sm:text-[15px] text-stone-600 dark:text-stone-300 leading-relaxed max-w-xl">
+                {copy.heroSubtitle}
+              </p>
+            </div>
+
+            {/* Clean Framed Counter Product Photograph */}
+            <div className="rounded-2xl overflow-hidden border border-stone-300/80 dark:border-emerald-900/60 bg-white dark:bg-[#131917] shadow-md">
+              <div className="aspect-[16/9] w-full overflow-hidden bg-stone-200 dark:bg-stone-900">
+                <img
+                  src="/prelogin/hero-counter.jpg"
+                  alt="Retail checkout counter with tablet billing terminal, barcode scanner and dairy refrigerator"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+              <div className="px-4 py-3 border-t border-stone-200 dark:border-emerald-950/70 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
+                <span className="font-semibold text-stone-800 dark:text-stone-200">
+                  {copy.photoFooterLeft}
+                </span>
+                <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                  {copy.photoFooterRight}
+                </span>
+              </div>
+            </div>
+
+            {/* 4-Card Capability Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: copy.specBillingLabel, value: copy.specBillingValue },
+                { label: copy.specStockLabel, value: copy.specStockValue },
+                { label: copy.specStaffLabel, value: copy.specStaffValue },
+                { label: copy.specOrdersLabel, value: copy.specOrdersValue },
+              ].map((spec) => (
+                <div
+                  key={spec.label}
+                  className="p-3 rounded-xl bg-white dark:bg-[#131917] border border-stone-200 dark:border-emerald-950/70 shadow-2xs space-y-0.5"
+                >
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 truncate">
+                    {spec.label}
+                  </div>
+                  <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
+                    {spec.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* RIGHT ELEVATED AUTH CARD (mobile first, desktop right) */}
+          <div id="auth-form-card" className="order-1 lg:order-2 lg:col-span-6">
+            <div className="w-full max-w-[440px] mx-auto rounded-2xl bg-white dark:bg-[#141B18] border border-stone-200/90 dark:border-emerald-900/60 shadow-xl p-5 sm:p-8 space-y-5">
+              {/* Terminal Heading */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 font-mono">
-                  <span>STORE TERMINAL</span>
-                  <span className="text-stone-700 dark:text-stone-300 font-semibold">
-                    {activeStore.name} ({activeStore.code})
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    {copy.terminalEyebrow}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+                    {LANGUAGE_OPTIONS.find((l) => l.code === loginLang)?.nativeLabel}
                   </span>
                 </div>
-                <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-white">
-                  {mode === 'signin' && 'Sign in to counter'}
-                  {mode === 'signup' && 'Register your store'}
-                  {mode === 'forgot' && 'Reset password'}
-                </h1>
-                <p className="text-[13px] text-stone-600 dark:text-stone-400">
-                  {mode === 'signin' && 'Use Shop Owner Email, Google account, or assigned Worker ID.'}
-                  {mode === 'signup' && 'Create an independent store workspace with custom bill branding.'}
-                  {mode === 'forgot' && 'Enter your registered email address to receive a reset link.'}
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+                  {mode === 'signin' && copy.signInHeading}
+                  {mode === 'signup' && copy.signUpHeading}
+                  {mode === 'forgot' && copy.forgotHeading}
+                </h2>
+                <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                  {mode === 'signin' && copy.signInSubheading}
+                  {mode === 'signup' && copy.signUpSubheading}
+                  {mode === 'forgot' && copy.forgotSubheading}
                 </p>
               </div>
 
-              {/* Flat Underline Tabs: Sign In / Create Account */}
-              <div className="flex border-b border-stone-200 dark:border-stone-800">
-                <button
-                  type="button"
-                  onClick={() => switchMode('signin')}
-                  className={`flex-1 pb-2.5 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer ${
-                    mode === 'signin'
-                      ? 'border-emerald-700 dark:border-emerald-500 text-stone-900 dark:text-white'
-                      : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode('signup')}
-                  className={`flex-1 pb-2.5 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer ${
-                    mode === 'signup'
-                      ? 'border-emerald-700 dark:border-emerald-500 text-stone-900 dark:text-white'
-                      : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
+              {/* Segmented Pill Mode Tabs */}
+              {mode !== 'forgot' && (
+                <div className="grid grid-cols-2 p-1 rounded-xl bg-stone-100 dark:bg-[#0D1210] border border-stone-200 dark:border-emerald-950/80 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className={`py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
+                      mode === 'signin'
+                        ? 'bg-white dark:bg-[#19231F] text-emerald-800 dark:text-emerald-300 shadow-xs border border-stone-200/80 dark:border-emerald-800/60'
+                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {copy.tabSignIn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className={`py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
+                      mode === 'signup'
+                        ? 'bg-white dark:bg-[#19231F] text-emerald-800 dark:text-emerald-300 shadow-xs border border-stone-200/80 dark:border-emerald-800/60'
+                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {copy.tabCreateAccount}
+                  </button>
+                </div>
+              )}
 
               {/* Alerts */}
               {sessionExpiredNotice && !formError && (
                 <div
                   role="status"
                   aria-live="polite"
-                  className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium"
+                  className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium"
                 >
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>{sessionExpiredNotice}</span>
@@ -430,7 +551,7 @@ export const LoginPage: React.FC = () => {
                 <div
                   role="alert"
                   aria-live="polite"
-                  className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
+                  className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
                 >
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <span>{formError}</span>
@@ -441,7 +562,7 @@ export const LoginPage: React.FC = () => {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
+                  className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   <span>{formSuccess}</span>
@@ -457,7 +578,7 @@ export const LoginPage: React.FC = () => {
                         htmlFor="signin-email"
                         className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
                       >
-                        Email, Username, or Worker ID
+                        {copy.emailOrWorkerLabel}
                       </label>
                       <div className="relative">
                         <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
@@ -466,14 +587,14 @@ export const LoginPage: React.FC = () => {
                           type="text"
                           inputMode="email"
                           autoComplete="username"
-                          placeholder="owner@shop.com or WRK-01"
+                          placeholder={copy.emailOrWorkerPlaceholder}
                           aria-invalid={signInErrors.email ? 'true' : 'false'}
                           aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
                           {...registerSignIn('email')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signInErrors.email
                               ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                           }`}
                         />
                       </div>
@@ -490,14 +611,14 @@ export const LoginPage: React.FC = () => {
                           htmlFor="signin-password"
                           className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
                         >
-                          {t('authPassword')}
+                          {copy.passwordLabel}
                         </label>
                         <button
                           type="button"
                           onClick={() => switchMode('forgot')}
-                          className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                         >
-                          {t('authForgotPassword')}
+                          {copy.forgotPasswordLink}
                         </button>
                       </div>
                       <div className="relative">
@@ -506,7 +627,7 @@ export const LoginPage: React.FC = () => {
                           id="signin-password"
                           type={showPassword ? 'text' : 'password'}
                           autoComplete="current-password"
-                          placeholder={t('authPasswordPlaceholder')}
+                          placeholder={copy.passwordPlaceholder}
                           aria-invalid={signInErrors.password ? 'true' : 'false'}
                           aria-describedby={
                             signInErrors.password ? 'signin-password-error' : undefined
@@ -514,16 +635,16 @@ export const LoginPage: React.FC = () => {
                           {...registerSignIn('password')}
                           onKeyDown={handleKeyModifier}
                           onKeyUp={handleKeyModifier}
-                          className={`w-full h-11 pl-9 pr-10 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                          className={`w-full h-11 pl-9 pr-10 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                             signInErrors.password
                               ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                           }`}
                         />
                         <button
                           type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? copy.hidePassword : copy.showPassword}
                           aria-pressed={showPassword}
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
                         >
@@ -533,7 +654,7 @@ export const LoginPage: React.FC = () => {
 
                       {isCapsLockOn && (
                         <p className="text-xs text-amber-700 dark:text-amber-400 font-medium mt-1">
-                          {t('authCapsLockOn')}
+                          {copy.capsLockWarning}
                         </p>
                       )}
 
@@ -548,26 +669,26 @@ export const LoginPage: React.FC = () => {
                       <input
                         type="checkbox"
                         {...registerSignIn('rememberMe')}
-                        className="w-4 h-4 rounded border-stone-300 dark:border-stone-700 text-emerald-700 focus:ring-0 bg-white dark:bg-[#1E2228]"
+                        className="w-4 h-4 rounded border-stone-300 dark:border-emerald-800 text-emerald-700 focus:ring-0 bg-white dark:bg-[#0D1210]"
                       />
                       <span className="text-xs text-stone-600 dark:text-stone-400">
-                        {t('authRememberMe')}
+                        {copy.rememberMe}
                       </span>
                     </label>
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{t('authSigningIn')}</span>
+                          <span>{copy.signingInBtn}</span>
                         </>
                       ) : (
                         <>
-                          <span>{t('authSignInButton')}</span>
+                          <span>{copy.signInBtn}</span>
                           <ArrowRight className="w-4 h-4" />
                         </>
                       )}
@@ -575,11 +696,11 @@ export const LoginPage: React.FC = () => {
 
                     <div className="relative py-1">
                       <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-stone-200 dark:border-stone-800" />
+                        <div className="w-full border-t border-stone-200 dark:border-emerald-950/70" />
                       </div>
                       <div className="relative flex justify-center text-[11px] uppercase">
-                        <span className="bg-white dark:bg-[#16191D] px-2.5 text-stone-400 font-medium">
-                          or
+                        <span className="bg-white dark:bg-[#141B18] px-2.5 text-stone-400 font-semibold">
+                          {copy.orDivider}
                         </span>
                       </div>
                     </div>
@@ -588,12 +709,12 @@ export const LoginPage: React.FC = () => {
                       type="button"
                       disabled={isGoogleLoading || isSubmitting}
                       onClick={handleGoogleSignIn}
-                      className="w-full h-11 px-4 rounded-lg bg-white dark:bg-[#1E2228] hover:bg-stone-50 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="w-full h-11 px-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1210] hover:bg-stone-100 dark:hover:bg-[#19231F] border border-stone-300 dark:border-emerald-900/70 text-stone-800 dark:text-stone-100 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {isGoogleLoading ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
-                          <span>Connecting to Google...</span>
+                          <span>{copy.googleConnecting}</span>
                         </>
                       ) : (
                         <>
@@ -615,26 +736,26 @@ export const LoginPage: React.FC = () => {
                               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                             />
                           </svg>
-                          <span>Continue with Google</span>
+                          <span>{copy.googleBtn}</span>
                         </>
                       )}
                     </button>
                   </form>
 
                   <p className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
-                    New store owner?{' '}
+                    {copy.newStorePrompt}{' '}
                     <button
                       type="button"
                       onClick={() => switchMode('signup')}
-                      className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      Register a new shop
+                      {copy.newStoreAction}
                     </button>
                   </p>
                 </div>
               )}
 
-              {/* 2. CREATE ACCOUNT FORM */}
+              {/* 2. CREATE STORE ACCOUNT FORM */}
               {mode === 'signup' && (
                 <div className="space-y-4">
                   <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-3" noValidate>
@@ -643,21 +764,21 @@ export const LoginPage: React.FC = () => {
                         htmlFor="signup-fullname"
                         className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
-                        {t('authFullName')}
+                        {copy.fullNameLabel}
                       </label>
                       <div className="relative">
                         <UserIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signup-fullname"
                           type="text"
-                          placeholder={t('authFullNamePlaceholder')}
+                          placeholder={copy.fullNamePlaceholder}
                           aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
                           aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
                           {...registerSignUp('fullName')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signUpErrors.fullName
                               ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                           }`}
                         />
                       </div>
@@ -673,16 +794,17 @@ export const LoginPage: React.FC = () => {
                         htmlFor="signup-shopname"
                         className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
-                        Shop Name <span className="font-normal text-stone-400">(Shown on customer bills)</span>
+                        {copy.shopNameLabel}{' '}
+                        <span className="font-normal text-stone-400">{copy.shopNameHint}</span>
                       </label>
                       <div className="relative">
                         <Store className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                         <input
                           id="signup-shopname"
                           type="text"
-                          placeholder="e.g. Sharma Dairy & Kirana"
+                          placeholder={copy.shopNamePlaceholder}
                           {...registerSignUp('shopName')}
-                          className="w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400 focus:outline-none"
+                          className="w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -692,7 +814,7 @@ export const LoginPage: React.FC = () => {
                         htmlFor="signup-email"
                         className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                       >
-                        {t('authEmail')}
+                        {copy.emailLabel}
                       </label>
                       <div className="relative">
                         <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
@@ -701,14 +823,14 @@ export const LoginPage: React.FC = () => {
                           type="email"
                           inputMode="email"
                           autoComplete="username"
-                          placeholder={t('authEmailPlaceholder')}
+                          placeholder={copy.emailPlaceholder}
                           aria-invalid={signUpErrors.email ? 'true' : 'false'}
                           aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
                           {...registerSignUp('email')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                             signUpErrors.email
                               ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                           }`}
                         />
                       </div>
@@ -725,7 +847,7 @@ export const LoginPage: React.FC = () => {
                           htmlFor="signup-password"
                           className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                         >
-                          {t('authPassword')}
+                          {copy.passwordLabel}
                         </label>
                         <div className="relative">
                           <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
@@ -733,7 +855,7 @@ export const LoginPage: React.FC = () => {
                             id="signup-password"
                             type={showPassword ? 'text' : 'password'}
                             autoComplete="new-password"
-                            placeholder={t('authPasswordPlaceholder')}
+                            placeholder={copy.passwordPlaceholder}
                             aria-invalid={signUpErrors.password ? 'true' : 'false'}
                             aria-describedby={
                               signUpErrors.password ? 'signup-password-error' : undefined
@@ -741,16 +863,16 @@ export const LoginPage: React.FC = () => {
                             {...registerSignUp('password')}
                             onKeyDown={handleKeyModifier}
                             onKeyUp={handleKeyModifier}
-                            className={`w-full h-11 pl-9 pr-9 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                            className={`w-full h-11 pl-9 pr-9 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                               signUpErrors.password
                                 ? 'border-rose-500'
-                                : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                                : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                             }`}
                           />
                           <button
                             type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? copy.hidePassword : copy.showPassword}
                             aria-pressed={showPassword}
                             className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
                           >
@@ -769,7 +891,7 @@ export const LoginPage: React.FC = () => {
                           htmlFor="signup-confirm-password"
                           className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
                         >
-                          Confirm Password
+                          {copy.confirmPasswordLabel}
                         </label>
                         <div className="relative">
                           <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
@@ -777,16 +899,16 @@ export const LoginPage: React.FC = () => {
                             id="signup-confirm-password"
                             type={showPassword ? 'text' : 'password'}
                             autoComplete="new-password"
-                            placeholder="••••••••"
+                            placeholder={copy.passwordPlaceholder}
                             aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
                             aria-describedby={
                               signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
                             }
                             {...registerSignUp('confirmPassword')}
-                            className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                            className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                               signUpErrors.confirmPassword
                                 ? 'border-rose-500'
-                                : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                                : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                             }`}
                           />
                         </div>
@@ -800,23 +922,23 @@ export const LoginPage: React.FC = () => {
 
                     {isCapsLockOn && (
                       <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
-                        {t('authCapsLockOn')}
+                        {copy.capsLockWarning}
                       </p>
                     )}
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{t('authCreatingAccount')}</span>
+                          <span>{copy.creatingAccountBtn}</span>
                         </>
                       ) : (
                         <>
-                          <span>{t('authCreateAccountButton')}</span>
+                          <span>{copy.createAccountBtn}</span>
                           <ArrowRight className="w-4 h-4" />
                         </>
                       )}
@@ -824,13 +946,13 @@ export const LoginPage: React.FC = () => {
                   </form>
 
                   <p className="text-center text-xs text-stone-500 dark:text-stone-400">
-                    {t('authAlreadyHaveAccount')}{' '}
+                    {copy.alreadyHaveAccount}{' '}
                     <button
                       type="button"
                       onClick={() => switchMode('signin')}
-                      className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      {t('authBackToSignIn')}
+                      {copy.backToSignIn}
                     </button>
                   </p>
                 </div>
@@ -844,7 +966,7 @@ export const LoginPage: React.FC = () => {
                       htmlFor="forgot-email"
                       className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
                     >
-                      {t('authEmail')}
+                      {copy.emailLabel}
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
@@ -852,14 +974,14 @@ export const LoginPage: React.FC = () => {
                         id="forgot-email"
                         type="email"
                         inputMode="email"
-                        placeholder={t('authEmailPlaceholder')}
+                        placeholder={copy.emailPlaceholder}
                         aria-invalid={forgotErrors.email ? 'true' : 'false'}
                         aria-describedby={forgotErrors.email ? 'forgot-email-error' : undefined}
                         {...registerForgot('email')}
-                        className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#1E2228] rounded-lg text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
+                        className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
                           forgotErrors.email
                             ? 'border-rose-500'
-                            : 'border-stone-300 dark:border-stone-700 focus:border-stone-900 dark:focus:border-stone-400'
+                            : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
                         }`}
                       />
                     </div>
@@ -873,16 +995,16 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full h-11 px-4 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                    className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
                   >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>{t('authSendingResetLink')}</span>
+                        <span>{copy.sendingResetBtn}</span>
                       </>
                     ) : (
                       <>
-                        <span>{t('authSendResetLink')}</span>
+                        <span>{copy.sendResetBtn}</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
@@ -892,81 +1014,27 @@ export const LoginPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => switchMode('signin')}
-                      className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      &larr; {t('authBackToSignIn')}
+                      &larr; {copy.backToSignIn}
                     </button>
                   </div>
                 </form>
               )}
 
-              <p className="pt-3 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
-                {t('authFooterHelp')}
+              <p className="pt-3 border-t border-stone-200 dark:border-emerald-950/70 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                {copy.footerHelp}
               </p>
-            </div>
-          </div>
-
-          {/* RIGHT PANE: Clean Editorial Retail Counter Frame & System Specs */}
-          <div className="lg:col-span-7 bg-[#F1EFEA] dark:bg-[#121519] px-5 py-7 sm:p-10 flex flex-col justify-between gap-6">
-            <div className="space-y-3 max-w-xl">
-              <p className="text-xs font-mono uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                Store Operations &amp; Counter Billing Software
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-white leading-snug">
-                Built for daily retail billing, batch stock control, and online order fulfillment.
-              </h2>
-              <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                Manage multiple counters, print bills with your own shop name and logo, prevent expiry losses with FEFO deductions, and dispatch customer orders from one terminal.
-              </p>
-            </div>
-
-            {/* Clean Uncluttered Product Photograph Frame */}
-            <div className="rounded-xl overflow-hidden border border-stone-300/80 dark:border-stone-800 bg-white dark:bg-[#16191D]">
-              <div className="aspect-[16/9] w-full overflow-hidden">
-                <img
-                  src="/prelogin/hero-counter.jpg"
-                  alt="Retail checkout counter with tablet billing terminal, barcode scanner and dairy refrigerator"
-                  className="w-full h-full object-cover object-center"
-                />
-              </div>
-              <div className="px-4 py-2.5 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
-                <span className="font-medium text-stone-800 dark:text-stone-200">
-                  Counter POS Terminal + Stock Ledger
-                </span>
-                <span className="font-mono text-stone-500 dark:text-stone-400">
-                  Web PWA &bull; Android APK &bull; Offline Queue
-                </span>
-              </div>
-            </div>
-
-            {/* Clean 2x2 Architectural Spec Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 border border-stone-300/80 dark:border-stone-800 rounded-xl overflow-hidden bg-white dark:bg-[#16191D] divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-stone-800">
-              {[
-                { label: 'Billing', value: 'Thermal & A4 PDF' },
-                { label: 'Stock Rule', value: 'FEFO Batch Control' },
-                { label: 'Accounts', value: 'Owner + Worker IDs' },
-                { label: 'Orders', value: 'Alarm & Rider Map' }
-              ].map((spec) => (
-                <div key={spec.label} className="p-3.5 space-y-0.5">
-                  <div className="text-[11px] font-mono uppercase text-stone-500 dark:text-stone-400">
-                    {spec.label}
-                  </div>
-                  <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-                    {spec.value}
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         </div>
       </main>
 
       {/* ============================================================ */}
-      {/* EDITORIAL MODULES, PHOTOS & ACCESS OVERVIEW                  */}
+      {/* TRILINGUAL MODULES, PHOTOS & ACCESS OVERVIEW                 */}
       {/* ============================================================ */}
       <PreLoginSections
-        activeStoreName={activeStore.name}
-        activeStoreCode={activeStore.code}
+        copy={copy}
         onFocusLogin={focusLoginForm}
       />
     </div>
