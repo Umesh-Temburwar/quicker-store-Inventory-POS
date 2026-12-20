@@ -35,7 +35,7 @@ const formatDate = (value: string | null): string => {
  *
  * Compact status card for the shop's Quiker SaaS subscription. Shows the
  * current plan, its usage against the plan limit, included capabilities and a
- * single CTA that routes to Settings → Billing & Subscription for
+ * single CTA that opens Billing & Subscription for
  * upgrade / downgrade / renew / cancel.
  */
 export const MyPlanCard: React.FC = () => {
@@ -139,10 +139,10 @@ export const MyPlanCard: React.FC = () => {
         ))}
       </div>
 
-      {/* CTA → Settings → Billing & Subscription */}
+      {/* CTA → Billing & Subscription */}
       <button
         type="button"
-        onClick={() => setActiveView('settings')}
+        onClick={() => setActiveView('billing')}
         className={`w-full h-10 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold transition active:scale-[0.99] cursor-pointer ${
           isFree
             ? 'bg-emerald-600 hover:bg-emerald-500 text-white'

@@ -43,6 +43,7 @@ export type AppView =
   | 'udhar' 
   | 'expenses' 
   | 'analytics' 
+  | 'billing'
   | 'reorder'
   | 'expiry'
   | 'returns'
@@ -440,7 +441,7 @@ if (typeof window !== 'undefined') {
 
 export const VALID_APP_VIEWS: AppView[] = [
   'dashboard', 'pos', 'sales', 'inventory', 'purchases', 
-  'damages', 'udhar', 'expenses', 'analytics', 'reorder', 
+  'damages', 'udhar', 'expenses', 'analytics', 'billing', 'reorder', 
   'expiry', 'returns', 'settings', 'support', 'image-health',
   'supplier-pdf-import', 'ecommerce-orders'
 ];

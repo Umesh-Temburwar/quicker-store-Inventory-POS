@@ -17,6 +17,7 @@ import {
   RotateCcw,
   BookOpen,
   Fuel,
+  BadgeIndianRupee,
   TrendingUp,
   ShieldAlert,
   X,
@@ -65,7 +66,7 @@ const HIDE_AMOUNTS_STORAGE_KEY = 'ydo_sidebar_hide_amounts_v1';
 
 const getGroupForView = (view: AppView): GroupKey => {
   if (view === 'dashboard' || view === 'sales' || view === 'pos' || view === 'ecommerce-orders') return 'main';
-  if (view === 'udhar' || view === 'expenses' || view === 'analytics') return 'accounts';
+  if (view === 'udhar' || view === 'expenses' || view === 'analytics' || view === 'billing') return 'accounts';
   return 'inventory';
 };
 
@@ -82,7 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { activeView, setActiveView, metrics } = useStore();
   const { t, tr } = useLanguage();
   const activeStore = useActiveStoreProfile();
-  const { user, role, workerProfile, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
+  const { user, role, workerProfile, setRole, signOut, avatarUrl, ownerAvatarUrl } = useAuth();
 
   // Collapsible group state persisted in localStorage
   // Default: all open on desktop (>=1024px); only active route's group open on mobile
@@ -343,6 +344,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         id: 'analytics',
         label: t('analyticsNav'),
         icon: TrendingUp,
+        group: 'accounts'
+      },
+      {
+        id: 'billing',
+        label: 'Billing & Subscription',
+        tooltip: 'Plan, Renewal & Invoices',
+        icon: BadgeIndianRupee,
         group: 'accounts'
       }
     );
@@ -747,17 +755,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <div className={`flex items-center ${rail ? 'justify-center' : 'gap-2.5 min-w-0'}`}>
                 <div className="relative shrink-0">
-                  {role === 'Owner' || hasCustomAvatar ? (
-                    <img
-                      src={avatarUrl}
-                      alt={currentUserName}
-                      className="w-8 h-8 rounded-full object-cover border border-amber-400/90"
-                    />
-                  ) : (
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-500/30">
-                      🛡️
-                    </div>
-                  )}
+                  <img
+                    src={avatarUrl}
+                    alt={currentUserName}
+                    className="w-8 h-8 rounded-full object-cover border border-amber-400/90"
+                  />
                   <span
                     aria-hidden="true"
                     className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#131F1B]"

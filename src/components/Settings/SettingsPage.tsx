@@ -64,7 +64,6 @@ import {
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 import { QLoader } from '../brand/QLoader';
 import { getEffectiveUserAccess } from '../../lib/permissions';
-import { BillingSubscriptionSection } from './BillingSubscriptionSection';
 import { NotificationPreferencesSection } from './NotificationPreferencesSection';
 import { SettingsSectionIndex, useSettingsSectionNav, buildSettingsPanelStyles } from './SettingsSectionIndex';
 import { DataBackupRestore } from './DataBackupRestore';
@@ -852,18 +851,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </SettingSection>
         )}
 
-        {/* SECTION: BILLING & SUBSCRIPTION (OWNER ONLY — existing customers manage plans here) */}
-        {isOwner && (
-          <div
-            id="settings-billing"
-            data-settings-section="billing"
-            data-settings-label="Billing"
-            className="scroll-mt-32"
-          >
-            <BillingSubscriptionSection />
-          </div>
-        )}
-
         {/* SECTION: NOTIFICATIONS & REMINDERS (OWNER ONLY) */}
         {isOwner && (
           <div
@@ -984,9 +971,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           />
         </SettingSection>
 
-        {/* SECTION: MY SHOP PROFILE & BILL BRANDING (Owner Editable) */}
+        {/* SECTION: MY SHOP PROFILE, BILL BRANDING & ONLINE STORE (Owner Editable — merged former "Online Store" option) */}
         {isOwner && (
-          <SettingSection title="SHOP PROFILE & BILL BRANDING" anchorId="settings-shop-profile" indexLabel="Shop Profile">
+          <SettingSection title="SHOP PROFILE, BRANDING & ONLINE STORE" anchorId="settings-shop-profile" indexLabel="Shop & Online Store">
             <form
               onSubmit={(e) => void handleSaveShopBranding(e)}
               className="p-4 bg-white dark:bg-[#131F1B] space-y-4"
@@ -1218,14 +1205,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <span>{isSavingShopBranding ? 'Saving Shop Branding...' : 'Save Shop Profile & Bill Branding'}</span>
               </button>
             </form>
-          </SettingSection>
-        )}
 
-        {/* SECTION: ONLINE STORE & E-COMMERCE (Owner Editable Store Open/Closed & Delivery ETA) */}
-        {isOwner && (
-          <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)" anchorId="settings-online-store" indexLabel="Online Store">
           {onlineSettingFeedback && (
-            <div className="p-3 mb-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-fade-in">
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{onlineSettingFeedback}</span>
             </div>
@@ -1250,7 +1232,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }
           />
 
-          <div className="p-4 bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/80 dark:border-[#24352F] space-y-3">
+          <div className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-500" />
@@ -1289,11 +1271,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ))}
             </div>
           </div>
-        </SettingSection>
+          </SettingSection>
         )}
 
-        {/* SECTION 4: HAPTICS & VIBRATION */}
-        <SettingSection title="HAPTICS & VIBRATION (व्हायब्रेशन सेटिंग)" anchorId="settings-haptics" indexLabel="Haptics">
+        {/* SECTION 3: POS TOOLS & HAPTICS (merged former "Haptics" option) */}
+        <SettingSection title="POS TOOLS & HAPTICS" anchorId="settings-pos-tools" indexLabel="POS Tools & Haptics">
+          <SettingRow
+            icon={<ScanLine className="w-5 h-5" />}
+            tone="emerald"
+            title="Shake to Open Scanner"
+            subtitle={shakeSubtitle}
+            onClick={() => void handleToggleShakeScanner()}
+            rightContent={
+              <ToggleSwitch
+                checked={shakeToScanEnabled}
+                onChange={() => void handleToggleShakeScanner()}
+                ariaLabel="Shake to Open Scanner"
+              />
+            }
+          />
+
+          {isOwner && (
+            <SettingRow
+              icon={<ScanLine className="w-5 h-5" />}
+              tone="amber"
+              title="Test Shake Scanner"
+              onClick={handleTestShakeScanner}
+              showChevron
+            />
+          )}
+
           <SettingRow
             icon={<Vibrate className="w-5 h-5" />}
             tone={hapticConfig.enabled ? 'emerald' : 'amber'}
@@ -1314,7 +1321,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           />
 
           {isOwner && hapticConfig.enabled && (
-            <div className="px-4 py-3.5 space-y-3 bg-white dark:bg-[#131F1B] border-t border-slate-100 dark:border-[#24352F]">
+            <div className="px-4 py-3.5 space-y-3 bg-white dark:bg-[#131F1B]">
               <div className="text-xs font-bold text-slate-700 dark:text-[#E7F0EC]">
                 Feedback Intensity:
               </div>
@@ -1369,40 +1376,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
           )}
-        </SettingSection>
-
-        {/* SECTION 3: POS TOOLS */}
-        <SettingSection title="POS TOOLS" anchorId="settings-pos-tools" indexLabel="POS Tools">
-          <SettingRow
-            icon={<ScanLine className="w-5 h-5" />}
-            tone="emerald"
-            title="Shake to Open Scanner"
-            subtitle={shakeSubtitle}
-            onClick={() => void handleToggleShakeScanner()}
-            rightContent={
-              <ToggleSwitch
-                checked={shakeToScanEnabled}
-                onChange={() => void handleToggleShakeScanner()}
-                ariaLabel="Shake to Open Scanner"
-              />
-            }
-          />
-
-          {isOwner && (
-            <SettingRow
-              icon={<ScanLine className="w-5 h-5" />}
-              tone="amber"
-              title="Test Shake Scanner"
-              onClick={handleTestShakeScanner}
-              showChevron
-            />
-          )}
 
         </SettingSection>
 
-        {/* SECTION 4: APP UPDATES & VERSION (Owner Only) */}
+        {/* SECTION 4: ABOUT, APP UPDATES & ACTIVE STORE (Owner Only — merged former "App Updates" option) */}
         {isOwner && (
-          <SettingSection title="APP UPDATES & VERSION" anchorId="settings-app-updates" indexLabel="App Updates">
+          <SettingSection title="ABOUT, UPDATES & ACTIVE STORE" anchorId="settings-about" indexLabel="About & Updates">
             <SettingRow
               icon={<RefreshCw className={`w-5 h-5 ${isCheckingAppUpdate ? 'animate-spin' : ''}`} />}
               tone="emerald"
@@ -1424,12 +1403,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               onClick={onOpenAppDownload}
               showChevron
             />
-          </SettingSection>
-        )}
 
-        {/* ABOUT QUICKER STORE & ACTIVE BUSINESS (Owner Only) */}
-        {isOwner && (
-          <SettingSection title="ABOUT PLATFORM & ACTIVE STORE" anchorId="settings-about" indexLabel="About">
             <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
               <div className="flex items-center justify-between gap-3">
                 <QuickerStoreLogo size="md" showWordmark showSubtitle />

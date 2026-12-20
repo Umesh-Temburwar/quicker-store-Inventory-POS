@@ -317,7 +317,7 @@ export const ActivationCheckout: React.FC = () => {
                 {selectedPlanId === 'free' ? (
                   <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] leading-relaxed">
                     No payment needed — Starter Free activates instantly and you can upgrade anytime
-                    from Settings → Billing &amp; Subscription.
+                    from Billing &amp; Subscription.
                   </p>
                 ) : (
                   <>
