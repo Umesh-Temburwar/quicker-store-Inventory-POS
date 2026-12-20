@@ -1,28 +1,29 @@
-import React, { useMemo, useState } from 'react';
-import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { PLATFORM_BRANDING } from '../../config/branding';
 import { PreLoginSections } from './PreLoginSections';
 import { LOGIN_TRANSLATIONS, type LoginLanguage } from './loginTranslations';
+import { AppDownloadModal } from '../Common/AppDownloadModal';
+import { FloatingSupportButton } from '../Common/FloatingSupportButton';
+import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
+import { QUIKER_APP_META, type QuikerAppVariant } from '../../brand/quikerGeometry';
 import {
-  Lock,
-  Mail,
-  User as UserIcon,
-  Store,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  CheckCircle2,
-  Sun,
-  Moon,
-  AlertCircle,
-  Loader2,
-  Globe,
-} from 'lucide-react';
+  LandingNavbar,
+  type LandingNavItem,
+} from './LandingNavbar';
+import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ListChecks, ShieldCheck } from 'lucide-react';
+import { QLoader } from '../brand/QLoader';
+
+const NAV_ITEMS: LandingNavItem[] = [
+  { id: 'modules', label: 'Modules', icon: LayoutGrid },
+  { id: 'counter', label: 'On the Counter', icon: ScanBarcode },
+  { id: 'inventory-instructions', label: 'Inventory Guide', icon: BookOpen },
+  { id: 'how-it-works', label: 'Workflow', icon: ListChecks },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
+];
 
 const LOGIN_LANG_STORAGE_KEY = 'quicker_login_lang';
 
@@ -44,7 +45,17 @@ const getInitialLoginLang = (): LoginLanguage => {
   return 'en';
 };
 
-export const LoginPage: React.FC = () => {
+export interface LoginPageProps {
+  /** Controls app-specific Quiker logo lockup and headline context */
+  app?: QuikerAppVariant;
+  /** Hides below-the-fold sections & sticky page container when rendered inside /brand/preview */
+  embeddedPreview?: boolean;
+}
+
+export const LoginPage: React.FC<LoginPageProps> = ({
+  app = 'store',
+  embeddedPreview = false,
+}) => {
   const {
     signInWithEmail,
     signInWithGoogle,
@@ -53,10 +64,104 @@ export const LoginPage: React.FC = () => {
     sessionExpiredNotice,
     clearSessionExpiredNotice,
   } = useAuth();
-  const { resolvedTheme, setTheme } = useTheme();
 
   const [loginLang, setLoginLang] = useState<LoginLanguage>(getInitialLoginLang);
+  const { brandTheme, themeMeta } = useTheme();
+  const isMonoTheme = brandTheme === 'mono';
   const copy = LOGIN_TRANSLATIONS[loginLang];
+  const appMeta = QUIKER_APP_META[app];
+
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(() => Boolean(sessionExpiredNotice));
+  const [selectedPlanNotice, setSelectedPlanNotice] = useState<string | null>(null);
+  const [isAppDownloadOpen, setIsAppDownloadOpen] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [isScrolledPast80, setIsScrolledPast80] = useState(false);
+  const scrollSpyIgnoreUntilRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!isAuthModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsAuthModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isAuthModalOpen]);
+
+  // Document scroll-spy + 80px elevation shadow + initial hash navigation
+  useEffect(() => {
+    if (embeddedPreview || typeof window === 'undefined') return;
+
+    const getPreferInstant = () =>
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const sectionIds = NAV_ITEMS.map((item) => item.id);
+
+    const onScroll = () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      setIsScrolledPast80(y > 8);
+      if (y < 140 && Date.now() >= scrollSpyIgnoreUntilRef.current) {
+        setActiveSectionId(null);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < scrollSpyIgnoreUntilRef.current) return;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = entry.target.id;
+          if (id === 'hero-section') {
+            setActiveSectionId(null);
+          } else if (sectionIds.includes(id)) {
+            setActiveSectionId(id);
+          }
+        }
+      },
+      {
+        root: null,
+        rootMargin: '-40% 0px -55% 0px',
+        threshold: 0,
+      }
+    );
+
+    const heroEl = document.getElementById('hero-section');
+    if (heroEl) observer.observe(heroEl);
+    sectionIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+
+    // Support direct loading with a hash like /#security
+    const initialHash = window.location.hash.replace(/^#/, '');
+    if (initialHash && initialHash !== 'top' && !initialHash.startsWith('/')) {
+      const target = document.getElementById(initialHash);
+      if (target) {
+        if (sectionIds.includes(initialHash)) {
+          scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+          setActiveSectionId(initialHash);
+        }
+        window.setTimeout(() => {
+          target.scrollIntoView({
+            behavior: getPreferInstant() ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }, 80);
+      }
+    }
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+    };
+  }, [embeddedPreview]);
 
   const handleLanguageChange = (nextLang: LoginLanguage) => {
     setLoginLang(nextLang);
@@ -72,13 +177,11 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isCapsLockOn, setIsCapsLockOn] = useState(false);
 
-  // Form-level alert messages
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // Dynamic localized Zod schemas
   const signInSchema = useMemo(
     () =>
       z.object({
@@ -144,11 +247,7 @@ export const LoginPage: React.FC = () => {
     reset: resetSignIn,
   } = useForm<SignInFormData>({
     resolver: zodResolver(signInSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-      rememberMe: false,
-    },
+    defaultValues: { email: '', password: '', rememberMe: false },
   });
 
   const {
@@ -158,13 +257,7 @@ export const LoginPage: React.FC = () => {
     reset: resetSignUp,
   } = useForm<SignUpFormData>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: {
-      fullName: '',
-      shopName: '',
-      email: '',
-      password: '',
-      confirmPassword: '',
-    },
+    defaultValues: { fullName: '', shopName: '', email: '', password: '', confirmPassword: '' },
   });
 
   const {
@@ -174,9 +267,7 @@ export const LoginPage: React.FC = () => {
     reset: resetForgot,
   } = useForm<ForgotFormData>({
     resolver: zodResolver(forgotSchema),
-    defaultValues: {
-      email: '',
-    },
+    defaultValues: { email: '' },
   });
 
   const handleKeyModifier = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -184,6 +275,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const onSignIn = async (data: SignInFormData) => {
+    if (embeddedPreview) return;
     setFormError(null);
     setFormSuccess(null);
     clearSessionExpiredNotice();
@@ -216,7 +308,6 @@ export const LoginPage: React.FC = () => {
             : redirectView === 'pos'
             ? copy.viewBillingCounter
             : copy.viewInventory;
-
         setFormSuccess(`${copy.msgRedirectingTo} ${viewLabel}...`);
       }
     } catch {
@@ -227,6 +318,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const onSignUp = async (data: SignUpFormData) => {
+    if (embeddedPreview) return;
     setFormError(null);
     setFormSuccess(null);
     clearSessionExpiredNotice();
@@ -260,6 +352,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const onForgot = async (data: ForgotFormData) => {
+    if (embeddedPreview) return;
     setFormError(null);
     setFormSuccess(null);
     setIsSubmitting(true);
@@ -279,6 +372,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    if (embeddedPreview) return;
     setFormError(null);
     setFormSuccess(null);
     clearSessionExpiredNotice();
@@ -306,567 +400,568 @@ export const LoginPage: React.FC = () => {
     resetForgot();
   };
 
+  const getScrollBehavior = (): ScrollBehavior =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth';
+
+  const openAuthModal = (targetMode: 'signin' | 'signup' = 'signin') => {
+    switchMode(targetMode);
+    setIsAuthModalOpen(true);
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth >= 1024) {
+        window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+      }
+      setTimeout(() => {
+        const panel = document.getElementById('auth-form-card');
+        if (panel && window.innerWidth < 1024) {
+          panel.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+        }
+        const id = targetMode === 'signup' ? 'signup-fullname' : 'signin-email';
+        document.getElementById(id)?.focus({ preventScroll: true });
+      }, 140);
+    }
+  };
+
+  const closeAuthModal = () => {
+    setIsAuthModalOpen(false);
+    setSelectedPlanNotice(null);
+  };
+
+  const scrollToTop = () => {
+    if (typeof window === 'undefined') return;
+    scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+    setActiveSectionId(null);
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+  };
+
+  const goToLandingHome = () => {
+    setIsAuthModalOpen(false);
+    scrollToTop();
+    if (!embeddedPreview && typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '#top');
+    }
+  };
+
   const scrollToSection = (sectionId: string) => {
+    if (typeof window === 'undefined') return;
+    scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+    setActiveSectionId(sectionId);
     const el = document.getElementById(sectionId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+    }
+    if (!embeddedPreview) {
+      window.history.replaceState(null, '', `#${sectionId}`);
+    }
+  };
+
+  const scrollToSupport = () => {
+    if (typeof window === 'undefined') return;
+    scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+    const supportEl = document.getElementById('landing-support-section');
+    if (supportEl) {
+      supportEl.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+      window.history.replaceState(null, '', '#landing-support-section');
+      setTimeout(() => {
+        const firstInput = supportEl.querySelector<HTMLInputElement>('input');
+        firstInput?.focus({ preventScroll: true });
+      }, 450);
     }
   };
 
   const focusLoginForm = () => {
-    setMode('signin');
-    const card = document.getElementById('auth-form-card');
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openAuthModal('signin');
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     }
-    setTimeout(() => {
-      document.getElementById('signin-email')?.focus();
-    }, 220);
   };
 
+  const BILL_ITEMS = [
+    { name: 'A2 Buffalo Milk · 2L', qty: '2 × ₹70', price: '₹140' },
+    { name: 'Fresh Paneer · 500g', qty: '1 × ₹190', price: '₹190' },
+    { name: 'Desi Cow Ghee · 1L', qty: '1 × ₹680', price: '₹680' },
+  ];
+
+  const QR_CELLS = [
+    1, 1, 1, 0, 1,
+    1, 0, 1, 1, 0,
+    1, 1, 1, 0, 1,
+    0, 1, 0, 1, 1,
+    1, 0, 1, 1, 1,
+  ];
+
   return (
-    <div className="h-full h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#FAF9F6] dark:bg-[#0D1110] text-stone-900 dark:text-stone-100 transition-colors selection:bg-emerald-700 selection:text-white font-sans relative">
-      {/* Accessibility Skip-To-Form Link */}
-      <a
-        href="#auth-form-card"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 px-4 py-2 bg-emerald-800 text-white rounded-md text-xs font-semibold"
-      >
-        {copy.skipToLogin}
-      </a>
+    <div
+      id="top"
+      className={`${
+        embeddedPreview
+          ? 'w-full rounded-2xl overflow-hidden border border-[var(--border)]'
+          : 'min-h-screen w-full overflow-x-clip'
+      } bg-[var(--bg)] text-[var(--fg)] transition-colors font-sans relative`}
+    >
+      {!embeddedPreview && (
+        <a
+          href="#auth-form-card"
+          onClick={(e) => {
+            e.preventDefault();
+            openAuthModal('signin');
+          }}
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 z-[60] px-4 py-2 rounded-lg text-xs font-semibold shadow-sm"
+          style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-fg)' }}
+        >
+          {copy.skipToLogin}
+        </a>
+      )}
 
-      {/* ============================================================ */}
-      {/* CLEAN TOP NAVIGATION BAR WITH LANGUAGE & THEME CONTROLS      */}
-      {/* ============================================================ */}
-      <header className="sticky top-0 z-30 min-h-14 w-full bg-[#FAF9F6]/95 dark:bg-[#0D1110]/95 backdrop-blur-md border-b border-stone-200 dark:border-emerald-950/60">
-        <div className="max-w-7xl mx-auto min-h-14 px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand Title */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <QuickerStoreLogo size="sm" showWordmark={false} />
-            <div className="flex items-baseline gap-2 min-w-0">
-              <span className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 tracking-tight truncate">
-                {PLATFORM_BRANDING.ecosystemName} {PLATFORM_BRANDING.apps.store.role}
-              </span>
-              <span className="hidden sm:inline text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                / {copy.navPlatformSub}
-              </span>
-            </div>
-          </div>
+      {/* CLASSIC STICKY FULL-WIDTH NAVIGATION BAR */}
+      <LandingNavbar
+        items={NAV_ITEMS}
+        activeId={activeSectionId}
+        onSelectItem={scrollToSection}
+        onLogoClick={goToLandingHome}
+        app={app}
+        isMonoTheme={isMonoTheme}
+        isScrolled={isScrolledPast80}
+        embeddedPreview={embeddedPreview}
+        onSignIn={() => openAuthModal('signin')}
+        onRegisterShop={() => openAuthModal('signup')}
+        onSupport={scrollToSupport}
+        onMobileMenuOpenChange={setIsMobileNavOpen}
+        signInLabel={copy.tabSignIn}
+        registerLabel={copy.tabCreateAccount}
+        languages={LANGUAGE_OPTIONS}
+        currentLanguage={loginLang}
+        onChangeLanguage={(code) => handleLanguageChange(code as LoginLanguage)}
+        themeLabel={themeMeta.label}
+        themePrimaryColor={themeMeta.primary}
+      />
 
-          {/* Nav Links + Language Switcher + Theme Toggle */}
-          <nav className="flex items-center gap-2 shrink-0" aria-label="Pre-login navigation">
-            <div className="hidden xl:flex items-center gap-1 mr-1">
-              {[
-                { id: 'features', label: copy.navModules },
-                { id: 'showcase', label: copy.navCounterPhotos },
-                { id: 'workflow', label: copy.navWorkflow },
-                { id: 'security', label: copy.navSecurity },
-              ].map((nav) => (
-                <button
-                  key={nav.id}
-                  type="button"
-                  onClick={() => scrollToSection(nav.id)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
-                >
-                  {nav.label}
-                </button>
-              ))}
-            </div>
+      {/* 4.1 FULL-WIDTH HERO SECTION (No boxed card, subtle primary glow + faint dots) */}
+      <main>
+        <section
+          id="hero-section"
+          aria-labelledby="hero-heading"
+          className={`relative bg-[var(--surface-1)] border-b border-[var(--border)] overflow-hidden flex items-center ${
+            embeddedPreview
+              ? 'py-8 sm:py-10'
+              : 'pt-24 sm:pt-28 pb-12 md:pb-16 xl:pt-16 xl:pb-20'
+          }`}
+        >
+          {/* Subtle decorative radial glow (8-12% primary) + faint dot pattern */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                'radial-gradient(ellipse 60% 55% at 78% 40%, rgb(var(--primary-rgb) / 0.10), transparent 70%), radial-gradient(var(--border) 1px, transparent 1px)',
+              backgroundSize: '100% 100%, 24px 24px',
+            }}
+          />
 
-            {/* Trilingual Segmented Switcher: EN / मराठी / हिंदी */}
-            <div
-              role="group"
-              aria-label={copy.langLabel}
-              className="inline-flex items-center p-0.5 rounded-xl bg-stone-200/80 dark:bg-[#151D1A] border border-stone-300/70 dark:border-emerald-900/60"
-            >
-              <Globe className="w-3.5 h-3.5 text-stone-500 dark:text-emerald-400 ml-2 mr-1 hidden sm:block shrink-0" />
-              {LANGUAGE_OPTIONS.map((opt) => {
-                const isActive = loginLang === opt.code;
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => handleLanguageChange(opt.code)}
-                    aria-pressed={isActive}
-                    title={opt.nativeLabel}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-emerald-700 text-white shadow-xs'
-                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {opt.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              className="w-9 h-9 rounded-xl text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-[#151D1A] border border-stone-300/70 dark:border-emerald-900/60 transition-colors flex items-center justify-center cursor-pointer"
-              aria-label={copy.toggleTheme}
-              title={copy.toggleTheme}
-            >
-              {resolvedTheme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-stone-700" />
-              )}
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      {/* ============================================================ */}
-      {/* REDESIGNED SPLIT HERO & AUTH WORKSPACE                       */}
-      {/* ============================================================ */}
-      <main className="border-b border-stone-200 dark:border-emerald-950/60 bg-gradient-to-b from-[#F3F5F2] to-[#FAF9F6] dark:from-[#0E1513] dark:to-[#0D1110]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* LEFT SHOWCASE COLUMN (desktop left, mobile second) */}
-          <div className="order-2 lg:order-1 lg:col-span-6 space-y-6">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/90 dark:bg-emerald-950/80 border border-emerald-300/70 dark:border-emerald-800/70 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-                <span>{copy.heroEyebrow}</span>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight text-stone-900 dark:text-white leading-[1.2]">
-                {copy.heroTitle}
-              </h1>
-
-              <p className="text-sm sm:text-[15px] text-stone-600 dark:text-stone-300 leading-relaxed max-w-xl">
-                {copy.heroSubtitle}
-              </p>
-            </div>
-
-            {/* Clean Framed Counter Product Photograph */}
-            <div className="rounded-2xl overflow-hidden border border-stone-300/80 dark:border-emerald-900/60 bg-white dark:bg-[#131917] shadow-md">
-              <div className="aspect-[16/9] w-full overflow-hidden bg-stone-200 dark:bg-stone-900">
-                <img
-                  src="/prelogin/hero-counter.jpg"
-                  alt="Retail checkout counter with tablet billing terminal, barcode scanner and dairy refrigerator"
-                  className="w-full h-full object-cover object-center"
-                />
-              </div>
-              <div className="px-4 py-3 border-t border-stone-200 dark:border-emerald-950/70 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
-                <span className="font-semibold text-stone-800 dark:text-stone-200">
-                  {copy.photoFooterLeft}
-                </span>
-                <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                  {copy.photoFooterRight}
-                </span>
-              </div>
-            </div>
-
-            {/* 4-Card Capability Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: copy.specBillingLabel, value: copy.specBillingValue },
-                { label: copy.specStockLabel, value: copy.specStockValue },
-                { label: copy.specStaffLabel, value: copy.specStaffValue },
-                { label: copy.specOrdersLabel, value: copy.specOrdersValue },
-              ].map((spec) => (
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              {/* LEFT: Hero Copy + CTAs (7 cols) */}
+              <div className="lg:col-span-7 space-y-6">
                 <div
-                  key={spec.label}
-                  className="p-3 rounded-xl bg-white dark:bg-[#131917] border border-stone-200 dark:border-emerald-950/70 shadow-2xs space-y-0.5"
+                  className="inline-flex items-center px-3 py-1.5 rounded-xl sm:rounded-full border border-[var(--border)] font-mono text-[11px] sm:text-xs font-semibold uppercase tracking-widest leading-snug text-[var(--brand-primary)]"
+                  style={{ backgroundColor: 'rgb(var(--primary-rgb) / 0.10)' }}
                 >
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 truncate">
-                    {spec.label}
-                  </div>
-                  <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
-                    {spec.value}
-                  </div>
+                  {copy.heroEyebrow}
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* RIGHT ELEVATED AUTH CARD (mobile first, desktop right) */}
-          <div id="auth-form-card" className="order-1 lg:order-2 lg:col-span-6">
-            <div className="w-full max-w-[440px] mx-auto rounded-2xl bg-white dark:bg-[#141B18] border border-stone-200/90 dark:border-emerald-900/60 shadow-xl p-5 sm:p-8 space-y-5">
-              {/* Terminal Heading */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                    {copy.terminalEyebrow}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-                    {LANGUAGE_OPTIONS.find((l) => l.code === loginLang)?.nativeLabel}
-                  </span>
+                <h1
+                  id="hero-heading"
+                  className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] text-[var(--fg)]"
+                >
+                  {appMeta.tagline}
+                </h1>
+
+                <p className="text-base sm:text-lg text-[var(--fg-muted)] leading-relaxed max-w-2xl">
+                  {copy.heroSubtitle}
+                </p>
+
+                {/* Primary CTA Row (50/50 side-by-side on mobile phones, flex inline on sm+) */}
+                <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signin')}
+                    className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                    style={{
+                      backgroundColor: 'var(--primary)',
+                      color: 'var(--primary-fg)',
+                    }}
+                  >
+                    <span>{copy.tabSignIn}</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signup')}
+                    className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                  >
+                    <span>{copy.tabCreateAccount}</span>
+                  </button>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
-                  {mode === 'signin' && copy.signInHeading}
-                  {mode === 'signup' && copy.signUpHeading}
-                  {mode === 'forgot' && copy.forgotHeading}
-                </h2>
-                <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-400 leading-relaxed">
-                  {mode === 'signin' && copy.signInSubheading}
-                  {mode === 'signup' && copy.signUpSubheading}
-                  {mode === 'forgot' && copy.forgotSubheading}
+
+                {/* Second Compact Row: Full-width Play Store & APK + Centered Support link */}
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsAppDownloadOpen(true)}
+                    className="w-full sm:w-auto h-12 min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+                      <path fill="#00E676" d="M3.6 2.3L14.2 12 3.6 21.7c-.4-.3-.6-.8-.6-1.4V3.7c0-.6.2-1.1.6-1.4z" />
+                      <path fill="#00B0FF" d="M14.2 12l3.4-3.2L5.3 2c-.6-.3-1.2-.3-1.7.3L14.2 12z" />
+                      <path fill="#FF3D00" d="M17.6 15.2L14.2 12 3.6 21.7c.5.6 1.1.6 1.7.3l12.3-6.8z" />
+                      <path fill="#FFC400" d="M21 12c0 .6-.3 1.1-.9 1.4l-2.5 1.8L14.2 12l3.4-3.2 2.5 1.8c.6.3.9.8.9 1.4z" />
+                    </svg>
+                    <span>Play Store &amp; APK / Download App</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={scrollToSupport}
+                    className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-2)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                  >
+                    <Headset className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Support &amp; Help</span>
+                  </button>
+                </div>
+
+                {/* Proof Line */}
+                <p className="text-sm text-[var(--fg-muted)]">
+                  {copy.photoFooterRight}
                 </p>
               </div>
 
-              {/* Segmented Pill Mode Tabs */}
-              {mode !== 'forgot' && (
-                <div className="grid grid-cols-2 p-1 rounded-xl bg-stone-100 dark:bg-[#0D1210] border border-stone-200 dark:border-emerald-950/80 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signin')}
-                    className={`py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
-                      mode === 'signin'
-                        ? 'bg-white dark:bg-[#19231F] text-emerald-800 dark:text-emerald-300 shadow-xs border border-stone-200/80 dark:border-emerald-800/60'
-                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                    }`}
-                  >
-                    {copy.tabSignIn}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signup')}
-                    className={`py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
-                      mode === 'signup'
-                        ? 'bg-white dark:bg-[#19231F] text-emerald-800 dark:text-emerald-300 shadow-xs border border-stone-200/80 dark:border-emerald-800/60'
-                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                    }`}
-                  >
-                    {copy.tabCreateAccount}
-                  </button>
-                </div>
-              )}
-
-              {/* Alerts */}
-              {sessionExpiredNotice && !formError && (
+              {/* RIGHT: Stylized POS Bill Mock Panel & Zero-Shift GPU-Sliding Auth Stage (5 cols) */}
+              <div className="lg:col-span-5 lg:relative lg:h-[632px]">
                 <div
-                  role="status"
-                  aria-live="polite"
-                  className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium"
+                  aria-hidden="true"
+                  className={`w-full lg:absolute lg:inset-0 lg:flex lg:items-center transition-all duration-300 ${
+                    isAuthModalOpen
+                      ? 'hidden lg:flex lg:opacity-0 lg:-translate-x-4 lg:pointer-events-none'
+                      : 'opacity-100 translate-x-0'
+                  }`}
                 >
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{sessionExpiredNotice}</span>
-                </div>
-              )}
-
-              {formError && (
-                <div
-                  role="alert"
-                  aria-live="polite"
-                  className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
-                >
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              {formSuccess && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                  <span>{formSuccess}</span>
-                </div>
-              )}
-
-              {/* 1. SIGN IN FORM */}
-              {mode === 'signin' && (
-                <div className="space-y-4">
-                  <form onSubmit={handleSignInSubmit(onSignIn)} className="space-y-3.5" noValidate>
-                    <div>
-                      <label
-                        htmlFor="signin-email"
-                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
-                      >
-                        {copy.emailOrWorkerLabel}
-                      </label>
-                      <div className="relative">
-                        <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                        <input
-                          id="signin-email"
-                          type="text"
-                          inputMode="email"
-                          autoComplete="username"
-                          placeholder={copy.emailOrWorkerPlaceholder}
-                          aria-invalid={signInErrors.email ? 'true' : 'false'}
-                          aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
-                          {...registerSignIn('email')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
-                            signInErrors.email
-                              ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
-                          }`}
-                        />
-                      </div>
-                      {signInErrors.email && (
-                        <p id="signin-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                          {signInErrors.email.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label
-                          htmlFor="signin-password"
-                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
-                        >
-                          {copy.passwordLabel}
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => switchMode('forgot')}
-                          className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                        >
-                          {copy.forgotPasswordLink}
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                        <input
-                          id="signin-password"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="current-password"
-                          placeholder={copy.passwordPlaceholder}
-                          aria-invalid={signInErrors.password ? 'true' : 'false'}
-                          aria-describedby={
-                            signInErrors.password ? 'signin-password-error' : undefined
-                          }
-                          {...registerSignIn('password')}
-                          onKeyDown={handleKeyModifier}
-                          onKeyUp={handleKeyModifier}
-                          className={`w-full h-11 pl-9 pr-10 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
-                            signInErrors.password
-                              ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? copy.hidePassword : copy.showPassword}
-                          aria-pressed={showPassword}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-
-                      {isCapsLockOn && (
-                        <p className="text-xs text-amber-700 dark:text-amber-400 font-medium mt-1">
-                          {copy.capsLockWarning}
-                        </p>
-                      )}
-
-                      {signInErrors.password && (
-                        <p id="signin-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                          {signInErrors.password.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
-                      <input
-                        type="checkbox"
-                        {...registerSignIn('rememberMe')}
-                        className="w-4 h-4 rounded border-stone-300 dark:border-emerald-800 text-emerald-700 focus:ring-0 bg-white dark:bg-[#0D1210]"
+                  <div className="w-full relative py-3">
+                    {/* Overlapping Chip 1 (Top-left edge on sm+) */}
+                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 left-4 z-20">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: 'var(--brand-primary)' }}
                       />
-                      <span className="text-xs text-stone-600 dark:text-stone-400">
-                        {copy.rememberMe}
-                      </span>
-                    </label>
+                      <span>{copy.specStockValue}</span>
+                    </div>
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
-                    >
-                      {isSubmitting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{copy.signingInBtn}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{copy.signInBtn}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
+                    {/* Overlapping Chip 2 (Top-right edge on sm+) */}
+                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 right-4 z-20">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: 'var(--brand-primary)' }}
+                      />
+                      <span>{copy.specBillingValue}</span>
+                    </div>
 
-                    <div className="relative py-1">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-stone-200 dark:border-emerald-950/70" />
+                    {/* Main POS Bill Mock Card */}
+                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-5 md:px-6 pt-7 pb-7 space-y-5 relative z-10">
+                      <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--border)]">
+                        <div>
+                          <div className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
+                            Counter Receipt #POS-042
+                          </div>
+                          <div className="text-lg font-semibold text-[var(--fg)] mt-0.5">
+                            Shree Dairy &amp; Mart
+                          </div>
+                        </div>
+                        <span
+                          className="px-2.5 py-1 rounded-lg font-mono text-xs font-semibold uppercase tracking-widest"
+                          style={{
+                            backgroundColor: 'rgb(var(--primary-rgb) / 0.14)',
+                            color: 'var(--brand-primary)',
+                          }}
+                        >
+                          Paid · UPI
+                        </span>
                       </div>
-                      <div className="relative flex justify-center text-[11px] uppercase">
-                        <span className="bg-white dark:bg-[#141B18] px-2.5 text-stone-400 font-semibold">
-                          {copy.orDivider}
+
+                      {/* 3 Bill Line Items */}
+                      <div className="space-y-3">
+                        {BILL_ITEMS.map((item) => (
+                          <div
+                            key={item.name}
+                            className="flex items-center justify-between gap-3 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-[var(--fg)] truncate">
+                                {item.name}
+                              </div>
+                              <div className="text-xs text-[var(--fg-muted)]">
+                                {item.qty}
+                              </div>
+                            </div>
+                            <span className="font-semibold text-[var(--fg)] tabular-nums shrink-0">
+                              {item.price}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Total + Minimal UPI QR Placeholder */}
+                      <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between gap-4">
+                        <div>
+                          <div className="text-xs font-semibold uppercase tracking-widest font-mono text-[var(--fg-muted)]">
+                            Net Total
+                          </div>
+                          <div className="text-2xl font-bold text-[var(--fg)] tabular-nums">
+                            ₹1,010
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-xs text-[var(--fg-muted)] text-right leading-tight">
+                            UPI QR
+                            <br />
+                            Verified
+                          </span>
+                          <div className="grid grid-cols-5 gap-0.5 w-12 h-12 p-1.5 rounded-xl bg-[var(--surface-1)] border border-[var(--border)]">
+                            {QR_CELLS.map((on, i) => (
+                              <span
+                                key={i}
+                                className="rounded-[1px]"
+                                style={{
+                                  backgroundColor: on ? 'var(--fg)' : 'transparent',
+                                  opacity: on ? 0.85 : 1,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Mobile inline chips so all 3 facts stay visible on mobile too */}
+                      <div className="flex flex-wrap gap-2 pt-2 sm:hidden">
+                        <span className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)]">
+                          {copy.specBillingValue}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)]">
+                          {copy.specStockValue}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)]">
+                          {copy.specStaffValue}
                         </span>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={isGoogleLoading || isSubmitting}
-                      onClick={handleGoogleSignIn}
-                      className="w-full h-11 px-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1210] hover:bg-stone-100 dark:hover:bg-[#19231F] border border-stone-300 dark:border-emerald-900/70 text-stone-800 dark:text-stone-100 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
-                    >
-                      {isGoogleLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
-                          <span>{copy.googleConnecting}</span>
-                        </>
-                      ) : (
-                        <>
-                          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="#4285F4"
-                              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
-                            />
-                            <path
-                              fill="#34A853"
-                              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
-                            />
-                            <path
-                              fill="#FBBC05"
-                              d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                            />
-                            <path
-                              fill="#EA4335"
-                              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                            />
-                          </svg>
-                          <span>{copy.googleBtn}</span>
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  <p className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
-                    {copy.newStorePrompt}{' '}
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signup')}
-                      className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      {copy.newStoreAction}
-                    </button>
-                  </p>
+                    {/* Overlapping Chip 3 (Bottom-right edge on sm+) */}
+                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute bottom-0 right-4 z-20">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: 'var(--brand-primary)' }}
+                      />
+                      <span>{copy.specStaffValue}</span>
+                    </div>
+                  </div>
                 </div>
-              )}
 
-              {/* 2. CREATE STORE ACCOUNT FORM */}
-              {mode === 'signup' && (
-                <div className="space-y-4">
-                  <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-3" noValidate>
-                    <div>
-                      <label
-                        htmlFor="signup-fullname"
-                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
-                      >
-                        {copy.fullNameLabel}
-                      </label>
-                      <div className="relative">
-                        <UserIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                        <input
-                          id="signup-fullname"
-                          type="text"
-                          placeholder={copy.fullNamePlaceholder}
-                          aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
-                          aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
-                          {...registerSignUp('fullName')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
-                            signUpErrors.fullName
-                              ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
-                          }`}
-                        />
-                      </div>
-                      {signUpErrors.fullName && (
-                        <p id="signup-name-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                          {signUpErrors.fullName.message}
-                        </p>
-                      )}
-                    </div>
+                {isAuthModalOpen && (
+                  <div className="w-full lg:absolute lg:inset-0 lg:flex lg:items-center z-20">
+                    <section
+                      id="auth-form-card"
+                      className="w-full scroll-mt-20 animate-auth-slide-right"
+                    >
+                      <div className="w-full rounded-2xl bg-[var(--surface-1)] border border-[var(--border)] shadow-sm p-4 sm:p-5 sm:h-[624px] flex flex-col">
+                        <div className="shrink-0 space-y-2.5">
+                          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[var(--border)]">
+                            <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-[var(--fg-muted)]">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: 'var(--brand-primary)' }}
+                              />
+                              <span>{themeMeta.label}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={closeAuthModal}
+                              aria-label="Close sign in panel"
+                              className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-2)] transition cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
 
-                    <div>
-                      <label
-                        htmlFor="signup-shopname"
-                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
-                      >
-                        {copy.shopNameLabel}{' '}
-                        <span className="font-normal text-stone-400">{copy.shopNameHint}</span>
-                      </label>
-                      <div className="relative">
-                        <Store className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                        <input
-                          id="signup-shopname"
-                          type="text"
-                          placeholder={copy.shopNamePlaceholder}
-                          {...registerSignUp('shopName')}
-                          className="w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500 focus:outline-none"
-                        />
-                      </div>
-                    </div>
+                          <div className="space-y-0.5">
+                            <h2
+                              id="auth-modal-heading"
+                              className="text-lg sm:text-xl font-semibold tracking-tight text-[var(--fg)]"
+                            >
+                              {mode === 'signin' && copy.signInHeading}
+                              {mode === 'signup' && copy.signUpHeading}
+                              {mode === 'forgot' && copy.forgotHeading}
+                            </h2>
+                            <p className="text-xs sm:text-[13px] text-[var(--fg-muted)] leading-snug">
+                              {mode === 'signin' && copy.signInSubheading}
+                              {mode === 'signup' && copy.signUpSubheading}
+                              {mode === 'forgot' && copy.forgotSubheading}
+                            </p>
+                          </div>
 
-                    <div>
-                      <label
-                        htmlFor="signup-email"
-                        className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
-                      >
-                        {copy.emailLabel}
-                      </label>
-                      <div className="relative">
-                        <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                        <input
-                          id="signup-email"
-                          type="email"
-                          inputMode="email"
-                          autoComplete="username"
-                          placeholder={copy.emailPlaceholder}
-                          aria-invalid={signUpErrors.email ? 'true' : 'false'}
-                          aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
-                          {...registerSignUp('email')}
-                          className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
-                            signUpErrors.email
-                              ? 'border-rose-500'
-                              : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
-                          }`}
-                        />
-                      </div>
-                      {signUpErrors.email && (
-                        <p id="signup-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                          {signUpErrors.email.message}
-                        </p>
-                      )}
-                    </div>
+                          {/* Segmented Tabs */}
+                          {mode !== 'forgot' && (
+                            <div className="grid grid-cols-2 p-1 rounded-xl bg-brand-bg border border-brand-border gap-1">
+                              <button
+                                type="button"
+                                onClick={() => switchMode('signin')}
+                                className={`min-h-[38px] py-1.5 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
+                                  mode === 'signin'
+                                    ? 'bg-brand-surface text-brand-fg shadow-2xs border border-brand-border'
+                                    : 'text-brand-muted hover:text-brand-fg'
+                                }`}
+                              >
+                                {copy.tabSignIn}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => switchMode('signup')}
+                                className={`min-h-[38px] py-1.5 rounded-lg text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
+                                  mode === 'signup'
+                                    ? 'bg-brand-surface text-brand-fg shadow-2xs border border-brand-border'
+                                    : 'text-brand-muted hover:text-brand-fg'
+                                }`}
+                              >
+                                {copy.tabCreateAccount}
+                              </button>
+                            </div>
+                          )}
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex-1 min-h-0 overflow-y-auto pt-2.5 flex flex-col justify-between gap-2">
+                          <div className="space-y-2.5">
+
+                {/* Alerts */}
+                {selectedPlanNotice && !formError && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 rounded-xl border flex items-start gap-2.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: 'rgb(var(--primary-rgb) / 0.10)',
+                      borderColor: 'rgb(var(--primary-rgb) / 0.35)',
+                      color: 'var(--fg)',
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[var(--brand-primary)] shrink-0 mt-0.5" />
+                    <span>{selectedPlanNotice}</span>
+                  </div>
+                )}
+
+                {sessionExpiredNotice && !formError && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{sessionExpiredNotice}</span>
+                  </div>
+                )}
+
+                {formError && (
+                  <div
+                    role="alert"
+                    aria-live="polite"
+                    className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                {formSuccess && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <span>{formSuccess}</span>
+                  </div>
+                )}
+
+                {/* 1. SIGN IN FORM */}
+                {mode === 'signin' && (
+                  <div className="space-y-2">
+                    <form onSubmit={handleSignInSubmit(onSignIn)} className="space-y-2" noValidate>
                       <div>
                         <label
-                          htmlFor="signup-password"
-                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                          htmlFor="signin-email"
+                          className="block text-xs font-semibold text-brand-fg mb-1"
                         >
-                          {copy.passwordLabel}
+                          {copy.emailOrWorkerLabel}
                         </label>
                         <div className="relative">
-                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                          <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
                           <input
-                            id="signup-password"
+                            id="signin-email"
+                            type="text"
+                            inputMode="email"
+                            autoComplete="username"
+                            placeholder={copy.emailOrWorkerPlaceholder}
+                            aria-invalid={signInErrors.email ? 'true' : 'false'}
+                            aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
+                            {...registerSignIn('email')}
+                            className={`w-full min-h-[42px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                              signInErrors.email
+                                ? 'border-rose-500'
+                                : 'border-brand-border focus:border-brand-primary'
+                            }`}
+                          />
+                        </div>
+                        {signInErrors.email && (
+                          <p id="signin-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signInErrors.email.message}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label
+                            htmlFor="signin-password"
+                            className="block text-xs font-semibold text-brand-fg"
+                          >
+                            {copy.passwordLabel}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => switchMode('forgot')}
+                            className="text-xs font-semibold text-brand-fg underline decoration-brand-primary underline-offset-2 hover:opacity-80 cursor-pointer"
+                          >
+                            {copy.forgotPasswordLink}
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                          <input
+                            id="signin-password"
                             type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
+                            autoComplete="current-password"
                             placeholder={copy.passwordPlaceholder}
-                            aria-invalid={signUpErrors.password ? 'true' : 'false'}
+                            aria-invalid={signInErrors.password ? 'true' : 'false'}
                             aria-describedby={
-                              signUpErrors.password ? 'signup-password-error' : undefined
+                              signInErrors.password ? 'signin-password-error' : undefined
                             }
-                            {...registerSignUp('password')}
+                            {...registerSignIn('password')}
                             onKeyDown={handleKeyModifier}
                             onKeyUp={handleKeyModifier}
-                            className={`w-full h-11 pl-9 pr-9 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
-                              signUpErrors.password
+                            className={`w-full min-h-[42px] pl-10 pr-11 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                              signInErrors.password
                                 ? 'border-rose-500'
-                                : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
+                                : 'border-brand-border focus:border-brand-primary'
                             }`}
                           />
                           <button
@@ -874,169 +969,486 @@ export const LoginPage: React.FC = () => {
                             onClick={() => setShowPassword((prev) => !prev)}
                             aria-label={showPassword ? copy.hidePassword : copy.showPassword}
                             aria-pressed={showPassword}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 cursor-pointer"
+                            className="absolute inset-y-0 right-1.5 w-9 flex items-center justify-center text-brand-muted hover:text-brand-fg cursor-pointer rounded-lg"
                           >
                             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
                         </div>
-                        {signUpErrors.password && (
-                          <p id="signup-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                            {signUpErrors.password.message}
+
+                        {isCapsLockOn && (
+                          <p className="text-xs text-amber-700 dark:text-amber-400 font-medium mt-1">
+                            {copy.capsLockWarning}
                           </p>
                         )}
+
+                        {signInErrors.password && (
+                          <p id="signin-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signInErrors.password.message}
+                          </p>
+                        )}
+                      </div>
+
+                      <label className="flex items-center gap-2 cursor-pointer select-none min-h-[24px]">
+                        <input
+                          type="checkbox"
+                          {...registerSignIn('rememberMe')}
+                          className="w-4 h-4 rounded border-brand-border bg-brand-bg accent-brand-primary"
+                        />
+                        <span className="text-xs text-brand-muted font-medium">
+                          {copy.rememberMe}
+                        </span>
+                      </label>
+
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        aria-busy={isSubmitting}
+                        className="w-full min-h-[42px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--brand-btn-bg)',
+                          color: 'var(--brand-btn-fg)',
+                        }}
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <QLoader variant="button" label={copy.signingInBtn} mono={isMonoTheme} />
+                            <span>{copy.signingInBtn}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{copy.signInBtn}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
+                      </button>
+
+                      <div className="relative py-0.5">
+                        <div className="absolute inset-0 flex items-center">
+                          <div className="w-full border-t border-brand-border" />
+                        </div>
+                        <div className="relative flex justify-center text-[11px] uppercase">
+                          <span className="bg-brand-surface px-2.5 text-brand-muted font-semibold">
+                            {copy.orDivider}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isGoogleLoading || isSubmitting}
+                        aria-busy={isGoogleLoading}
+                        onClick={handleGoogleSignIn}
+                        className="w-full min-h-[42px] px-4 rounded-xl bg-brand-bg hover:bg-black/5 dark:hover:bg-white/5 border border-brand-border text-brand-fg font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        {isGoogleLoading ? (
+                          <>
+                            <QLoader variant="button" label={copy.googleConnecting} mono={isMonoTheme} />
+                            <span>{copy.googleConnecting}</span>
+                          </>
+                        ) : (
+                          <>
+                            <svg
+                              width="18"
+                              height="18"
+                              viewBox="0 0 48 48"
+                              fill="none"
+                              aria-hidden="true"
+                              className="w-[18px] h-[18px] shrink-0"
+                            >
+                              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                              <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.08 24.08 0 0 0 0 21.56l7.98-6.19z" />
+                              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                            </svg>
+                            <span>{copy.googleBtn}</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+
+                    <p className="text-center text-xs text-brand-muted pt-1">
+                      {copy.newStorePrompt}{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signup')}
+                        className="font-bold text-brand-fg underline decoration-brand-primary underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {copy.newStoreAction}
+                      </button>
+                    </p>
+                  </div>
+                )}
+
+                {/* 2. CREATE STORE ACCOUNT FORM */}
+                {mode === 'signup' && (
+                  <div className="space-y-4">
+                    <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-2.5" noValidate>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                          <label
+                            htmlFor="signup-fullname"
+                            className="block text-xs font-semibold text-brand-fg mb-1 truncate"
+                          >
+                            {copy.fullNameLabel}
+                          </label>
+                          <div className="relative">
+                            <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <input
+                              id="signup-fullname"
+                              type="text"
+                              placeholder={copy.fullNamePlaceholder}
+                              aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
+                              aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
+                              {...registerSignUp('fullName')}
+                              className={`w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                                signUpErrors.fullName
+                                  ? 'border-rose-500'
+                                  : 'border-brand-border focus:border-brand-primary'
+                              }`}
+                            />
+                          </div>
+                          {signUpErrors.fullName && (
+                            <p id="signup-name-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                              {signUpErrors.fullName.message}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="signup-shopname"
+                            title={`${copy.shopNameLabel} ${copy.shopNameHint}`}
+                            className="block text-xs font-semibold text-brand-fg mb-1 truncate"
+                          >
+                            {copy.shopNameLabel}
+                          </label>
+                          <div className="relative">
+                            <Store className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <input
+                              id="signup-shopname"
+                              type="text"
+                              placeholder={copy.shopNamePlaceholder}
+                              {...registerSignUp('shopName')}
+                              className="w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border border-brand-border focus:border-brand-primary focus:outline-none"
+                            />
+                          </div>
+                        </div>
                       </div>
 
                       <div>
                         <label
-                          htmlFor="signup-confirm-password"
-                          className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                          htmlFor="signup-email"
+                          className="block text-xs font-semibold text-brand-fg mb-1"
                         >
-                          {copy.confirmPasswordLabel}
+                          {copy.emailLabel}
                         </label>
                         <div className="relative">
-                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                          <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
                           <input
-                            id="signup-confirm-password"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            placeholder={copy.passwordPlaceholder}
-                            aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
-                            aria-describedby={
-                              signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
-                            }
-                            {...registerSignUp('confirmPassword')}
-                            className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
-                              signUpErrors.confirmPassword
+                            id="signup-email"
+                            type="email"
+                            inputMode="email"
+                            autoComplete="username"
+                            placeholder={copy.emailPlaceholder}
+                            aria-invalid={signUpErrors.email ? 'true' : 'false'}
+                            aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
+                            {...registerSignUp('email')}
+                            className={`w-full min-h-[44px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                              signUpErrors.email
                                 ? 'border-rose-500'
-                                : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
+                                : 'border-brand-border focus:border-brand-primary'
                             }`}
                           />
                         </div>
-                        {signUpErrors.confirmPassword && (
-                          <p id="signup-confirm-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                            {signUpErrors.confirmPassword.message}
+                        {signUpErrors.email && (
+                          <p id="signup-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.email.message}
                           </p>
                         )}
                       </div>
-                    </div>
 
-                    {isCapsLockOn && (
-                      <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
-                        {copy.capsLockWarning}
-                      </p>
-                    )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="signup-password"
+                            className="block text-xs font-semibold text-brand-fg mb-1"
+                          >
+                            {copy.passwordLabel}
+                          </label>
+                          <div className="relative">
+                            <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <input
+                              id="signup-password"
+                              type={showPassword ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              placeholder={copy.passwordPlaceholder}
+                              aria-invalid={signUpErrors.password ? 'true' : 'false'}
+                              aria-describedby={
+                                signUpErrors.password ? 'signup-password-error' : undefined
+                              }
+                              {...registerSignUp('password')}
+                              onKeyDown={handleKeyModifier}
+                              onKeyUp={handleKeyModifier}
+                              className={`w-full min-h-[48px] pl-10 pr-10 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                                signUpErrors.password
+                                  ? 'border-rose-500'
+                                  : 'border-brand-border focus:border-brand-primary'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword((prev) => !prev)}
+                              aria-label={showPassword ? copy.hidePassword : copy.showPassword}
+                              aria-pressed={showPassword}
+                              className="absolute inset-y-0 right-1.5 w-8 flex items-center justify-center text-brand-muted hover:text-brand-fg cursor-pointer"
+                            >
+                              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                          {signUpErrors.password && (
+                            <p id="signup-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                              {signUpErrors.password.message}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="signup-confirm-password"
+                            className="block text-xs font-semibold text-brand-fg mb-1"
+                          >
+                            {copy.confirmPasswordLabel}
+                          </label>
+                          <div className="relative">
+                            <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <input
+                              id="signup-confirm-password"
+                              type={showPassword ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              placeholder={copy.passwordPlaceholder}
+                              aria-invalid={signUpErrors.confirmPassword ? 'true' : 'false'}
+                              aria-describedby={
+                                signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
+                              }
+                              {...registerSignUp('confirmPassword')}
+                              className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                                signUpErrors.confirmPassword
+                                  ? 'border-rose-500'
+                                  : 'border-brand-border focus:border-brand-primary'
+                              }`}
+                            />
+                          </div>
+                          {signUpErrors.confirmPassword && (
+                            <p id="signup-confirm-password-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                              {signUpErrors.confirmPassword.message}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {isCapsLockOn && (
+                        <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
+                          {copy.capsLockWarning}
+                        </p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        aria-busy={isSubmitting}
+                        className="w-full min-h-[44px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--brand-btn-bg)',
+                          color: 'var(--brand-btn-fg)',
+                        }}
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <QLoader variant="button" label={copy.creatingAccountBtn} mono={isMonoTheme} />
+                            <span>{copy.creatingAccountBtn}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{copy.createAccountBtn}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
+                      </button>
+                    </form>
+
+                    <p className="text-center text-xs text-brand-muted">
+                      {copy.alreadyHaveAccount}{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="font-bold text-brand-fg underline decoration-brand-primary underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {copy.backToSignIn}
+                      </button>
+                    </p>
+                  </div>
+                )}
+
+                {/* 3. FORGOT PASSWORD FORM */}
+                {mode === 'forgot' && (
+                  <form onSubmit={handleForgotSubmit(onForgot)} className="space-y-4" noValidate>
+                    <div>
+                      <label
+                        htmlFor="forgot-email"
+                        className="block text-xs font-semibold text-brand-fg mb-1.5"
+                      >
+                        {copy.emailLabel}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                        <input
+                          id="forgot-email"
+                          type="email"
+                          inputMode="email"
+                          placeholder={copy.emailPlaceholder}
+                          aria-invalid={forgotErrors.email ? 'true' : 'false'}
+                          aria-describedby={forgotErrors.email ? 'forgot-email-error' : undefined}
+                          {...registerForgot('email')}
+                          className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                            forgotErrors.email
+                              ? 'border-rose-500'
+                              : 'border-brand-border focus:border-brand-primary'
+                          }`}
+                        />
+                      </div>
+                      {forgotErrors.email && (
+                        <p id="forgot-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                          {forgotErrors.email.message}
+                        </p>
+                      )}
+                    </div>
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
+                      aria-busy={isSubmitting}
+                      className="w-full min-h-[48px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--brand-btn-bg)',
+                        color: 'var(--brand-btn-fg)',
+                      }}
                     >
                       {isSubmitting ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{copy.creatingAccountBtn}</span>
+                          <QLoader variant="button" label={copy.sendingResetBtn} mono={isMonoTheme} />
+                          <span>{copy.sendingResetBtn}</span>
                         </>
                       ) : (
                         <>
-                          <span>{copy.createAccountBtn}</span>
+                          <span>{copy.sendResetBtn}</span>
                           <ArrowRight className="w-4 h-4" />
                         </>
                       )}
                     </button>
-                  </form>
 
-                  <p className="text-center text-xs text-stone-500 dark:text-stone-400">
-                    {copy.alreadyHaveAccount}{' '}
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signin')}
-                      className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      {copy.backToSignIn}
-                    </button>
-                  </p>
-                </div>
-              )}
-
-              {/* 3. FORGOT PASSWORD FORM */}
-              {mode === 'forgot' && (
-                <form onSubmit={handleForgotSubmit(onForgot)} className="space-y-4" noValidate>
-                  <div>
-                    <label
-                      htmlFor="forgot-email"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5"
-                    >
-                      {copy.emailLabel}
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-                      <input
-                        id="forgot-email"
-                        type="email"
-                        inputMode="email"
-                        placeholder={copy.emailPlaceholder}
-                        aria-invalid={forgotErrors.email ? 'true' : 'false'}
-                        aria-describedby={forgotErrors.email ? 'forgot-email-error' : undefined}
-                        {...registerForgot('email')}
-                        className={`w-full h-11 pl-9 pr-3 bg-[#FAF9F6] dark:bg-[#0D1210] rounded-xl text-sm text-stone-900 dark:text-white border transition-colors focus:outline-none ${
-                          forgotErrors.email
-                            ? 'border-rose-500'
-                            : 'border-stone-300 dark:border-emerald-900/70 focus:border-emerald-600 dark:focus:border-emerald-500'
-                        }`}
-                      />
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="text-xs font-bold text-brand-fg underline decoration-brand-primary underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        &larr; {copy.backToSignIn}
+                      </button>
                     </div>
-                    {forgotErrors.email && (
-                      <p id="forgot-email-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                        {forgotErrors.email.message}
-                      </p>
-                    )}
+                  </form>
+                )}
+
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 pt-2 mt-1.5 border-t border-[var(--border)] space-y-1 text-[11px] text-[var(--fg-muted)] leading-snug">
+                          <p>{copy.footerHelp}</p>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <a
+                              href="/privacy"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                triggerLegalDocModal('privacy');
+                              }}
+                              className="font-semibold text-[var(--brand-primary)] hover:underline"
+                            >
+                              Privacy Policy
+                            </a>
+                            <span aria-hidden="true">&bull;</span>
+                            <a
+                              href="/terms"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                triggerLegalDocModal('terms');
+                              }}
+                              className="font-semibold text-[var(--brand-primary)] hover:underline"
+                            >
+                              Terms
+                            </a>
+                            <span aria-hidden="true">&bull;</span>
+                            <a
+                              href="/data-deletion"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                triggerLegalDocModal('data-deletion');
+                              }}
+                              className="font-semibold text-[var(--brand-primary)] hover:underline"
+                            >
+                              Data Deletion
+                            </a>
+                            <span aria-hidden="true">&bull;</span>
+                            <button
+                              type="button"
+                              onClick={() => triggerPermissionsManagerModal()}
+                              className="font-semibold text-[var(--fg)] hover:text-[var(--brand-primary)] hover:underline cursor-pointer"
+                            >
+                              Permissions
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>{copy.sendingResetBtn}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{copy.sendResetBtn}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signin')}
-                      className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      &larr; {copy.backToSignIn}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <p className="pt-3 border-t border-stone-200 dark:border-emerald-950/70 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-                {copy.footerHelp}
-              </p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       </main>
 
-      {/* ============================================================ */}
-      {/* TRILINGUAL MODULES, PHOTOS & ACCESS OVERVIEW                 */}
-      {/* ============================================================ */}
-      <PreLoginSections
-        copy={copy}
-        onFocusLogin={focusLoginForm}
+      {!embeddedPreview && (
+        <PreLoginSections
+          copy={copy}
+          onFocusLogin={focusLoginForm}
+          onOpenSignUp={() => {
+            openAuthModal('signup');
+            if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+              window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+            }
+          }}
+          onSelectPlan={(planSummary, isFree) => {
+            setSelectedPlanNotice(
+              isFree
+                ? `${planSummary} selected — Sign in or create your free store workspace to start.`
+                : `${planSummary} — Sign in or register your store workspace to continue.`
+            );
+            openAuthModal(isFree ? 'signin' : 'signup');
+            if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+              window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+            }
+          }}
+          onOpenSupport={scrollToSupport}
+          onOpenAppDownload={() => setIsAppDownloadOpen(true)}
+          onBackToTop={scrollToTop}
+        />
+      )}
+
+      <AppDownloadModal
+        isOpen={isAppDownloadOpen}
+        onClose={() => setIsAppDownloadOpen(false)}
       />
+
+      {!embeddedPreview && <FloatingSupportButton hidden={isMobileNavOpen} />}
     </div>
   );
 };

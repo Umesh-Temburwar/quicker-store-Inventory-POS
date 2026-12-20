@@ -2,37 +2,37 @@
  * Centralized Quicker Quick-Commerce Ecosystem Branding Configuration
  */
 export const PLATFORM_BRANDING = {
-  ecosystemName: 'Quicker',
+  ecosystemName: 'Quiker',
   tagline: 'Faster Shopping. Smarter Living.',
-  appName: 'Quicker Store',
-  appHandle: 'quickerstore',
-  appSubtitle: 'Store Partner Platform',
-  appDescription: 'Inventory, POS and Quick-Commerce Store Management',
+  appName: 'Inventory ERP & POS Billing',
+  appHandle: 'quikerstore',
+  appSubtitle: 'Inventory ERP & POS Billing',
+  appDescription: 'Inventory ERP & POS Billing and Quick-Commerce Store Management',
   apps: {
     customer: {
-      name: 'Quicker',
+      name: 'Quiker Customer',
       role: 'Customer Shopping App',
       repo: 'quicker-customer',
     },
     store: {
-      name: 'Quicker Store',
-      handle: 'quickerstore',
-      role: 'Inventory & POS',
-      subtitle: 'Store Partner Platform',
+      name: 'Inventory ERP & POS Billing',
+      handle: 'quikerstore',
+      role: 'Inventory ERP & POS Billing',
+      subtitle: 'Inventory ERP & POS Billing',
       repo: 'quicker-store-Inventory-POS',
     },
     partner: {
-      name: 'Quicker Partner',
+      name: 'Quiker Rider',
       role: 'Delivery Rider App',
       repo: 'quicker-partner',
     },
     control: {
-      name: 'Quicker Control',
+      name: 'Quiker Control',
       role: 'Super Admin Platform',
       repo: 'quicker-control',
     },
     backend: {
-      name: 'Quicker Backend',
+      name: 'Quiker Backend',
       role: 'Shared Express API',
       repo: 'quicker-backend',
     },

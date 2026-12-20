@@ -2,97 +2,162 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
+export type BrandThemeId =
+  | 'emerald-dark'
+  | 'emerald-light'
+  | 'sunset'
+  | 'mono';
+
+export interface BrandThemeOption {
+  id: BrandThemeId;
+  code: 'A' | 'B' | 'C' | 'D';
+  label: string;
+  shortLabel: string;
+  mode: ResolvedTheme;
+  primary: string;
+  accent: string;
+  dark: string;
+  recommended?: boolean;
+}
+
+export const BRAND_THEMES: readonly BrandThemeOption[] = [
+  {
+    id: 'emerald-dark',
+    code: 'A',
+    label: 'Emerald Dark',
+    shortLabel: 'Emerald Dark',
+    mode: 'dark',
+    primary: '#10B981',
+    accent: '#34D399',
+    dark: '#0B1210',
+  },
+  {
+    id: 'emerald-light',
+    code: 'B',
+    label: 'Emerald Light',
+    shortLabel: 'Emerald Light',
+    mode: 'light',
+    primary: '#059669',
+    accent: '#10B981',
+    dark: '#F8FAFC',
+  },
+  {
+    id: 'sunset',
+    code: 'C',
+    label: 'Sunset Amber Light',
+    shortLabel: 'Sunset Light',
+    mode: 'light',
+    primary: '#B45309',
+    accent: '#D97706',
+    dark: '#FFFDF9',
+    recommended: true,
+  },
+  {
+    id: 'mono',
+    code: 'D',
+    label: 'Classic Mono Light',
+    shortLabel: 'Mono Light',
+    mode: 'light',
+    primary: '#171717',
+    accent: '#404040',
+    dark: '#FFFFFF',
+  },
+] as const;
 
 interface ThemeContextType {
   theme: ThemeMode;
   resolvedTheme: ResolvedTheme;
+  brandTheme: BrandThemeId;
+  themeMeta: BrandThemeOption;
   setTheme: (theme: ThemeMode) => void;
+  setBrandTheme: (brandTheme: BrandThemeId) => void;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-const THEME_STORAGE_KEY = 'dairy_theme';
+const BRAND_THEME_STORAGE_KEY = 'quiker_brand_theme';
+
+const normalizeBrandThemeId = (raw: string | null): BrandThemeId => {
+  if (raw === 'growth') return 'emerald-dark';
+  if (
+    raw === 'emerald-dark' ||
+    raw === 'emerald-light' ||
+    raw === 'sunset' ||
+    raw === 'mono'
+  ) {
+    return raw;
+  }
+  return 'sunset';
+};
 
 export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
+  const [brandTheme, setBrandThemeState] = useState<BrandThemeId>(() => {
     try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode;
-      if (stored === 'light' || stored === 'dark' || stored === 'system') {
-        return stored;
-      }
-    } catch {}
-    return 'system';
+      return normalizeBrandThemeId(localStorage.getItem(BRAND_THEME_STORAGE_KEY));
+    } catch {
+      return 'sunset';
+    }
   });
 
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => {
-    if (typeof window !== 'undefined') {
-      if (theme === 'dark') return 'dark';
-      if (theme === 'light') return 'light';
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    return 'light';
-  });
+  const themeMeta = BRAND_THEMES.find((t) => t.id === brandTheme) || BRAND_THEMES[0];
+  const resolvedTheme: ResolvedTheme = themeMeta.mode;
 
   useEffect(() => {
     const root = document.documentElement;
+    root.setAttribute('data-theme', brandTheme);
 
-    const applyTheme = () => {
-      let isDark = false;
-      if (theme === 'dark') {
-        isDark = true;
-      } else if (theme === 'light') {
-        isDark = false;
-      } else {
-        isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      }
+    if (themeMeta.mode === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
 
-      setResolvedTheme(isDark ? 'dark' : 'light');
-
-      if (isDark) {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
-
-      // Sync mobile browser status bar theme color
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme) {
-        metaTheme.setAttribute('content', isDark ? '#0B1210' : '#10B981');
-      }
+    const notchStatusBarColors: Record<BrandThemeId, string> = {
+      'emerald-dark': '#16241F',
+      'emerald-light': '#052E16',
+      sunset: '#1C1206',
+      mono: '#111111',
     };
 
-    applyTheme();
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', notchStatusBarColors[brandTheme] || themeMeta.dark);
+    }
+  }, [brandTheme, themeMeta]);
 
-    // Listen for OS theme changes when in system mode
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = () => {
-      if (theme === 'system') {
-        applyTheme();
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
-
-  const setTheme = (newTheme: ThemeMode) => {
-    setThemeState(newTheme);
+  const setBrandTheme = (nextBrand: BrandThemeId) => {
+    setBrandThemeState(nextBrand);
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+      localStorage.setItem(BRAND_THEME_STORAGE_KEY, nextBrand);
     } catch {}
   };
 
-  const toggleTheme = () => {
-    if (resolvedTheme === 'dark') {
-      setTheme('light');
+  // Backwards-compatible helper if any component triggers toggleTheme
+  const setTheme = (newTheme: ThemeMode) => {
+    if (newTheme === 'light') {
+      setBrandTheme('emerald-light');
     } else {
-      setTheme('dark');
+      setBrandTheme('emerald-dark');
     }
   };
 
+  const toggleTheme = () => {
+    setBrandTheme(resolvedTheme === 'dark' ? 'emerald-light' : 'emerald-dark');
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme: resolvedTheme,
+        resolvedTheme,
+        brandTheme,
+        themeMeta,
+        setTheme,
+        setBrandTheme,
+        toggleTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
@@ -105,4 +170,3 @@ export const useTheme = (): ThemeContextType => {
   }
   return context;
 };
-

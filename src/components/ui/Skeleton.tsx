@@ -1,4 +1,13 @@
 import React from 'react';
+import { Logo } from '../brand/Logo';
+import { QLoader } from '../brand/QLoader';
+import { useDelayedLoading } from '../../hooks/useDelayedLoading';
+
+export const DelayedPageLoader: React.FC<{ label?: string }> = ({ label = 'Loading' }) => {
+  const show = useDelayedLoading(true, { delay: 150, minVisible: 400 });
+  if (!show) return null;
+  return <QLoader variant="page" size="lg" label={label} />;
+};
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-4 w-full' }) => {
   return (
@@ -10,7 +19,7 @@ export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-4 w-
 
 export const KpiCardSkeleton: React.FC = () => {
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#24352F] space-y-3 shadow-xs">
+    <div className="p-4 sm:p-5 rounded-2xl bg-brand-surface border border-brand-border space-y-3 shadow-xs">
       <div className="flex items-center justify-between">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-8 w-8 rounded-xl" />
@@ -23,7 +32,7 @@ export const KpiCardSkeleton: React.FC = () => {
 
 export const TableRowSkeleton: React.FC = () => {
   return (
-    <div className="flex items-center justify-between p-3.5 border-b border-slate-100 dark:border-[#24352F] gap-4">
+    <div className="flex items-center justify-between p-3.5 border-b border-brand-border gap-4">
       <div className="space-y-1.5 flex-1">
         <Skeleton className="h-4 w-1/3" />
         <Skeleton className="h-3 w-1/4" />
@@ -37,6 +46,11 @@ export const TableRowSkeleton: React.FC = () => {
 export const ViewFallbackSkeleton: React.FC = () => {
   return (
     <div className="space-y-6 max-w-[1440px] mx-auto p-2 sm:p-4">
+      <div className="flex items-center justify-between">
+        <Logo variant="symbol" app="store" size={24} className="opacity-75" />
+        <Skeleton className="h-4 w-24" />
+      </div>
+
       {/* Banner Skeleton */}
       <Skeleton className="h-32 w-full rounded-2xl" />
 
@@ -56,4 +70,3 @@ export const ViewFallbackSkeleton: React.FC = () => {
     </div>
   );
 };
-

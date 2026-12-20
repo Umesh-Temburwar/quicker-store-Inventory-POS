@@ -32,11 +32,11 @@ import {
   ArrowLeft,
   RotateCcw,
   Eye,
-  Loader2,
   Sparkles,
   Tag,
   SlidersHorizontal
 } from 'lucide-react';
+import { QLoader } from '../brand/QLoader';
 import { FilterChip, ChipRow, SearchBar, StatusBadge, StickyActionBar, BrandFilterSheet } from '../Common/UI';
 import { supabase } from '../../lib/supabase';
 import { exportReportToPDF, printReport, downloadReportPDF, viewReportPDF } from '../../lib/exportUtils';
@@ -2176,12 +2176,13 @@ export const BillingCounter: React.FC = () => {
         <div className="pt-4 border-t border-slate-100 dark:border-[#24352F]">
           <button
             disabled={cart.length === 0 || isCheckingOut}
+            aria-busy={isCheckingOut}
             onClick={handleCheckout}
             className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 text-white font-black text-base shadow-lg shadow-emerald-600/20 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
           >
             {isCheckingOut ? (
               <>
-                <Loader2 className="w-5 h-5 animate-spin" />
+                <QLoader variant="button" label="Processing Sale" />
                 <span>{'Processing Sale...'}</span>
               </>
             ) : (

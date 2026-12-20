@@ -20,7 +20,8 @@ import {
   Sparkles,
   BadgeCheck,
   Lock,
-  Trash2
+  Trash2,
+  MessageCircle
 } from 'lucide-react';
 import {
   StoreWorkerRecord,
@@ -75,6 +76,70 @@ const generateSecureMasterPin = (): string => {
   return String(Math.floor(100000 + Math.random() * 900000));
 };
 
+const formatWhatsAppPhone = (rawPhone?: string | null): string | null => {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  if (!digits || digits.length < 10) return null;
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+};
+
+interface WorkerSharePayload {
+  storeName: string;
+  storeCode: string;
+  fullName: string;
+  workerCode: string;
+  username: string;
+  loginEmail?: string | null;
+  role: string;
+  counterName?: string | null;
+  password?: string;
+  masterPin?: string;
+  masterPinConfigured?: boolean;
+  permissions?: WorkerPermissions;
+}
+
+const buildWorkerWhatsAppMessage = (payload: WorkerSharePayload): string => {
+  const portalUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://quicker-store.vercel.app';
+  const enabledModules = payload.permissions
+    ? PERMISSION_META.filter((m) => payload.permissions?.[m.key]).map((m) => m.label)
+    : [];
+
+  const lines = [
+    `${payload.storeName} (${payload.storeCode})`,
+    `Staff Counter Login & Access Credentials`,
+    `----------------------------------------`,
+    `Hello ${payload.fullName},`,
+    `Please find your authorized portal access details below:`,
+    ``,
+    `Portal Link        : ${portalUrl}`,
+    `Worker ID          : ${payload.workerCode}`,
+    `Username           : ${payload.username}`,
+    ...(payload.loginEmail ? [`Login Email        : ${payload.loginEmail}`] : []),
+    `Assigned Role      : ${payload.role}${payload.counterName ? ` (${payload.counterName})` : ''}`,
+    `Login Password     : ${payload.password ? payload.password : 'Use your assigned password'}`,
+    `Master PIN         : ${
+      payload.masterPin
+        ? payload.masterPin
+        : payload.masterPinConfigured
+        ? 'Required at lock screen (contact Shop Owner if forgotten)'
+        : 'Set up on first login when prompted'
+    }`,
+    ...(enabledModules.length > 0 ? [`Authorized Modules : ${enabledModules.join(', ')}`] : []),
+    ``,
+    `How to Sign In:`,
+    `1. Open ${portalUrl}`,
+    `2. Sign in using Worker ID (${payload.workerCode}) or Username (${payload.username}) with your Login Password.`,
+    `3. Enter your Master Security PIN to unlock the counter.`,
+    ``,
+    `Please keep these credentials confidential.`,
+  ];
+
+  return lines.join('\n');
+};
+
 const slugifyUsername = (name: string): string =>
   name
     .trim()
@@ -97,13 +162,23 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
     message: string;
   } | null>(null);
   const [copiedWorkerId, setCopiedWorkerId] = useState<string | null>(null);
+  const [sessionSecretsMap, setSessionSecretsMap] = useState<
+    Record<string, { password?: string; masterPin?: string }>
+  >({});
   const [createdSummary, setCreatedSummary] = useState<{
+    fullName: string;
     workerCode: string;
     username: string;
-    password: string;
-    masterPin: string;
+    password?: string;
+    masterPin?: string;
+    masterPinConfigured?: boolean;
+    phone?: string;
+    role: string;
+    counterName?: string;
+    permissions?: WorkerPermissions;
     storeCode: string;
     loginEmail: string;
+    isEdit?: boolean;
   } | null>(null);
 
   // Add / Edit form state
@@ -234,6 +309,16 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
     setPermissions((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleShareWhatsApp = (payload: WorkerSharePayload, rawPhone?: string | null) => {
+    const text = buildWorkerWhatsAppMessage(payload);
+    const waPhone = formatWhatsAppPhone(rawPhone);
+    const encoded = encodeURIComponent(text);
+    const url = waPhone
+      ? `https://wa.me/${waPhone}?text=${encoded}`
+      : `https://wa.me/?text=${encoded}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const handleCopyCredentials = async (text: string, id: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -313,19 +398,33 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
           mustChangePassword: false,
           masterPasscodePin: cleanMasterPin,
         });
+        setSessionSecretsMap((prev) => ({
+          ...prev,
+          [created.worker_id]: { password, masterPin: cleanMasterPin },
+        }));
         setCreatedSummary({
+          fullName: fullName.trim(),
           workerCode: created.worker_code,
           username: created.username,
           password,
           masterPin: cleanMasterPin,
+          masterPinConfigured: true,
+          phone: phone.trim() || undefined,
+          role,
+          counterName,
+          permissions: { ...permissions },
           storeCode: created.store_code || activeStore.code,
           loginEmail: created.login_email,
+          isEdit: false,
         });
         setStatusBanner({
           type: 'success',
           message: `Worker ${created.worker_code} (${created.username}) created with Master Security PIN and linked to ${activeStore.name}.`,
         });
       } else if (editingWorker) {
+        const prevSecrets = sessionSecretsMap[editingWorker.id] || {};
+        const nextPassword = password || prevSecrets.password;
+        const nextPin = cleanMasterPin || prevSecrets.masterPin;
         await updateStoreWorkerCredentials({
           workerId: editingWorker.id,
           fullName,
@@ -338,6 +437,25 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
           permissions,
           isActive,
           newMasterPasscodePin: cleanMasterPin || undefined,
+        });
+        setSessionSecretsMap((prev) => ({
+          ...prev,
+          [editingWorker.id]: { password: nextPassword, masterPin: nextPin },
+        }));
+        setCreatedSummary({
+          fullName: fullName.trim(),
+          workerCode: workerCode.trim().toUpperCase(),
+          username: username.trim().toLowerCase(),
+          password: nextPassword,
+          masterPin: nextPin,
+          masterPinConfigured: Boolean(cleanMasterPin || editingWorker.master_passcode_configured),
+          phone: phone.trim() || undefined,
+          role,
+          counterName,
+          permissions: { ...permissions },
+          storeCode: activeStore.code,
+          loginEmail: editingWorker.login_email,
+          isEdit: true,
         });
         setStatusBanner({
           type: 'success',
@@ -514,36 +632,82 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
             </div>
           )}
 
-          {/* Shareable credentials slip immediately after creation */}
+          {/* Shareable credentials slip immediately after create / edit */}
           {createdSummary && formMode === 'list' && (
             <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-900 dark:text-emerald-300">
                   <BadgeCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Worker Login Credentials Ready — Share with Worker</span>
+                  <span>
+                    {createdSummary.isEdit
+                      ? 'Updated Worker Details Ready — Share with Worker'
+                      : 'Worker Login Credentials Ready — Share with Worker'}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleCopyCredentials(
-                      `Store: ${activeStore.name} (${createdSummary.storeCode})\nWorker ID: ${createdSummary.workerCode}\nUsername: ${createdSummary.username}\nLogin Password: ${createdSummary.password}\nMaster Security PIN: ${createdSummary.masterPin}`,
-                      'created-summary'
-                    )
-                  }
-                  className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copiedWorkerId === 'created-summary' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy Details</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleShareWhatsApp(
+                        {
+                          storeName: activeStore.name,
+                          storeCode: createdSummary.storeCode,
+                          fullName: createdSummary.fullName,
+                          workerCode: createdSummary.workerCode,
+                          username: createdSummary.username,
+                          loginEmail: createdSummary.loginEmail,
+                          role: createdSummary.role,
+                          counterName: createdSummary.counterName,
+                          password: createdSummary.password,
+                          masterPin: createdSummary.masterPin,
+                          masterPinConfigured: createdSummary.masterPinConfigured,
+                          permissions: createdSummary.permissions,
+                        },
+                        createdSummary.phone
+                      )
+                    }
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{createdSummary.phone ? 'Share on WhatsApp' : 'WhatsApp'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyCredentials(
+                        buildWorkerWhatsAppMessage({
+                          storeName: activeStore.name,
+                          storeCode: createdSummary.storeCode,
+                          fullName: createdSummary.fullName,
+                          workerCode: createdSummary.workerCode,
+                          username: createdSummary.username,
+                          loginEmail: createdSummary.loginEmail,
+                          role: createdSummary.role,
+                          counterName: createdSummary.counterName,
+                          password: createdSummary.password,
+                          masterPin: createdSummary.masterPin,
+                          masterPinConfigured: createdSummary.masterPinConfigured,
+                          permissions: createdSummary.permissions,
+                        }),
+                        'created-summary'
+                      )
+                    }
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedWorkerId === 'created-summary' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy All Details</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F]">
@@ -561,13 +725,13 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F]">
                   <span className="block text-[10px] text-slate-500 uppercase font-bold">Login Password</span>
                   <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                    {createdSummary.password}
+                    {createdSummary.password || 'Existing'}
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-200 dark:border-emerald-800/60">
                   <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 uppercase font-bold">Master PIN</span>
                   <span className="font-mono font-extrabold text-emerald-800 dark:text-emerald-300">
-                    {createdSummary.masterPin}
+                    {createdSummary.masterPin || (createdSummary.masterPinConfigured ? 'Configured' : 'Unset')}
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white dark:bg-[#131F1B] border border-emerald-100 dark:border-[#24352F] col-span-2 sm:col-span-1">
@@ -850,33 +1014,68 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setFormMode('list')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-[#24352F] text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1A2A25] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 disabled:opacity-60 cursor-pointer"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    <>
-                      <KeyRound className="w-4 h-4" />
-                      <span>
-                        {formMode === 'create' ? 'Create Worker & Save Password' : 'Save Worker Changes'}
-                      </span>
-                    </>
-                  )}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
+                {formMode === 'edit' && editingWorker ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prevSecrets = sessionSecretsMap[editingWorker.id] || {};
+                      const cleanPin = masterPin.replace(/\D/g, '');
+                      handleShareWhatsApp(
+                        {
+                          storeName: activeStore.name,
+                          storeCode: activeStore.code,
+                          fullName: fullName.trim() || editingWorker.full_name,
+                          workerCode: workerCode.trim().toUpperCase() || editingWorker.worker_code,
+                          username: username.trim().toLowerCase() || editingWorker.username,
+                          loginEmail: editingWorker.login_email,
+                          role,
+                          counterName,
+                          password: password || prevSecrets.password,
+                          masterPin: cleanPin || prevSecrets.masterPin,
+                          masterPinConfigured: Boolean(cleanPin || editingWorker.master_passcode_configured),
+                          permissions,
+                        },
+                        phone || editingWorker.phone
+                      );
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Share Info on WhatsApp</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                <div className="flex items-center gap-2.5 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setFormMode('list')}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-[#24352F] text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1A2A25] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 disabled:opacity-60 cursor-pointer"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <KeyRound className="w-4 h-4" />
+                        <span>
+                          {formMode === 'create' ? 'Create Worker & Save Password' : 'Save Worker Changes'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           )}
@@ -974,12 +1173,60 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() =>
-                              void handleCopyCredentials(
-                                `Store: ${activeStore.name} (${activeStore.code})\nWorker ID: ${worker.worker_code}\nUsername: ${worker.username}\nLogin Email: ${worker.login_email}`,
-                                worker.id
-                              )
+                            onClick={() => {
+                              const secrets = sessionSecretsMap[worker.id] || {};
+                              handleShareWhatsApp(
+                                {
+                                  storeName: activeStore.name,
+                                  storeCode: activeStore.code,
+                                  fullName: worker.full_name,
+                                  workerCode: worker.worker_code,
+                                  username: worker.username,
+                                  loginEmail: worker.login_email,
+                                  role: worker.role,
+                                  counterName: worker.counter_name,
+                                  password: secrets.password,
+                                  masterPin: secrets.masterPin,
+                                  masterPinConfigured: worker.master_passcode_configured,
+                                  permissions: worker.permissions,
+                                },
+                                worker.phone
+                              );
+                            }}
+                            aria-label={`Share login info on WhatsApp to ${worker.full_name}`}
+                            title={
+                              worker.phone
+                                ? `Share all login details to WhatsApp (${worker.phone})`
+                                : 'Share all login details via WhatsApp'
                             }
+                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">WhatsApp</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const secrets = sessionSecretsMap[worker.id] || {};
+                              void handleCopyCredentials(
+                                buildWorkerWhatsAppMessage({
+                                  storeName: activeStore.name,
+                                  storeCode: activeStore.code,
+                                  fullName: worker.full_name,
+                                  workerCode: worker.worker_code,
+                                  username: worker.username,
+                                  loginEmail: worker.login_email,
+                                  role: worker.role,
+                                  counterName: worker.counter_name,
+                                  password: secrets.password,
+                                  masterPin: secrets.masterPin,
+                                  masterPinConfigured: worker.master_passcode_configured,
+                                  permissions: worker.permissions,
+                                }),
+                                worker.id
+                              );
+                            }}
                             aria-label={`Copy credentials for ${worker.full_name}`}
                             className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#24352F] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1F312B] flex items-center gap-1 cursor-pointer"
                           >
@@ -988,7 +1235,7 @@ export const WorkerManagerModal: React.FC<WorkerManagerModalProps> = ({ isOpen, 
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
-                            <span className="hidden sm:inline">Copy ID</span>
+                            <span className="hidden sm:inline">Copy</span>
                           </button>
 
                           <button

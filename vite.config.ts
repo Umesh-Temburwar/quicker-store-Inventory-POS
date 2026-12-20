@@ -1,3 +1,4 @@
+import path from 'path'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { defineConfig } from 'vite'
@@ -7,6 +8,11 @@ export default defineConfig(({ mode }) => {
   const isHttps = process.env.HTTPS === 'true' || process.env.VITE_HTTPS === 'true' || mode === 'https';
 
   return {
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src'),
+      },
+    },
     plugins: [
       react(),
       ...(isHttps ? [basicSsl()] : []),

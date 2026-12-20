@@ -66,8 +66,8 @@ export const canAccessView = (
   const p = access.permissions;
   switch (view) {
     case 'settings':
-      // Safe counter/device preferences (Theme, Haptics, Offline Sync, Shake Scanner, Lock Counter).
-      // Owner-only Shop Profile, Bill Branding, Workers & Audit controls remain hidden inside SettingsPage.
+    case 'support':
+      // Safe counter/device preferences & in-app helpdesk support form.
       return true;
     case 'photo-db':
     case 'image-health':

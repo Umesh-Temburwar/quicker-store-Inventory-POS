@@ -110,12 +110,32 @@ export interface LoginCopy {
   footerPlatformTag: string;
   footerRights: string;
   backToTop: string;
+  notFound: {
+    title: string;
+    description: string;
+    home: string;
+    back: string;
+    support: string;
+  };
+  inventoryGuide: {
+    eyebrow: string;
+    heading: string;
+    subtitle: string;
+    cards: Array<{
+      badge: string;
+      image: string;
+      title: string;
+      steps: string[];
+    }>;
+    checklistTitle: string;
+    checklist: Array<{ label: string; detail: string }>;
+  };
 }
 
 export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
   en: {
     langLabel: 'Language',
-    navPlatformSub: 'Inventory & POS',
+    navPlatformSub: 'Inventory ERP & POS Billing',
     navModules: 'Modules',
     navCounterPhotos: 'Counter Setup',
     navWorkflow: 'Workflow',
@@ -138,7 +158,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     specOrdersLabel: 'Online Store',
     specOrdersValue: 'Alarm & Rider Map',
 
-    terminalEyebrow: 'QUICKER STORE TERMINAL',
+    terminalEyebrow: 'INVENTORY ERP & POS BILLING',
     tabSignIn: 'Sign In',
     tabCreateAccount: 'Register Shop',
     signInHeading: 'Welcome back to your counter',
@@ -325,9 +345,61 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
       },
     ],
 
-    footerPlatformTag: 'Quicker Inventory & POS • Multi-Shop Store Partner Workspace',
+    footerPlatformTag: 'Quiker • Inventory ERP & POS Billing Workspace',
     footerRights: 'All rights reserved.',
     backToTop: 'Back to Sign In',
+    notFound: {
+      title: "Looks like you're lost",
+      description: "The page you're looking for doesn't exist or has been moved.",
+      home: 'Go to Home',
+      back: 'Go back',
+      support: 'Need help? Contact Support',
+    },
+    inventoryGuide: {
+      eyebrow: 'Inventory Guide & Store Instructions',
+      heading: 'How to set up & manage your shop inventory step by step',
+      subtitle:
+        'Follow these quick operational rules for inward batches, expiry alerts, barcode billing, and daily account closing.',
+      cards: [
+        {
+          badge: 'Step 01 · Inward & Barcodes',
+          image: '/prelogin/stock-inward.jpg',
+          title: 'Add Stock & Scan Supplier Boxes (F3)',
+          steps: [
+            'Press F3 or tap Add Stock, then scan the item barcode with your phone camera or USB scanner.',
+            'Enter purchase cost, selling rate, MRP, minimum reorder alert threshold, and unit (Kg, Ltr, Piece).',
+            'Save batch manufacturing and expiry dates so old stock always sells before new arrivals.',
+          ],
+        },
+        {
+          badge: 'Step 02 · FEFO Rotation',
+          image: '/prelogin/expiry-fefo-shelf.jpg',
+          title: 'First-Expiry-First-Out Chiller Control',
+          steps: [
+            'Every sale automatically deducts stock from the earliest-expiring active batch first (FEFO).',
+            'Check the Expiry Management badge daily to spot expiring items 3–7 days ahead and run discounts.',
+            'Log curdled milk, torn packs, or leakage in Damages & Spoilage so net profit stays exact.',
+          ],
+        },
+        {
+          badge: 'Step 03 · Billing & Closing',
+          image: '/prelogin/udhar-tally-reports.jpg',
+          title: 'Counter Receipts, UPI QR & Daily Tally (F2)',
+          steps: [
+            'Open Counter Billing (F2), add weighed or packed items, and split payments across Cash, UPI QR, and Udhar.',
+            'Set your Shop Name, Logo, GSTIN, and UPI ID once in Settings for branded 58mm/80mm & A4 bills.',
+            'Review Daily Sales, Market Credit Due, and Net Profit PDF exports before locking your counter.',
+          ],
+        },
+      ],
+      checklistTitle: 'Quick Counter Shortcuts & Daily Checklist',
+      checklist: [
+        { label: 'F2 · Counter POS', detail: 'Open fast billing screen anytime' },
+        { label: 'F3 · Stock Inward', detail: 'Add product or supplier batch' },
+        { label: 'F4 · Udhar Khata', detail: 'Check customer credit & WhatsApp dues' },
+        { label: 'Shake · Quick Scan', detail: 'Shake phone anywhere to open camera scanner' },
+      ],
+    },
   },
 
   mr: {
@@ -545,6 +617,58 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     footerPlatformTag: 'क्विकर इन्व्हेंटरी आणि POS • स्वतंत्र स्टोअर पार्टनर प्रणाली',
     footerRights: 'सर्व हक्क राखीव.',
     backToTop: 'लॉगिनवर जा',
+    notFound: {
+      title: 'तुम्ही शोधत असलेले पान सापडले नाही',
+      description: 'तुम्ही शोधत असलेले पान अस्तित्वात नाही किंवा हलवले गेले आहे.',
+      home: 'होमवर जा',
+      back: 'मागे जा',
+      support: 'मदत हवी आहे? सपोर्टशी संपर्क साधा',
+    },
+    inventoryGuide: {
+      eyebrow: 'इन्व्हेंटरी मार्गदर्शन व दुकान सूचना',
+      heading: 'दुकानाचा स्टॉक आणि बिलिंग टप्प्याटप्प्याने कसे चालवावे',
+      subtitle:
+        'माल भरणे, एक्सपायरी नियंत्रण, बारकोड बिलिंग आणि दिवसाअखेरचा हिशोब यांसाठी सोप्या सूचना.',
+      cards: [
+        {
+          badge: 'टप्पा ०१ · स्टॉक आवक',
+          image: '/prelogin/stock-inward.jpg',
+          title: 'नवीन माल भरा व बारकोड स्कॅन करा (F3)',
+          steps: [
+            'F3 दाबा किंवा Add Stock वर क्लिक करून मोबाईल कॅमेरा किंवा USB स्कॅनरने बारकोड स्कॅन करा.',
+            'खरेदी किंमत, विक्री दर, MRP, किमान स्टॉक अलर्ट आणि एकक (लिटर/किलो/नग) नोंदवा.',
+            'प्रत्येक बॅचची एक्सपायरी तारीख सेव्ह करा जेणेकरून जुना माल आधी विकला जाईल.',
+          ],
+        },
+        {
+          badge: 'टप्पा ०२ · FEFO नियंत्रण',
+          image: '/prelogin/expiry-fefo-shelf.jpg',
+          title: 'आधी संपणारा माल आधी विक्री (FEFO)',
+          steps: [
+            'प्रत्येक बिलातून सर्वात जवळची एक्सपायरी असलेली बॅच आपोआप वजा होते.',
+            'दररोज Expiry Management मध्ये जाऊन ३–७ दिवसांत संपणारा माल पहा व नुकसान टाळा.',
+            'फुटलेले किंवा खराब झालेले पॅक Damages मध्ये नोंदवा म्हणजे अचूक निव्वळ नफा दिसेल.',
+          ],
+        },
+        {
+          badge: 'टप्पा ०३ · बिलिंग व हिशोब',
+          image: '/prelogin/udhar-tally-reports.jpg',
+          title: 'दुकानाचे बिल, UPI QR आणि दैनिक हिशोब (F2)',
+          steps: [
+            'F2 ने Counter Billing उघडा आणि रोख, UPI QR व उधार असे मिश्र पेमेंट घ्या.',
+            'Settings मध्ये तुमच्या दुकानाचे नाव, लोगो, GSTIN व UPI ID एकदाच सेव्ह करा.',
+            'दिवसाअखेरीस Total Sales, उधार बाकी आणि निव्वळ नफ्याचा PDF रिपोर्ट तपासा.',
+          ],
+        },
+      ],
+      checklistTitle: 'काउंटर शॉर्टकट आणि दैनंदिन तपासणी',
+      checklist: [
+        { label: 'F2 · बिलिंग काउंटर', detail: 'तात्काळ POS स्क्रीन उघडा' },
+        { label: 'F3 · स्टॉक आवक', detail: 'नवीन उत्पादन किंवा बॅच जोडा' },
+        { label: 'F4 · उधार खाते', detail: 'ग्राहक उधारी व WhatsApp रिमाइंडर' },
+        { label: 'Shake · बारकोड स्कॅन', detail: 'मोबाईल हलवून लगेच स्कॅनर उघडा' },
+      ],
+    },
   },
 
   hi: {
@@ -762,5 +886,57 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     footerPlatformTag: 'क्विकर इन्वेंटरी एंड POS • स्वतंत्र स्टोर पार्टनर वर्कस्पेस',
     footerRights: 'सर्वाधिकार सुरक्षित।',
     backToTop: 'ऊपर साइन इन पर जाएं',
+    notFound: {
+      title: 'लगता है आप गलत पेज पर आ गए हैं',
+      description: 'आप जो पेज ढूंढ रहे हैं वह मौजूद नहीं है या बदल दिया गया है।',
+      home: 'होम पर जाएं',
+      back: 'वापस जाएं',
+      support: 'मदद चाहिए? सपोर्ट से संपर्क करें',
+    },
+    inventoryGuide: {
+      eyebrow: 'इन्वेंटरी गाइड और स्टोर निर्देश',
+      heading: 'दुकान की इन्वेंटरी और बिलिंग स्टेप-बाई-स्टेप कैसे चलाएं',
+      subtitle:
+        'स्टॉक आवक, बैच एक्सपायरी अलर्ट, बारकोड बिलिंग और दैनिक मिलान के लिए आसान काउंटर निर्देश।',
+      cards: [
+        {
+          badge: 'स्टेप 01 · स्टॉक आवक',
+          image: '/prelogin/stock-inward.jpg',
+          title: 'नया स्टॉक जोड़ें और बारकोड स्कैन करें (F3)',
+          steps: [
+            'F3 दबाएं या Add Stock चुनें और फोन कैमरा या USB स्कैनर से आइटम बारकोड स्कैन करें।',
+            'खरीद मूल्य, बिक्री दर, MRP, न्यूनतम स्टॉक अलर्ट और यूनिट (लीटर/किलो/पीस) दर्ज करें।',
+            'हर बैच की एक्सपायरी तारीख सेव करें ताकि पुराना स्टॉक नए माल से पहले बिके।',
+          ],
+        },
+        {
+          badge: 'स्टेप 02 · FEFO सुरक्षा',
+          image: '/prelogin/expiry-fefo-shelf.jpg',
+          title: 'पहले एक्सपायर होने वाला माल पहले बिके (FEFO)',
+          steps: [
+            'हर बिल में सिस्टम सबसे पहले एक्सपायर होने वाले सक्रिय बैच से स्टॉक घटाता है।',
+            'रोज़ Expiry Management देखकर 3–7 दिन में एक्सपायर होने वाले प्रोडक्ट्स समय पर बेचें।',
+            'खराब या लीक हुए पैकेट Damages में दर्ज करें ताकि शुद्ध मुनाफा बिल्कुल सही रहे।',
+          ],
+        },
+        {
+          badge: 'स्टेप 03 · बिलिंग और मिलान',
+          image: '/prelogin/udhar-tally-reports.jpg',
+          title: 'दुकान रसीद, UPI QR और दैनिक रिपोर्ट (F2)',
+          steps: [
+            'F2 से Counter Billing खोलें और Cash, UPI QR या Udhar में तेज़ पेमेंट लें।',
+            'Settings में अपनी दुकान का नाम, लोगो, GSTIN और UPI ID एक बार सेट करें।',
+            'दुकान बंद करने से पहले Daily Sales, बकाया उधार और Net Profit PDF जांच लें।',
+          ],
+        },
+      ],
+      checklistTitle: 'तेज़ काउंटर शॉर्टकट और रोज़ाना चेकलिस्ट',
+      checklist: [
+        { label: 'F2 · POS बिलिंग', detail: 'तुरंत काउंटर बिलिंग खोलें' },
+        { label: 'F3 · स्टॉक आवक', detail: 'नया उत्पाद या बैच जोड़ें' },
+        { label: 'F4 · उधार खाता', detail: 'बकाया राशि व WhatsApp रिमाइंडर' },
+        { label: 'Shake · तेज़ स्कैन', detail: 'फोन हिलाकर कैमरा स्कैनर खोलें' },
+      ],
+    },
   },
 };

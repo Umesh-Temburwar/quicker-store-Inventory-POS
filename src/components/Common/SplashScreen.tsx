@@ -1,8 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { Sparkles, ShieldCheck } from 'lucide-react';
-import { PLATFORM_BRANDING } from '../../config/branding';
-import { QuickerStoreLogo } from './QuickerStoreLogo';
+import React, { useEffect, useRef, useState } from 'react';
+import { QLoader } from '../brand/QLoader';
+import { useTheme } from '../../context/ThemeContext';
 import { useActiveStoreProfile } from '../../services/storeProfileService';
+
+const WARM_START_KEY = 'quiker_warm_start_ts';
+const WARM_START_WINDOW_MS = 30 * 60 * 1000;
+
+const isWarmSessionStart = (): boolean => {
+  try {
+    const raw = sessionStorage.getItem(WARM_START_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    return Number.isFinite(ts) && Date.now() - ts < WARM_START_WINDOW_MS;
+  } catch {
+    return false;
+  }
+};
+
+const markSessionLoaded = (): void => {
+  try {
+    sessionStorage.setItem(WARM_START_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage errors
+  }
+};
 
 interface SplashScreenProps {
   isAppReady: boolean;
@@ -13,60 +34,38 @@ interface SplashScreenProps {
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   isAppReady,
   onFinished,
-  minDurationMs = 1400,
+  minDurationMs = 800,
 }) => {
+  const { brandTheme } = useTheme();
   const activeStore = useActiveStoreProfile();
-  const [hasEntered, setHasEntered] = useState(false);
-  const [progress, setProgress] = useState(15);
+  const [warmStart] = useState<boolean>(() => isWarmSessionStart());
+  const [minIntroElapsed, setMinIntroElapsed] = useState<boolean>(false);
   const [isExiting, setIsExiting] = useState(false);
-  const [isUnmounted, setIsUnmounted] = useState(false);
-
-  // Status message based on current progress
-  const getStatusText = (val: number) => {
-    if (val < 40) {
-      return `Initializing ${PLATFORM_BRANDING.appName}...`;
-    } else if (val < 85) {
-      return 'Connecting Cloud Database...';
-    } else {
-      return 'Ready!';
-    }
-  };
+  const [isUnmounted, setIsUnmounted] = useState<boolean>(false);
+  const finishedRef = useRef(false);
 
   useEffect(() => {
-    // 1. Trigger smooth entrance animation immediately on mount
-    const enterTimer = setTimeout(() => {
-      setHasEntered(true);
-    }, 60);
+    // Always display full Q logo + "uiker" wordmark intro briefly even on reload
+    const introDelay = warmStart ? Math.max(700, minDurationMs - 100) : Math.max(900, minDurationMs);
+    const timer = window.setTimeout(() => {
+      setMinIntroElapsed(true);
+    }, introDelay);
+    return () => window.clearTimeout(timer);
+  }, [warmStart, minDurationMs]);
 
-    // 2. Increment progress bar smoothly
-    const p1 = setTimeout(() => setProgress(55), 400);
-    const p2 = setTimeout(() => setProgress(90), 850);
-    const p3 = setTimeout(() => setProgress(100), 1200);
-
-    return () => {
-      clearTimeout(enterTimer);
-      clearTimeout(p1);
-      clearTimeout(p2);
-      clearTimeout(p3);
-    };
-  }, []);
-
-  // 3. When minimum time has elapsed AND the app is ready (auth loaded), trigger exit
   useEffect(() => {
-    if (!isAppReady) return;
+    if (!isAppReady || !minIntroElapsed || finishedRef.current) return;
+    finishedRef.current = true;
+    markSessionLoaded();
 
-    const timer = setTimeout(() => {
-      setIsExiting(true);
-      // Wait for exit fade transition (700ms) before unmounting
-      const unmountTimer = setTimeout(() => {
-        setIsUnmounted(true);
-        if (onFinished) onFinished();
-      }, 700);
-      return () => clearTimeout(unmountTimer);
-    }, minDurationMs);
+    setIsExiting(true);
+    const exitTimer = window.setTimeout(() => {
+      setIsUnmounted(true);
+      onFinished?.();
+    }, 180);
 
-    return () => clearTimeout(timer);
-  }, [isAppReady, minDurationMs, onFinished]);
+    return () => window.clearTimeout(exitTimer);
+  }, [isAppReady, minIntroElapsed, onFinished]);
 
   if (isUnmounted) return null;
 
@@ -74,91 +73,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     <div
       aria-label="Loading Application"
       role="status"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center select-none overflow-hidden bg-[#f8fafc] dark:bg-[#070D0B] transition-all duration-700 ease-out ${
-        isExiting
-          ? 'opacity-0 scale-105 pointer-events-none'
-          : 'opacity-100 scale-100'
+      aria-live="polite"
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 select-none overflow-hidden bg-[var(--bg)] text-[var(--fg)] transition-opacity duration-150 ${
+        isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Background Ambient Aura & Grid */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {/* Central emerald radial glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 blur-3xl animate-splash-glow pointer-events-none" />
-        {/* Subtle decorative accent circles */}
-        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-teal-500/10 dark:bg-teal-500/15 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-emerald-600/10 dark:bg-emerald-600/15 blur-3xl pointer-events-none" />
-      </div>
-
-      {/* Center Animated Logo & Branding Container */}
-      <div
-        className={`relative z-10 flex flex-col items-center text-center px-6 transition-all duration-700 ease-out transform ${
-          hasEntered ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-90 translate-y-4'
-        }`}
-      >
-        {/* Outer Circular Halo & Floating Emblem */}
-        <div className="relative mb-6 animate-logo-float">
-          {/* Subtle Outer Pulsing Halo */}
-          <div className="absolute -inset-3 rounded-full bg-gradient-to-tr from-emerald-500/30 to-teal-400/20 blur-lg animate-splash-glow" />
-
-          {/* Main Quicker Store Emblem */}
-          <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-3xl bg-white dark:bg-[#131F1B] p-3 shadow-2xl shadow-emerald-600/30 ring-4 ring-emerald-500/30 dark:ring-emerald-400/40 border-2 border-white/80 dark:border-emerald-800/50 flex items-center justify-center overflow-hidden">
-            <QuickerStoreLogo size="lg" showWordmark={false} className="scale-125" />
-
-            {/* Shimmer Light Reflection Sweep */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
-              <div className="w-full h-full bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer-sweep" />
-            </div>
-          </div>
-        </div>
-
-        {/* Brand Name with Smooth Typography */}
-        <div className="space-y-1.5 mb-5 max-w-sm">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 text-[11px] font-extrabold tracking-wider shadow-xs mb-1">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>{PLATFORM_BRANDING.appSubtitle.toUpperCase()}</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            {PLATFORM_BRANDING.appName}
-          </h1>
-
-          <p className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-            Active Store: {activeStore.name}
-          </p>
-          <p className="text-[11px] font-mono text-slate-500 dark:text-[#8FA69C]">
-            Store ID: {activeStore.code} &bull; {PLATFORM_BRANDING.tagline}
-          </p>
-        </div>
-
-        {/* Sleek Progress Loader */}
-        <div className="w-56 sm:w-64 space-y-2.5">
-          {/* Track */}
-          <div className="w-full h-1.5 rounded-full bg-slate-200/90 dark:bg-[#1A2A25] overflow-hidden p-[1px]">
-            {/* Fill */}
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-600 via-teal-400 to-emerald-400 transition-all duration-500 ease-out shadow-xs"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-
-          {/* Real-time Status Text */}
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-[#8FA69C] px-1">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{getStatusText(progress)}</span>
-            </span>
-            <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {progress}%
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Pinned Enterprise Tag */}
-      <div className="absolute bottom-6 text-center text-[10px] text-slate-400 dark:text-slate-500 font-semibold tracking-wider uppercase">
-        Enterprise Grade &bull; Multi-Batch FEFO &bull; Secure Cloud
-      </div>
+      <QLoader
+        variant="splash"
+        size="lg"
+        showWordmark
+        mono={brandTheme === 'mono'}
+        label="Starting Quiker"
+      />
+      <p className="text-xs font-medium text-[var(--fg-muted)] tracking-tight">
+        {activeStore.name || 'Inventory ERP & POS Billing'}
+      </p>
     </div>
   );
 };
-

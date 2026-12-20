@@ -47,6 +47,7 @@ export type AppView =
   | 'expiry'
   | 'returns'
   | 'settings'
+  | 'support'
   | 'image-health'
   | 'supplier-pdf-import'
   | 'ecommerce-orders';
@@ -437,10 +438,11 @@ if (typeof window !== 'undefined') {
   }
 }
 
-const VALID_APP_VIEWS: AppView[] = [
+export const VALID_APP_VIEWS: AppView[] = [
   'dashboard', 'pos', 'sales', 'inventory', 'purchases', 
   'damages', 'udhar', 'expenses', 'analytics', 'reorder', 
-  'expiry', 'returns', 'ecommerce-orders'
+  'expiry', 'returns', 'settings', 'support', 'image-health',
+  'supplier-pdf-import', 'ecommerce-orders'
 ];
 
 const getInitialAppView = (): AppView => {
@@ -476,8 +478,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem('yd_active_view', newView);
       if (pushHistory && typeof window !== 'undefined') {
         const targetHash = `#/${newView}`;
-        if (window.location.hash !== targetHash) {
-          window.history.pushState({ view: newView }, '', targetHash);
+        const pathChanged = window.location.pathname !== '/' && window.location.pathname !== '/index.html';
+        if (pathChanged || window.location.hash !== targetHash) {
+          window.history.pushState({ view: newView }, '', `/${targetHash}`);
+          if (pathChanged) {
+            window.dispatchEvent(new Event('hashchange'));
+          }
         }
       }
     } catch {
@@ -544,11 +550,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    // Normalize initial URL hash
+    const rawHash = window.location.hash.replace(/^#/, '');
+    const isLandingAnchor =
+      rawHash === 'top' ||
+      rawHash === 'modules' ||
+      rawHash === 'counter' ||
+      rawHash === 'how-it-works' ||
+      rawHash === 'security' ||
+      rawHash === 'landing-support-section';
+
+    const isKnownRootPath =
+      window.location.pathname === '/' || window.location.pathname === '/index.html';
+
+    if (
+      !authUser ||
+      !isKnownRootPath ||
+      isLandingAnchor ||
+      window.location.pathname === '/brand/preview' ||
+      window.location.pathname === '/brand/loader' ||
+      window.location.hash === '#/brand/preview' ||
+      window.location.hash === '#/brand/loader' ||
+      window.location.hash.startsWith('#/brand/preview?') ||
+      window.location.hash.startsWith('#/brand/loader?')
+    ) {
+      return;
+    }
+
+    // Normalize empty initial hash once authenticated, but preserve explicit unknown hashes for 404 handling
     const initialRaw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
-    if (!initialRaw || !VALID_APP_VIEWS.includes(initialRaw as AppView)) {
+    if (!initialRaw) {
       window.history.replaceState({ view: activeView }, '', `#/${activeView}`);
-    } else {
+    } else if (VALID_APP_VIEWS.includes(initialRaw as AppView)) {
       window.history.replaceState({ view: initialRaw }, '', `#/${initialRaw}`);
     }
 
@@ -576,7 +608,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [authUser]);
 
   const [timeFilter, setTimeFilter] = useState<TimeRangeFilter>('today');
   const [isSupabaseConnected, setIsSupabaseConnected] = useState<boolean>(false);

@@ -1,39 +1,116 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="sunset">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/quicker-store-icon.svg" />
-    <link rel="alternate icon" type="image/svg+xml" href="/quicker-store-icon.svg" />
-    <link rel="apple-touch-icon" href="/quicker-store-icon.svg" />
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="description" content="Quicker Store — Inventory, POS and Quick-Commerce Store Management" />
-    <meta name="theme-color" content="#059669" />
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="description" content="Quiker — Inventory ERP & POS Billing and Quick-Commerce Store Management" />
+    <meta name="theme-color" content="#1C1206" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Quicker Store" />
+    <meta name="apple-mobile-web-app-title" content="Inventory ERP & POS Billing" />
     <meta name="format-detection" content="telephone=no" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Quicker Store — Store Partner Platform</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Quiker — Inventory ERP & POS Billing</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <script>
       (function() {
         try {
-          var theme = localStorage.getItem('dairy_theme') || 'system';
-          var isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (isDark) {
+          var raw = localStorage.getItem('quiker_brand_theme');
+          if (raw === 'growth') raw = 'emerald-dark';
+          var darkThemes = { 'emerald-dark': 1 };
+          var allThemes = { 'emerald-dark': 1, 'emerald-light': 1, sunset: 1, mono: 1 };
+          var themeColors = {
+            'emerald-dark': '#16241F',
+            'emerald-light': '#052E16',
+            sunset: '#1C1206',
+            mono: '#111111'
+          };
+          var brand = allThemes[raw] ? raw : 'sunset';
+          document.documentElement.setAttribute('data-theme', brand);
+          if (darkThemes[brand]) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
           }
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && themeColors[brand]) {
+            meta.setAttribute('content', themeColors[brand]);
+          }
         } catch (e) {}
       })();
     </script>
+    <style>
+      #pre-react-q-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: var(--bg, #FFFDF9);
+        color: var(--fg, #1C1917);
+      }
+      @keyframes preReactQSpin {
+        from { transform: rotate(-90deg); }
+        to { transform: rotate(270deg); }
+      }
+      @keyframes preReactSplashFadeIn {
+        0% { opacity: 0; transform: translate3d(0, 4px, 0); }
+        100% { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      #pre-react-q-arc-group {
+        transform-box: view-box;
+        transform-origin: 25px 30px;
+        will-change: transform;
+        animation: preReactQSpin 1.15s linear infinite;
+      }
+      #pre-react-q-caption {
+        font-family: 'Inter', system-ui, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        opacity: 0.78;
+        animation: preReactSplashFadeIn 240ms ease-out both;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #pre-react-q-arc-group { animation: none; opacity: 0; }
+        #pre-react-q-caption { animation: none; opacity: 0.78; }
+      }
+    </style>
   </head>
-  <body class="bg-[#f8fafc] dark:bg-[#0B1210] text-[#0f172a] dark:text-[#E7F0EC] antialiased selection:bg-emerald-500 selection:text-white transition-colors duration-150">
-    <div id="root"></div>
+  <body class="bg-brand-bg text-brand-fg antialiased selection:bg-brand-primary selection:text-white transition-colors duration-150">
+    <div id="root">
+      <div id="pre-react-q-splash" role="status" aria-live="polite">
+        <svg width="198" height="64" viewBox="0 0 198 64" fill="none" aria-hidden="true">
+          <defs>
+            <clipPath id="pre-q-lockup-clip">
+              <path d="M 31.180 49.021 A 20.000 20.000 0 1 1 44.021 36.180 L 36.983 33.894 A 12.600 12.600 0 1 0 28.894 41.983 Z" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#pre-q-lockup-clip)">
+            <circle cx="25" cy="30" r="16.3" fill="none" stroke="var(--logo-fg, currentColor)" stroke-opacity="0.24" stroke-width="8.6" />
+            <g id="pre-react-q-arc-group">
+              <circle cx="25" cy="30" r="16.3" fill="none" stroke="var(--logo-accent, var(--primary, #B45309))" stroke-width="8.6" stroke-linecap="round" stroke-dasharray="26 74" pathLength="100" />
+            </g>
+          </g>
+          <path fill="var(--logo-accent, var(--primary, #B45309))" d="M 37.374 32.142 L 49.500 49.267 L 49.500 54.500 L 44.267 54.500 L 32.142 37.374 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 53.0 21.0 L 59.8 21.0 L 59.8 38.2 A 6.6 6.6 0 0 0 73.0 38.2 L 73.0 21.0 L 79.8 21.0 L 79.8 50.0 L 73.2 50.0 L 73.2 46.2 C 71.1 49.0 68.4 50.5 64.9 50.5 C 57.6 50.5 53.0 45.7 53.0 38.6 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 87.6 21.0 L 94.4 21.0 L 94.4 50.0 L 87.6 50.0 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 91.0 9.7 A 3.8 3.8 0 1 0 91.0 17.3 A 3.8 3.8 0 1 0 91.0 9.7 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 102.6 10.0 L 109.4 10.0 L 109.4 33.0 L 121.6 21.0 L 129.8 21.0 L 117.2 33.2 L 130.6 50.0 L 122.4 50.0 L 112.4 37.2 L 109.4 40.1 L 109.4 50.0 L 102.6 50.0 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 150.2 20.4 C 158.9 20.4 164.6 26.6 164.6 35.6 L 164.6 37.7 L 142.0 37.7 C 142.6 42.4 146.0 45.2 150.8 45.2 C 154.5 45.2 157.2 43.8 158.9 41.6 L 163.8 44.8 C 161.0 48.7 156.4 50.6 150.6 50.6 C 141.0 50.6 135.2 44.4 135.2 35.5 C 135.2 26.6 141.1 20.4 150.2 20.4 Z M 158.0 33.0 C 157.4 28.4 154.4 25.8 150.2 25.8 C 145.8 25.8 142.7 28.5 142.1 33.0 Z" />
+          <path fill="var(--logo-fg, currentColor)" d="M 171.8 21.0 L 178.4 21.0 L 178.4 25.8 C 180.2 22.3 183.6 20.4 188.0 20.4 L 191.0 20.4 L 191.0 26.8 L 187.4 26.8 C 181.8 26.8 178.6 30.1 178.6 36.4 L 178.6 50.0 L 171.8 50.0 Z" />
+        </svg>
+        <span id="pre-react-q-caption">Quiker &bull; Inventory ERP &amp; POS Billing</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

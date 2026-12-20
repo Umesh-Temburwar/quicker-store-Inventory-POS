@@ -11,10 +11,7 @@ import {
   ShieldCheck, 
   Bell, 
   X, 
-  CheckCircle2, 
-  Share2, 
-  PlusSquare, 
-  MoreVertical,
+  CheckCircle2,
   ExternalLink
 } from 'lucide-react';
 
@@ -23,15 +20,19 @@ interface AppDownloadModalProps {
   onClose: () => void;
 }
 
+const GOOGLE_PLAY_STORE_URL =
+  'https://play.google.com/store/apps/details?id=com.yogeshwari.dairyinventory';
+const DIRECT_ANDROID_APK_URL =
+  'https://quicker-store.vercel.app/downloads/quicker-store.apk';
+
 export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onClose }) => {
-  const { language } = useLanguage();
+  useLanguage();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => isNativePlatform());
   const [showManualGuide, setShowManualGuide] = useState(false);
 
   // Detect platform
   const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isAndroid = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent);
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -114,7 +115,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
                 <span>{'Official Mobile App'}</span>
               </span>
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                {'Quicker Store Mobile App'}
+                {'Inventory & POS Billing App'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium line-clamp-1">
                 {'Instant billing, offline cash sync & full screen mode'}
@@ -224,30 +225,63 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
 
         </div>
 
-        {/* Action Buttons Footer */}
-        <div className="p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-5 bg-slate-50 dark:bg-[#15231F] border-t border-slate-200 dark:border-[#24352F] flex flex-col sm:flex-row gap-2.5 shrink-0">
-          
-          {/* Primary Install / Download Button */}
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="w-full flex-1 flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-lg shadow-emerald-950/20 active:scale-[0.98] transition-all"
-          >
-            <Download className="w-4 h-4 stroke-[2.5]" />
-            <span>
-              {'📲 Install Mobile App'}
-            </span>
-          </button>
+        {/* Action Buttons Footer: Play Store + Direct APK + Web PWA Install */}
+        <div className="p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-5 bg-slate-50 dark:bg-[#15231F] border-t border-slate-200 dark:border-[#24352F] space-y-2.5 shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Google Play Store Button */}
+            <a
+              href={GOOGLE_PLAY_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-2xl bg-slate-950 hover:bg-slate-900 dark:bg-black dark:hover:bg-neutral-900 text-white border border-slate-700/70 shadow-sm active:scale-[0.98] transition-all"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+                <path fill="#00E676" d="M3.6 2.3L14.2 12 3.6 21.7c-.4-.3-.6-.8-.6-1.4V3.7c0-.6.2-1.1.6-1.4z" />
+                <path fill="#00B0FF" d="M14.2 12l3.4-3.2L5.3 2c-.6-.3-1.2-.3-1.7.3L14.2 12z" />
+                <path fill="#FF3D00" d="M17.6 15.2L14.2 12 3.6 21.7c.5.6 1.1.6 1.7.3l12.3-6.8z" />
+                <path fill="#FFC400" d="M21 12c0 .6-.3 1.1-.9 1.4l-2.5 1.8L14.2 12l3.4-3.2 2.5 1.8c.6.3.9.8.9 1.4z" />
+              </svg>
+              <div className="text-left leading-tight">
+                <div className="text-[9px] uppercase tracking-wider text-slate-300 font-semibold">
+                  Get it on
+                </div>
+                <div className="text-xs font-extrabold text-white">
+                  Google Play
+                </div>
+              </div>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400 ml-auto shrink-0" />
+            </a>
 
-          {/* Secondary Dismiss Button */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-2xl text-xs font-bold text-slate-600 dark:text-[#8FA69C] hover:bg-slate-200/70 dark:hover:bg-[#1A2A25] transition text-center"
-          >
-            {'Continue on Web'}
-          </button>
+            {/* Primary Web / Home Screen App Install Button */}
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-950/20 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <Download className="w-4 h-4 stroke-[2.5] shrink-0" />
+              <span>Install Web App</span>
+            </button>
+          </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <a
+              href={DIRECT_ANDROID_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Download Direct Android APK</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-[#8FA69C] hover:bg-slate-200/70 dark:hover:bg-[#1A2A25] transition cursor-pointer"
+            >
+              Continue on Web
+            </button>
+          </div>
         </div>
 
       </div>

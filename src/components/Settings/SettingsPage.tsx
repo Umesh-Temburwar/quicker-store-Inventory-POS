@@ -3,8 +3,6 @@ import {
   ShieldCheck,
   KeyRound,
   Activity,
-  Sun,
-  Moon,
   ScanLine,
   Download,
   Image as ImageIcon,
@@ -30,11 +28,12 @@ import {
   Users,
   Store,
   Upload,
-  Save
+  Save,
+  LifeBuoy
 } from 'lucide-react';
 import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime, updateOnlineStoreStatus } from '../../services/onlineOrdersService';
 import { useStore } from '../../context/StoreContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme, BRAND_THEMES } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { isMobileDevice, requestMotionPermission } from '../../hooks/useShakeDetector';
@@ -63,7 +62,10 @@ import {
   uploadStoreLogoFile
 } from '../../services/storeProfileService';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
+import { QLoader } from '../brand/QLoader';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
+import { FileText, Info } from 'lucide-react';
 
 interface SettingsPageProps {
   onOpenChangePasscode: () => void;
@@ -94,9 +96,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     clearAdminActivities,
     refreshData,
     isSyncing,
-    triggerGlobalBillingScanner
+    triggerGlobalBillingScanner,
+    setActiveView
   } = useStore();
-  const { resolvedTheme, toggleTheme } = useTheme();
+  const { brandTheme, setBrandTheme, themeMeta } = useTheme();
   const activeStore = useActiveStoreProfile();
   const {
     user,
@@ -869,29 +872,59 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION 3: PREFERENCES & HAPTICS */}
         <SettingSection title="PREFERENCES">
-          <SettingRow
-            icon={
-              resolvedTheme === 'dark' ? (
-                <Moon className="w-5 h-5" />
-              ) : (
-                <Sun className="w-5 h-5" />
-              )
-            }
-            tone={resolvedTheme === 'dark' ? 'emerald' : 'amber'}
-            title="Display Theme"
-            subtitle={
-              resolvedTheme === 'dark'
-                ? 'Currently using Dark Mode'
-                : 'Currently using Light Mode'
-            }
-            onClick={toggleTheme}
-            rightContent={
-              <ToggleSwitch
-                checked={resolvedTheme === 'dark'}
-                onChange={toggleTheme}
-                ariaLabel="Toggle Display Theme"
+          <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-[#E7F0EC]">
+                  App &amp; Website Theme (4 Themes)
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
+                  Active: {themeMeta.label} ({themeMeta.mode === 'dark' ? 'Dark' : 'Light'})
+                </p>
+              </div>
+              <span
+                className="w-4 h-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
+                style={{ backgroundColor: themeMeta.primary }}
               />
-            }
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {BRAND_THEMES.map((meta) => {
+                const isActive = brandTheme === meta.id;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => setBrandTheme(meta.id)}
+                    aria-pressed={isActive}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition cursor-pointer ${
+                      isActive
+                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/50 text-slate-900 dark:text-white shadow-2xs'
+                        : 'border-slate-200 dark:border-[#24352F] bg-slate-50/60 dark:bg-[#0F1A17] text-slate-600 dark:text-[#8FA69C] hover:border-emerald-400/60'
+                    }`}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                      style={{ backgroundColor: meta.primary }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{meta.label}</div>
+                      <div className="text-[10px] opacity-75 truncate">
+                        {meta.mode === 'dark' ? 'Dark' : 'Light'}
+                        {meta.recommended ? ' • Default' : ''}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <SettingRow
+            icon={<LifeBuoy className="w-5 h-5" />}
+            tone="emerald"
+            title="Help &amp; Support Form"
+            subtitle="Report an issue or contact store support desk"
+            onClick={() => setActiveView('support')}
+            showChevron
           />
         </SettingSection>
 
@@ -1118,10 +1151,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="submit"
                 disabled={isSavingShopBranding}
+                aria-busy={isSavingShopBranding}
                 className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60"
               >
                 {isSavingShopBranding ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <QLoader variant="button" label="Saving Shop Branding" />
                 ) : (
                   <Save className="w-4 h-4" />
                 )}
@@ -1372,6 +1406,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             Shop branding, worker accounts, and Master Security PIN are managed by your Shop Owner ({activeStore.name}).
           </p>
         )}
+
+        {/* PLAY STORE COMPLIANCE, PRIVACY & PERMISSIONS (All Users) */}
+        <SettingSection title="PRIVACY, TERMS & PERMISSIONS">
+          <SettingRow
+            icon={<ShieldCheck className="w-5 h-5" />}
+            tone="emerald"
+            title="App Permissions & Consent Manager"
+            subtitle="Review or update Camera & Notification permissions"
+            onClick={() => triggerPermissionsManagerModal()}
+            showChevron
+          />
+          <SettingRow
+            icon={<Lock className="w-5 h-5" />}
+            tone="teal"
+            title="Privacy Policy"
+            subtitle="Data protection, RLS isolation & device usage disclosure"
+            onClick={() => triggerLegalDocModal('privacy')}
+            showChevron
+          />
+          <SettingRow
+            icon={<FileText className="w-5 h-5" />}
+            tone="amber"
+            title="Terms & Conditions"
+            subtitle="Play Store app license, GST & counter billing terms"
+            onClick={() => triggerLegalDocModal('terms')}
+            showChevron
+          />
+          <SettingRow
+            icon={<Trash2 className="w-5 h-5" />}
+            tone="rose"
+            title="Account & Data Deletion Policy"
+            subtitle="How to permanently delete store & worker data"
+            onClick={() => triggerLegalDocModal('data-deletion')}
+            showChevron
+          />
+          <SettingRow
+            icon={<Info className="w-5 h-5" />}
+            tone="teal"
+            title="About Quiker — Inventory & POS Billing"
+            subtitle={`v${CURRENT_APP_VERSION} • Android package com.yogeshwari.dairyinventory`}
+            onClick={() => triggerLegalDocModal('about')}
+            showChevron
+          />
+        </SettingSection>
 
         {/* SECTION 5: DATA & PHOTOS (Owner Only) */}
         {isOwner && (
