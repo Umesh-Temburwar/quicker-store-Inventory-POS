@@ -85,6 +85,7 @@ export interface LoginCopy {
   msgResetSent: string;
   msgAccountCreated: string;
   msgCheckEmailConfirm: string;
+  openConfirmEmail: string;
   msgRedirectingTo: string;
   viewDashboard: string;
   viewBillingCounter: string;
@@ -218,6 +219,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     msgResetSent: 'Password reset link sent to your email.',
     msgAccountCreated: 'Store workspace created! You can sign in now.',
     msgCheckEmailConfirm: 'Account created! Please check your email inbox to confirm your account, then sign in.',
+    openConfirmEmail: 'Open confirmation email',
     msgRedirectingTo: 'Authorized! Opening',
     viewDashboard: 'Dashboard',
     viewBillingCounter: 'Billing Counter',
@@ -488,6 +490,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     msgResetSent: 'पासवर्ड रीसेट लिंक तुमच्या ईमेलवर पाठवली आहे.',
     msgAccountCreated: 'दुकानाचे खाते तयार झाले! आता तुम्ही लॉगिन करू शकता.',
     msgCheckEmailConfirm: 'खाते तयार झाले! कृपया ईमेल तपासून खाते कन्फर्म करा आणि नंतर लॉगिन करा.',
+    openConfirmEmail: 'कन्फर्मेशन ईमेल उघडा',
     msgRedirectingTo: 'लॉगिन यशस्वी! उघडत आहे:',
     viewDashboard: 'डॅशबोर्ड',
     viewBillingCounter: 'बिलिंग काउंटर',
@@ -758,6 +761,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     msgResetSent: 'पासवर्ड रीसेट लिंक आपके ईमेल पर भेज दिया गया है।',
     msgAccountCreated: 'दुकान वर्कस्पेस बन गया! अब आप साइन इन कर सकते हैं।',
     msgCheckEmailConfirm: 'अकाउंट बन गया! कृपया ईमेल इनबॉक्स से अकाउंट कन्फर्म करें और फिर साइन इन करें।',
+    openConfirmEmail: 'कन्फर्मेशन ईमेल खोलें',
     msgRedirectingTo: 'सत्यापित! खुल रहा है:',
     viewDashboard: 'डैशबोर्ड',
     viewBillingCounter: 'बिलिंग काउंटर',
