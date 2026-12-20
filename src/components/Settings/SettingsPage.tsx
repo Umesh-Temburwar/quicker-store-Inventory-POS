@@ -40,7 +40,11 @@ import { isMobileDevice, requestMotionPermission } from '../../hooks/useShakeDet
 import { uploadUserProfilePhoto } from '../../lib/profilePhotoService';
 import { formatFileSize } from '../../lib/productImageService';
 import { isBiometricSupported } from '../../lib/biometricAuth';
-import type { MasterUnlockMethod } from '../../lib/security';
+import {
+  hasConfiguredMasterPasscode,
+  subscribeToSecuritySettings,
+  type MasterUnlockMethod,
+} from '../../lib/security';
 import { getHapticSettings, saveHapticSettings, triggerHaptic, HapticMode } from '../../services/hapticService';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 import {
@@ -126,6 +130,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const { sections, activeId, selectSection } = useSettingsSectionNav(contentRef, [isOwner]);
 
   const [biometricSupported, setBiometricSupported] = useState(false);
+  const [passcodeReady, setPasscodeReady] = useState(() => hasConfiguredMasterPasscode());
   const [confirmClearAudit, setConfirmClearAudit] = useState(false);
   const [isClearingAudit, setIsClearingAudit] = useState(false);
   const [auditClearFeedback, setAuditClearFeedback] = useState<string | null>(null);
@@ -180,6 +185,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    return subscribeToSecuritySettings(() => {
+      setPasscodeReady(hasConfiguredMasterPasscode());
+    });
+  }, []);
 
   useEffect(() => {
     setShopNameInput(activeStore.name || '');
@@ -643,12 +654,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={!masterLockEnabled}
-              onClick={() => lockSecurity()}
+              disabled={!passcodeReady || !masterLockEnabled}
+              onClick={() => {
+                if (!passcodeReady || !masterLockEnabled) return;
+                lockSecurity();
+              }}
               className="min-h-[44px] px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/60 hover:bg-amber-100/80 dark:bg-amber-950/25 dark:hover:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <Lock className="w-4 h-4 shrink-0" />
-              <span className="truncate">{masterLockEnabled ? 'Lock Counter' : 'Lock is OFF'}</span>
+              <span className="truncate">
+                {!passcodeReady ? 'Set password first' : masterLockEnabled ? 'Lock Counter' : 'Lock is OFF'}
+              </span>
             </button>
 
             <button
@@ -670,15 +686,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             tone={masterLockEnabled ? 'emerald' : 'amber'}
             title="Master Password Lock"
             subtitle={
-              masterLockEnabled
+              !passcodeReady
+                ? 'Set a master password first. The counter stays open until then.'
+                : masterLockEnabled
                 ? 'ON — Require unlock after login or idle'
                 : 'OFF — Open app directly without lock screen'
             }
-            onClick={() => setMasterLockEnabled(!masterLockEnabled)}
+            onClick={() => {
+              if (!passcodeReady) {
+                onOpenChangePasscode();
+                return;
+              }
+              setMasterLockEnabled(!masterLockEnabled);
+            }}
             rightContent={
               <ToggleSwitch
-                checked={masterLockEnabled}
-                onChange={() => setMasterLockEnabled(!masterLockEnabled)}
+                checked={passcodeReady && masterLockEnabled}
+                onChange={() => {
+                  if (!passcodeReady) {
+                    onOpenChangePasscode();
+                    return;
+                  }
+                  setMasterLockEnabled(!masterLockEnabled);
+                }}
                 ariaLabel="Master Password Lock"
               />
             }

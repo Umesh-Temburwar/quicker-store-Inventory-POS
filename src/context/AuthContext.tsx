@@ -13,6 +13,7 @@ import {
   grantBiometricSecurityUnlock,
   syncMasterPasscodeHashFromCloud,
   isMasterLockEnabled,
+  hasConfiguredMasterPasscode,
   setMasterLockEnabled as persistMasterLockEnabled,
   getMasterUnlockMethod,
   setMasterUnlockMethod as persistMasterUnlockMethod,
@@ -399,6 +400,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const setMasterLockEnabled = useCallback((enabled: boolean) => {
+    if (enabled && !hasConfiguredMasterPasscode()) {
+      persistMasterLockEnabled(false);
+      setMasterLockEnabledState(false);
+      pendingUnlockVerifiedRef.current = false;
+      setIsSecurityUnlocked(true);
+      return;
+    }
     persistMasterLockEnabled(enabled);
     setMasterLockEnabledState(enabled);
     if (!enabled) {
