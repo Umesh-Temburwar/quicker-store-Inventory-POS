@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -22,15 +22,23 @@ import {
 import { Logo } from '../brand/Logo';
 import { SupportFormPanel } from '../Common/SupportSection';
 import { PricingSection } from './PricingSection';
+import type { SubscriptionPlanId, BillingCycle } from '../../config/subscriptionPlans';
 import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
 import { useTheme } from '../../context/ThemeContext';
+import { useReveal } from '../../hooks/useReveal';
+import { useScrollProgress } from '../../hooks/useScrollProgress';
 import type { LoginCopy } from './loginTranslations';
 
 interface PreLoginSectionsProps {
   copy: LoginCopy;
   onFocusLogin: () => void;
   onOpenSignUp?: () => void;
-  onSelectPlan?: (planSummary: string, isFree: boolean) => void;
+  onSelectPlan?: (
+    planSummary: string,
+    isFree: boolean,
+    planId: SubscriptionPlanId,
+    cycle: BillingCycle
+  ) => void;
   onOpenSupport?: () => void;
   onOpenAppDownload?: () => void;
   onBackToTop?: () => void;
@@ -66,97 +74,12 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
   const { brandTheme } = useTheme();
   const isMonoTheme = brandTheme === 'mono';
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const timelineRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const root = containerRef.current;
-    if (!root) return;
-    const sectionTargets = Array.from(root.querySelectorAll<HTMLElement>('[data-section-reveal]'));
-    const cardTargets = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
-    const allTargets = [...sectionTargets, ...cardTargets];
-    if (allTargets.length === 0) return;
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
-      allTargets.forEach((el) => el.classList.add('is-visible'));
-      return;
-    }
-
-    const scrollParent = root.closest('[class*="overflow-y-auto"]') as HTMLElement | null;
-
-    const revealSectionWithChildren = (sectionEl: HTMLElement) => {
-      sectionEl.classList.add('is-visible');
-      sectionEl.querySelectorAll<HTMLElement>('[data-reveal]').forEach((child) => {
-        child.classList.add('is-visible');
-      });
-    };
-
-    const revealVisibleInViewport = () => {
-      const vh = window.innerHeight || document.documentElement.clientHeight;
-      sectionTargets.forEach((sec) => {
-        if (sec.classList.contains('is-visible')) return;
-        const rect = sec.getBoundingClientRect();
-        if (rect.top <= vh - 24 && rect.bottom >= 0) {
-          revealSectionWithChildren(sec);
-        }
-      });
-      cardTargets.forEach((el) => {
-        if (el.classList.contains('is-visible')) return;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= vh + 20 && rect.bottom >= 0) {
-          el.classList.add('is-visible');
-        }
-      });
-    };
-
-    const sectionObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            revealSectionWithChildren(entry.target as HTMLElement);
-            sectionObserver.unobserve(entry.target);
-          }
-        });
-      },
-      {
-        root: scrollParent,
-        rootMargin: '0px 0px -48px 0px',
-        threshold: 0.04,
-      }
-    );
-
-    const cardObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            cardObserver.unobserve(entry.target);
-          }
-        });
-      },
-      {
-        root: scrollParent,
-        rootMargin: '0px 0px -30px 0px',
-        threshold: 0.04,
-      }
-    );
-
-    sectionTargets.forEach((sec) => sectionObserver.observe(sec));
-    cardTargets.forEach((el) => cardObserver.observe(el));
-    revealVisibleInViewport();
-
-    const onScroll = () => revealVisibleInViewport();
-    const targetScroller: EventTarget = scrollParent || window;
-    targetScroller.addEventListener('scroll', onScroll, { passive: true });
-
-    return () => {
-      sectionObserver.disconnect();
-      cardObserver.disconnect();
-      targetScroller.removeEventListener('scroll', onScroll);
-    };
-  }, []);
+  // Single shared IntersectionObserver engine for every section/card reveal.
+  useReveal(containerRef);
+  // Scroll progress for the workflow timeline connector draw-in.
+  useScrollProgress(timelineRef, 'element');
 
   const handleSignUpClick = () => {
     if (onOpenSignUp) {
@@ -211,7 +134,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
                 >
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                      className="reveal-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                       style={{
                         backgroundColor: 'rgb(var(--primary-rgb) / 0.12)',
                         color: 'var(--brand-primary)',
@@ -272,7 +195,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
                     src={item.image}
                     alt={item.title}
                     loading="lazy"
-                    className="w-full h-full object-cover object-center dark:brightness-90"
+                    className="reveal-img w-full h-full object-cover object-center dark:brightness-90"
                   />
                   <div
                     aria-hidden="true"
@@ -332,7 +255,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
                     src={card.image}
                     alt={card.title}
                     loading="lazy"
-                    className="w-full h-full object-cover object-center dark:brightness-90"
+                    className="reveal-img w-full h-full object-cover object-center dark:brightness-90"
                   />
                   <div
                     aria-hidden="true"
@@ -429,6 +352,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
       {/* 4.4 DAILY SEQUENCE (4-Step Timeline) */}
       <section
         id="how-it-works"
+        ref={timelineRef}
         data-section-reveal=""
         aria-labelledby="heading-workflow"
         className="section-reveal scroll-mt-20 bg-[var(--surface-1)] border-b border-[var(--border)] py-16 md:py-24"
@@ -465,7 +389,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
           <div className="hidden lg:block relative">
             <div
               aria-hidden="true"
-              className="absolute top-5 left-[12%] right-[12%] h-px bg-[var(--border)]"
+              className="timeline-line absolute top-5 left-[12%] right-[12%] h-px bg-[var(--border)]"
             />
             <ol className="grid grid-cols-4 gap-6 relative">
               {copy.workflowSteps.map((step, idx) => (
@@ -521,7 +445,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
           <ol className="sm:hidden relative pl-12 space-y-8">
             <span
               aria-hidden="true"
-              className="absolute left-5 top-2 bottom-2 w-px bg-[var(--border)]"
+              className="timeline-line-v absolute left-5 top-2 bottom-2 w-px bg-[var(--border)]"
             />
             {copy.workflowSteps.map((step, idx) => (
               <li
@@ -554,7 +478,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            <div data-reveal="" className="reveal-on-scroll lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <div data-reveal="" className="reveal-on-scroll reveal-slide-left lg:col-span-4 lg:sticky lg:top-24 space-y-4">
               <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--brand-primary)]">
                 {copy.securityEyebrow}
               </p>
@@ -594,7 +518,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
                     className="reveal-on-scroll rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 md:p-6 transition duration-150 hover:border-[var(--brand-primary)] hover:-translate-y-0.5 flex flex-col h-full space-y-3"
                   >
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                      className="reveal-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                       style={{
                         backgroundColor: 'rgb(var(--primary-rgb) / 0.12)',
                         color: 'var(--brand-primary)',
@@ -658,16 +582,9 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
 
       {/* 4.6A PLANS & DEMO INR PRICING (₹0 Free instant login + Paid Demo Checkout) */}
       <PricingSection
-        onSelectFreePlan={(planLabel) => {
+        onChoosePlan={(planId, cycle, isFree, summary) => {
           if (onSelectPlan) {
-            onSelectPlan(planLabel, true);
-          } else {
-            onFocusLogin();
-          }
-        }}
-        onCompleteDemoPayment={(planLabel) => {
-          if (onSelectPlan) {
-            onSelectPlan(planLabel, false);
+            onSelectPlan(summary, isFree, planId, cycle);
           } else {
             onFocusLogin();
           }
@@ -769,7 +686,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
       {/* 4.7 FOOTER (3 Columns + Bottom Bar, extra bottom clearance for mobile Support FAB) */}
       <footer
         data-section-reveal=""
-        className="section-reveal bg-[var(--surface-1)] pt-12 pb-24 sm:py-16"
+        className="section-reveal bg-[var(--surface-1)] pt-12 pb-24 sm:pt-16 sm:pb-24"
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-[var(--border)]">
@@ -904,6 +821,9 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[var(--fg-muted)]">
             <span>
               &copy; {CURRENT_YEAR} Quiker. {copy.footerRights}
+            </span>
+            <span className="text-center sm:text-left">
+              {copy.footerCredit}
             </span>
             <button
               type="button"

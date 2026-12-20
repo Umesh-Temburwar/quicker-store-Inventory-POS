@@ -64,6 +64,7 @@ import {
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 import { QLoader } from '../brand/QLoader';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { BillingSubscriptionSection } from './BillingSubscriptionSection';
 import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
 import { FileText, Info } from 'lucide-react';
 
@@ -819,6 +820,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
         </SettingSection>
         )}
+
+        {/* SECTION: BILLING & SUBSCRIPTION (OWNER ONLY — existing customers manage plans here) */}
+        <BillingSubscriptionSection />
 
         {/* SECTION 2: OFFLINE & CLOUD SYNC */}
         <SettingSection title="OFFLINE & CLOUD SYNC">

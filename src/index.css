@@ -481,7 +481,14 @@
 @layer base {
   html {
     scroll-padding-top: max(5rem, calc(72px + env(safe-area-inset-top)));
+    scroll-behavior: smooth;
     overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   /* Accessibility: Theme-aware focus indicators (inside @layer base so Tailwind focus-visible:outline-none works without double rings) */
@@ -857,34 +864,43 @@ button:not(:disabled):not([class*="fixed"]):active,
   backface-visibility: hidden;
 }
 
-/* Editorial Section-Wise & Card Scroll-Reveal Transitions */
-.section-reveal {
+/* Editorial Section-Wise & Card Scroll-Reveal Transitions.
+   Progressive enhancement: the hidden initial state only applies under `html.js`,
+   so the content stays visible when JavaScript is unavailable.
+   NOTE: motion uses the standalone `translate`/`scale` properties (not `transform`)
+   so Tailwind hover transforms such as `hover:-translate-y-0.5` still compose. */
+html.js .section-reveal {
   opacity: 0;
-  transform: translate3d(0, 28px, 0) scale(0.992);
+  translate: 0 28px;
+  scale: 0.992;
   transition:
     opacity 560ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+    translate 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, translate, scale;
 }
 
-.section-reveal.is-visible {
+html.js .section-reveal.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
+  translate: 0 0;
+  scale: 1;
+  will-change: auto;
 }
 
-.reveal-on-scroll {
+html.js .reveal-on-scroll {
   opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  translate: 0 18px;
   transition:
     opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+    translate 460ms cubic-bezier(0.22, 1, 0.36, 1);
   transition-delay: var(--reveal-delay, 0ms);
-  will-change: opacity, transform;
+  will-change: opacity, translate;
 }
 
-.reveal-on-scroll.is-visible {
+html.js .reveal-on-scroll.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  translate: 0 0;
+  will-change: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -902,7 +918,8 @@ button:not(:disabled):not([class*="fixed"]):active,
   .section-reveal,
   .reveal-on-scroll {
     opacity: 1 !important;
-    transform: none !important;
+    translate: none !important;
+    scale: none !important;
     transition: none !important;
   }
   button:not(:disabled):active,
@@ -910,6 +927,176 @@ button:not(:disabled):not([class*="fixed"]):active,
     transform: none !important;
   }
 }
+
+/* ============================================================================
+ * QUIKER — Hero on-load sequence (runs on mount, never on scroll).
+ * Transform/opacity only, easing cubic-bezier(.22, 1, .36, 1), 70ms stagger.
+ * ============================================================================ */
+@keyframes heroRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes heroCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes heroChipPop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.hero-rise {
+  animation: heroRiseIn 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(80ms + var(--i, 0) * 70ms);
+}
+
+.hero-card-in {
+  animation: heroCardIn 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 200ms;
+}
+
+.hero-line-item {
+  animation: heroRiseIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(300ms + var(--i, 0) * 90ms);
+}
+
+.hero-chip-pop {
+  animation: heroChipPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(560ms + var(--i, 0) * 90ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-rise,
+  .hero-card-in,
+  .hero-line-item,
+  .hero-chip-pop {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Very subtle hero parallax — desktop + no-preference only (spec 4.3.4) */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .hero-parallax-card {
+    transform: translate3d(0, calc(var(--p, 0) * -24px), 0);
+    will-change: transform;
+  }
+
+  .hero-parallax-glow {
+    transform: translate3d(0, calc(var(--p, 0) * 40px), 0);
+    will-change: transform;
+  }
+}
+
+/* Soft elevation under the sticky navbar once the page is scrolled (spec 2) */
+.nav-scrolled-shadow {
+  box-shadow: 0 8px 20px -14px rgb(0 0 0 / 0.25);
+}
+
+/* Page scroll progress bar (spec 4.3.1) */
+.page-scroll-progress {
+  transform: scaleX(var(--p, 0));
+  transform-origin: left center;
+}
+
+/* ============================================================================
+ * QUIKER — Per-section reveal extras (spec 4.3.5 – 4.3.10).
+ * Kept under `html.js` so nothing is hidden/dimmed without JavaScript.
+ * ============================================================================ */
+
+/* Icon tile settles from 0.9 -> 1 when its card reveals (modules / security). */
+.reveal-icon {
+  transform: none;
+}
+
+html.js .reveal-on-scroll .reveal-icon {
+  transform: scale(0.9);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.js .reveal-on-scroll.is-visible .reveal-icon {
+  transform: scale(1);
+}
+
+/* Card image settles from 1.06 -> 1 while the card enters (counter / guide). */
+html.js .reveal-img {
+  transform: scale(1.06);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.js .reveal-on-scroll.is-visible .reveal-img {
+  transform: scale(1);
+}
+
+/* Intro column slides in from the left instead of rising (security). */
+html.js .reveal-slide-left {
+  opacity: 0;
+  translate: -24px 0;
+  transition:
+    opacity 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.js .reveal-slide-left.is-visible {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Timeline connector draws with the section's own scroll progress (spec 4.3.7). */
+.timeline-line,
+.timeline-line-v {
+  transform: none;
+}
+
+html.js .timeline-line {
+  transform: scaleX(var(--p, 0));
+  transform-origin: left center;
+  will-change: transform;
+}
+
+html.js .timeline-line-v {
+  transform: scaleY(var(--p, 0));
+  transform-origin: top center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .reveal-on-scroll .reveal-icon,
+  html.js .reveal-img {
+    transform: none !important;
+    transition: none !important;
+  }
+  html.js .reveal-slide-left {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+  html.js .timeline-line,
+  html.js .timeline-line-v {
+    transform: none !important;
+  }
+}
+
 
 /* ============================================================================
  * QUIKER — Pure CSS/SVG Q Logo Loading Animation Keyframes

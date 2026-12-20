@@ -2,80 +2,32 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, CheckCircle2, CreditCard, ShieldCheck, Smartphone, Sparkles, X } from 'lucide-react';
 import { QLoader } from '../brand/QLoader';
+import {
+  PRICING_PLANS,
+  getPlanCycleTotal,
+  formatPlanPrice,
+  type PricingPlan,
+  type SubscriptionPlanId,
+  type BillingCycle,
+} from '../../config/subscriptionPlans';
 
-export interface PricingPlan {
-  id: 'free' | 'pro' | 'business';
-  name: string;
-  tagline: string;
-  monthlyPriceInr: number;
-  yearlyPriceInr: number;
-  badge?: string;
-  highlighted?: boolean;
-  ctaLabel: string;
-  features: string[];
-}
-
-export const PRICING_PLANS: readonly PricingPlan[] = [
-  {
-    id: 'free',
-    name: 'Starter Free',
-    tagline: 'Try Quiker at your counter with zero upfront cost.',
-    monthlyPriceInr: 0,
-    yearlyPriceInr: 0,
-    badge: 'Start Free',
-    ctaLabel: 'Continue Free & Sign In',
-    features: [
-      '1 Shop counter & single owner login',
-      'Up to 250 products with barcode scan',
-      'Thermal 58mm/80mm & A4 PDF receipts',
-      'Basic daily sales & cash/UPI summary',
-      'Local offline queue & cloud sync',
-    ],
-  },
-  {
-    id: 'pro',
-    name: 'Store Pro',
-    tagline: 'Built for busy dairy, kirana & supermarket counters.',
-    monthlyPriceInr: 499,
-    yearlyPriceInr: 399,
-    badge: 'Most Popular',
-    highlighted: true,
-    ctaLabel: 'Pay ₹499/mo (Demo)',
-    features: [
-      'Unlimited products, brands & categories',
-      'FEFO batch & expiry alerts (3–7 day warning)',
-      'Custom Worker IDs & Master Security PIN',
-      'Udhar Khata with 1-tap WhatsApp reminders',
-      'Damages, returns & net profit PDF reports',
-    ],
-  },
-  {
-    id: 'business',
-    name: 'Quick-Commerce Suite',
-    tagline: 'Full inventory ERP, online orders & rider dispatch.',
-    monthlyPriceInr: 999,
-    yearlyPriceInr: 799,
-    badge: 'Full ERP',
-    ctaLabel: 'Pay ₹999/mo (Demo)',
-    features: [
-      'Everything in Store Pro included',
-      'Live online orders with counter alarm',
-      'Rider dispatch & delivery slip printing',
-      'Supplier PDF / Tally bill import',
-      'Priority WhatsApp & phone helpdesk',
-    ],
-  },
-] as const;
+export { PRICING_PLANS };
+export type { PricingPlan };
 
 interface PricingSectionProps {
-  onSelectFreePlan: (planLabel: string) => void;
-  onCompleteDemoPayment: (planLabel: string, amountInr: number, receiptId: string) => void;
+  /**
+   * Reports the exact plan + billing cycle chosen on the landing page so the
+   * selection can be preserved across sign-up, sign-in and Google OAuth.
+   */
+  onChoosePlan: (
+    planId: SubscriptionPlanId,
+    cycle: BillingCycle,
+    isFree: boolean,
+    summary: string
+  ) => void;
 }
 
-export const PricingSection: React.FC<PricingSectionProps> = ({
-  onSelectFreePlan,
-  onCompleteDemoPayment,
-}) => {
+export const PricingSection: React.FC<PricingSectionProps> = ({ onChoosePlan }) => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlan | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card'>('upi');
@@ -87,8 +39,8 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
     billingCycle === 'monthly' ? plan.monthlyPriceInr : plan.yearlyPriceInr;
 
   const openCheckout = (plan: PricingPlan) => {
-    if (plan.monthlyPriceInr === 0) {
-      onSelectFreePlan(`${plan.name} (₹0/mo)`);
+    if (plan.monthlyPriceInr === 0 && plan.yearlyPriceInr === 0) {
+      onChoosePlan(plan.id, 'monthly', true, `${plan.name} (₹0/mo)`);
       return;
     }
     setDemoReceipt(null);
@@ -101,8 +53,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
     if (!checkoutPlan || isProcessing) return;
     setIsProcessing(true);
 
-    const baseAmount = getDisplayPrice(checkoutPlan);
-    const totalWithGst = Math.round(baseAmount * 1.18);
+    const totalWithGst = getPlanCycleTotal(checkoutPlan, billingCycle);
     const receiptId = `QKR-DEMO-${Math.floor(100000 + Math.random() * 900000)}`;
 
     window.setTimeout(() => {
@@ -117,10 +68,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
   const handleContinueAfterPay = () => {
     if (!demoReceipt || !checkoutPlan) return;
-    const summary = `${checkoutPlan.name} (Demo Paid ₹${demoReceipt.amount.toLocaleString('en-IN')})`;
+    const summary = `${checkoutPlan.name} · Demo Paid ${formatPlanPrice(demoReceipt.amount)}`;
+    const chosenPlanId = checkoutPlan.id;
+    const chosenCycle = billingCycle;
     setCheckoutPlan(null);
     setDemoReceipt(null);
-    onCompleteDemoPayment(summary, demoReceipt.amount, demoReceipt.id);
+    onChoosePlan(chosenPlanId, chosenCycle, false, summary);
   };
 
   return (

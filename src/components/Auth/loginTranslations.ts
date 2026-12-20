@@ -109,6 +109,7 @@ export interface LoginCopy {
   securityRules: Array<{ title: string; detail: string }>;
   footerPlatformTag: string;
   footerRights: string;
+  footerCredit: string;
   backToTop: string;
   notFound: {
     title: string;
@@ -347,6 +348,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     footerPlatformTag: 'Quiker • Inventory ERP & POS Billing Workspace',
     footerRights: 'All rights reserved.',
+    footerCredit: 'Designed & developed by AesthenixTech',
     backToTop: 'Back to Sign In',
     notFound: {
       title: "Looks like you're lost",
@@ -616,6 +618,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     footerPlatformTag: 'क्विकर इन्व्हेंटरी आणि POS • स्वतंत्र स्टोअर पार्टनर प्रणाली',
     footerRights: 'सर्व हक्क राखीव.',
+    footerCredit: 'AesthenixTech द्वारे डिझाइन व विकसित',
     backToTop: 'लॉगिनवर जा',
     notFound: {
       title: 'तुम्ही शोधत असलेले पान सापडले नाही',
@@ -885,6 +888,7 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     footerPlatformTag: 'क्विकर इन्वेंटरी एंड POS • स्वतंत्र स्टोर पार्टनर वर्कस्पेस',
     footerRights: 'सर्वाधिकार सुरक्षित।',
+    footerCredit: 'AesthenixTech द्वारा डिज़ाइन एवं विकसित',
     backToTop: 'ऊपर साइन इन पर जाएं',
     notFound: {
       title: 'लगता है आप गलत पेज पर आ गए हैं',

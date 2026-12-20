@@ -6,6 +6,7 @@ import { StoreProvider, useStore, VALID_APP_VIEWS, type AppView } from './contex
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
 import { LoginPage } from './components/Auth/LoginPage';
 import { BrandPreviewPage } from './components/brand/BrandPreviewPage';
@@ -70,6 +71,7 @@ const ImageHealthView = React.lazy(() => import('./components/Admin/ImageHealthV
 const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
 const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
+const ActivationCheckout = React.lazy(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
 
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
@@ -647,8 +649,15 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
 };
 
 const AppRoot: React.FC = () => {
-  const { user, isSecurityUnlocked, isLoading, confirmSecurityUnlock } = useAuth();
+  const { user, isSecurityUnlocked, isLoading, confirmSecurityUnlock, role, workerProfile } = useAuth();
+  const { needsCheckout, isLoading: isSubscriptionLoading, subscription } = useSubscription();
   const [isSplashComplete, setIsSplashComplete] = useState(false);
+
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
+  // Only owners can be blocked by the subscription checkout gate; workers inherit access.
+  const showCheckoutGate = userAccess.hasOwnerUiAccess && needsCheckout;
+  const awaitingSubscription =
+    userAccess.hasOwnerUiAccess && isSubscriptionLoading && !subscription;
 
   const [routeTick, setRouteTick] = useState(0);
   const [activeLegalModalDoc, setActiveLegalModalDoc] = useState<LegalDocKey | null>(null);
@@ -709,19 +718,31 @@ const AppRoot: React.FC = () => {
       !legalDocRoute) ||
     isUnknownHashRoute;
 
-  // Show Prominent Permission & Consent Disclosure popup once on first install / website visit
+  // Show the Permission & Consent disclosure popup once, AFTER the user signs in and enters the app
   useEffect(() => {
     if (firstRunCheckedRef.current) return;
-    if (!isSplashComplete || isBrandPreviewRoute || isLoaderPreviewRoute || legalDocRoute || isNotFoundRoute) return;
+    if (!isSplashComplete || !user || !isSecurityUnlocked) return;
+    if (showCheckoutGate || awaitingSubscription) return;
+    if (isBrandPreviewRoute || isLoaderPreviewRoute || legalDocRoute || isNotFoundRoute) return;
     firstRunCheckedRef.current = true;
 
     if (!getStoredPermissionsConsent()) {
       const timer = window.setTimeout(() => {
         setPermissionsModalState({ open: true, firstRun: true });
-      }, 280);
+      }, 320);
       return () => window.clearTimeout(timer);
     }
-  }, [isSplashComplete, isBrandPreviewRoute, isLoaderPreviewRoute, legalDocRoute, isNotFoundRoute]);
+  }, [
+    isSplashComplete,
+    user,
+    isSecurityUnlocked,
+    showCheckoutGate,
+    awaitingSubscription,
+    isBrandPreviewRoute,
+    isLoaderPreviewRoute,
+    legalDocRoute,
+    isNotFoundRoute,
+  ]);
 
   // Initialize native status bar and splash screen on startup
   useEffect(() => {
@@ -819,9 +840,17 @@ const AppRoot: React.FC = () => {
         ) : (
           <>
             {isSecurityUnlocked ? (
-              <div className="h-full w-full overflow-hidden">
-                <MainContent />
-              </div>
+              showCheckoutGate ? (
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Opening secure checkout" />}>
+                  <ActivationCheckout />
+                </Suspense>
+              ) : awaitingSubscription ? (
+                <QLoader variant="page" size="lg" label="Preparing your workspace" />
+              ) : (
+                <div className="h-full w-full overflow-hidden">
+                  <MainContent />
+                </div>
+              )
             ) : (
               /* Dedicated secure lock screen — main dashboard never renders underneath while locked */
               <MasterSecurityModal isOpen={true} onVerified={play} />
@@ -857,9 +886,11 @@ export function App() {
     <ThemeProvider>
       <LanguageProvider>
         <AuthProvider>
-          <StoreProvider>
-            <AppRoot />
-          </StoreProvider>
+          <SubscriptionProvider>
+            <StoreProvider>
+              <AppRoot />
+            </StoreProvider>
+          </SubscriptionProvider>
         </AuthProvider>
       </LanguageProvider>
     </ThemeProvider>

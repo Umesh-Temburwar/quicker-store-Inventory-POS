@@ -14,8 +14,10 @@ import {
   LandingNavbar,
   type LandingNavItem,
 } from './LandingNavbar';
-import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ListChecks, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ListChecks, ShieldCheck, Tag } from 'lucide-react';
 import { QLoader } from '../brand/QLoader';
+import { setPendingPlanChoice } from '../../services/subscriptionService';
+import { useScrollProgress } from '../../hooks/useScrollProgress';
 
 const NAV_ITEMS: LandingNavItem[] = [
   { id: 'modules', label: 'Modules', icon: LayoutGrid },
@@ -23,6 +25,7 @@ const NAV_ITEMS: LandingNavItem[] = [
   { id: 'inventory-instructions', label: 'Inventory Guide', icon: BookOpen },
   { id: 'how-it-works', label: 'Workflow', icon: ListChecks },
   { id: 'security', label: 'Security', icon: ShieldCheck },
+  { id: 'pricing', label: 'Pricing', icon: Tag },
 ];
 
 const LOGIN_LANG_STORAGE_KEY = 'quicker_login_lang';
@@ -78,6 +81,43 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [isScrolledPast80, setIsScrolledPast80] = useState(false);
   const scrollSpyIgnoreUntilRef = useRef<number>(0);
+
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const [heroNetTotal, setHeroNetTotal] = useState(0);
+
+  // Page progress bar + subtle hero parallax — one shared rAF-throttled listener.
+  useScrollProgress(progressBarRef, 'page');
+  useScrollProgress(heroSectionRef, 'element');
+
+  // Hero receipt: count NET TOTAL up from 0 once the card has settled (once only).
+  useEffect(() => {
+    const target = 1010;
+    if (typeof window === 'undefined') {
+      setHeroNetTotal(target);
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setHeroNetTotal(target);
+      return;
+    }
+    let raf = 0;
+    let startTs = 0;
+    const step = (ts: number) => {
+      if (!startTs) startTs = ts;
+      const t = Math.min(1, (ts - startTs) / 700);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setHeroNetTotal(Math.round(eased * target));
+      if (t < 1) raf = window.requestAnimationFrame(step);
+    };
+    const timer = window.setTimeout(() => {
+      raf = window.requestAnimationFrame(step);
+    }, 1000);
+    return () => {
+      window.clearTimeout(timer);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAuthModalOpen) return;
@@ -502,6 +542,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       } bg-[var(--bg)] text-[var(--fg)] transition-colors font-sans relative`}
     >
       {!embeddedPreview && (
+        <div
+          ref={progressBarRef}
+          aria-hidden="true"
+          className="page-scroll-progress fixed top-0 left-0 right-0 h-0.5 z-[70] bg-[var(--primary)] pointer-events-none"
+        />
+      )}
+
+      {!embeddedPreview && (
         <a
           href="#auth-form-card"
           onClick={(e) => {
@@ -534,108 +582,128 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         languages={LANGUAGE_OPTIONS}
         currentLanguage={loginLang}
         onChangeLanguage={(code) => handleLanguageChange(code as LoginLanguage)}
-        themeLabel={themeMeta.label}
-        themePrimaryColor={themeMeta.primary}
       />
 
       {/* 4.1 FULL-WIDTH HERO SECTION (No boxed card, subtle primary glow + faint dots) */}
       <main>
         <section
           id="hero-section"
+          ref={heroSectionRef}
           aria-labelledby="hero-heading"
-          className={`relative bg-[var(--surface-1)] border-b border-[var(--border)] overflow-hidden flex items-center ${
+          style={
             embeddedPreview
-              ? 'py-8 sm:py-10'
-              : 'pt-24 sm:pt-28 pb-12 md:pb-16 xl:pt-16 xl:pb-20'
+              ? undefined
+              : { minHeight: 'calc(100dvh - 3.5rem - env(safe-area-inset-top))' }
+          }
+          className={`relative bg-[var(--surface-1)] border-b border-[var(--border)] overflow-hidden flex items-center ${
+            embeddedPreview ? 'py-8 sm:py-10' : 'py-12 lg:py-16'
           }`}
         >
-          {/* Subtle decorative radial glow (8-12% primary) + faint dot pattern */}
+          {/* Subtle decorative radial glow (7% primary) + faint dot pattern */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
+            className="hero-parallax-glow pointer-events-none absolute -inset-y-16 inset-x-0"
             style={{
               backgroundImage:
-                'radial-gradient(ellipse 60% 55% at 78% 40%, rgb(var(--primary-rgb) / 0.10), transparent 70%), radial-gradient(var(--border) 1px, transparent 1px)',
+                'radial-gradient(ellipse 60% 55% at 78% 40%, rgb(var(--primary-rgb) / 0.07), transparent 70%), radial-gradient(var(--border) 1px, transparent 1px)',
               backgroundSize: '100% 100%, 24px 24px',
             }}
           />
 
           <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-              {/* LEFT: Hero Copy + CTAs (7 cols) */}
-              <div className="lg:col-span-7 space-y-6">
+              {/* LEFT: Hero Copy + CTAs (7 cols) — one vertical rhythm only */}
+              <div className="lg:col-span-7">
                 <div
-                  className="inline-flex items-center px-3 py-1.5 rounded-xl sm:rounded-full border border-[var(--border)] font-mono text-[11px] sm:text-xs font-semibold uppercase tracking-widest leading-snug text-[var(--brand-primary)]"
-                  style={{ backgroundColor: 'rgb(var(--primary-rgb) / 0.10)' }}
+                  className="hero-rise inline-flex min-h-8 items-center px-3 rounded-full border border-[var(--border)] font-mono text-xs font-semibold uppercase tracking-widest text-[var(--brand-primary)]"
+                  style={{ backgroundColor: 'rgb(var(--primary-rgb) / 0.10)', '--i': 0 } as React.CSSProperties}
                 >
                   {copy.heroEyebrow}
                 </div>
 
                 <h1
                   id="hero-heading"
-                  className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] text-[var(--fg)]"
+                  className="hero-rise mt-5 text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] text-balance max-w-[20ch] text-[var(--fg)]"
+                  style={{ '--i': 1 } as React.CSSProperties}
                 >
-                  {appMeta.tagline}
+                  {appMeta.tagline.replace(/-/g, '\u2011')}
                 </h1>
 
-                <p className="text-base sm:text-lg text-[var(--fg-muted)] leading-relaxed max-w-2xl">
+                <p
+                  className="hero-rise mt-5 text-lg text-[var(--fg-muted)] leading-relaxed max-w-[34rem] text-pretty"
+                  style={{ '--i': 2 } as React.CSSProperties}
+                >
                   {copy.heroSubtitle}
                 </p>
 
-                {/* Primary CTA Row (50/50 side-by-side on mobile phones, flex inline on sm+) */}
-                <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal('signin')}
-                    className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
-                    style={{
-                      backgroundColor: 'var(--primary)',
-                      color: 'var(--primary-fg)',
-                    }}
-                  >
-                    <span>{copy.tabSignIn}</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  </button>
+                {/* CTA group (2 rows max) */}
+                <div className="hero-rise mt-8" style={{ '--i': 3 } as React.CSSProperties}>
+                  <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('signin')}
+                      className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                      style={{
+                        backgroundColor: 'var(--primary)',
+                        color: 'var(--primary-fg)',
+                      }}
+                    >
+                      <span>{copy.tabSignIn}</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal('signup')}
-                    className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
-                  >
-                    <span>{copy.tabCreateAccount}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('signup')}
+                      className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                    >
+                      <span>{copy.tabCreateAccount}</span>
+                    </button>
+                  </div>
+
+                  {/* Row 2: Full-width Play Store & APK + Support link */}
+                  <div className="mt-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsAppDownloadOpen(true)}
+                      className="w-full sm:w-auto h-12 min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+                        <path fill="#00E676" d="M3.6 2.3L14.2 12 3.6 21.7c-.4-.3-.6-.8-.6-1.4V3.7c0-.6.2-1.1.6-1.4z" />
+                        <path fill="#00B0FF" d="M14.2 12l3.4-3.2L5.3 2c-.6-.3-1.2-.3-1.7.3L14.2 12z" />
+                        <path fill="#FF3D00" d="M17.6 15.2L14.2 12 3.6 21.7c.5.6 1.1.6 1.7.3l12.3-6.8z" />
+                        <path fill="#FFC400" d="M21 12c0 .6-.3 1.1-.9 1.4l-2.5 1.8L14.2 12l3.4-3.2 2.5 1.8c.6.3.9.8.9 1.4z" />
+                      </svg>
+                      <span>Play Store &amp; APK / Download App</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={scrollToSupport}
+                      className="w-full sm:w-auto h-12 min-h-[48px] px-4 rounded-xl text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-2)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                    >
+                      <Headset className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Support &amp; Help</span>
+                    </button>
+                  </div>
                 </div>
 
-                {/* Second Compact Row: Full-width Play Store & APK + Centered Support link */}
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsAppDownloadOpen(true)}
-                    className="w-full sm:w-auto h-12 min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
-                      <path fill="#00E676" d="M3.6 2.3L14.2 12 3.6 21.7c-.4-.3-.6-.8-.6-1.4V3.7c0-.6.2-1.1.6-1.4z" />
-                      <path fill="#00B0FF" d="M14.2 12l3.4-3.2L5.3 2c-.6-.3-1.2-.3-1.7.3L14.2 12z" />
-                      <path fill="#FF3D00" d="M17.6 15.2L14.2 12 3.6 21.7c.5.6 1.1.6 1.7.3l12.3-6.8z" />
-                      <path fill="#FFC400" d="M21 12c0 .6-.3 1.1-.9 1.4l-2.5 1.8L14.2 12l3.4-3.2 2.5 1.8c.6.3.9.8.9 1.4z" />
-                    </svg>
-                    <span>Play Store &amp; APK / Download App</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={scrollToSupport}
-                    className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-2)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
-                  >
-                    <Headset className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Support &amp; Help</span>
-                  </button>
+                {/* Proof line as 3 inline items with dot separators */}
+                <div
+                  className="hero-rise mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--fg-muted)]"
+                  style={{ '--i': 4 } as React.CSSProperties}
+                >
+                  {copy.photoFooterRight.split('•').map((part, idx) => (
+                    <React.Fragment key={idx}>
+                      {idx > 0 && (
+                        <span aria-hidden="true" className="text-[var(--border)]">
+                          •
+                        </span>
+                      )}
+                      <span>{part.trim()}</span>
+                    </React.Fragment>
+                  ))}
                 </div>
-
-                {/* Proof Line */}
-                <p className="text-sm text-[var(--fg-muted)]">
-                  {copy.photoFooterRight}
-                </p>
               </div>
 
               {/* RIGHT: Stylized POS Bill Mock Panel & Zero-Shift GPU-Sliding Auth Stage (5 cols) */}
@@ -648,9 +716,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       : 'opacity-100 translate-x-0'
                   }`}
                 >
-                  <div className="w-full relative py-3">
+                  <div className="hero-parallax-card w-full relative py-3">
                     {/* Overlapping Chip 1 (Top-left edge on sm+) */}
-                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 left-4 z-20">
+                    <div
+                      className="hero-chip-pop hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 left-4 z-20"
+                      style={{ '--i': 0 } as React.CSSProperties}
+                    >
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: 'var(--brand-primary)' }}
@@ -659,7 +730,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
 
                     {/* Overlapping Chip 2 (Top-right edge on sm+) */}
-                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 right-4 z-20">
+                    <div
+                      className="hero-chip-pop hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute top-0 right-4 z-20"
+                      style={{ '--i': 1 } as React.CSSProperties}
+                    >
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: 'var(--brand-primary)' }}
@@ -668,7 +742,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
 
                     {/* Main POS Bill Mock Card */}
-                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-5 md:px-6 pt-7 pb-7 space-y-5 relative z-10">
+                    <div className="hero-card-in rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-5 md:px-6 pt-7 pb-7 space-y-5 relative z-10">
                       <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--border)]">
                         <div>
                           <div className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
@@ -691,10 +765,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                       {/* 3 Bill Line Items */}
                       <div className="space-y-3">
-                        {BILL_ITEMS.map((item) => (
+                        {BILL_ITEMS.map((item, idx) => (
                           <div
                             key={item.name}
-                            className="flex items-center justify-between gap-3 text-sm"
+                            className="hero-line-item flex items-center justify-between gap-3 text-sm"
+                            style={{ '--i': idx } as React.CSSProperties}
                           >
                             <div className="min-w-0">
                               <div className="font-semibold text-[var(--fg)] truncate">
@@ -718,7 +793,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             Net Total
                           </div>
                           <div className="text-2xl font-bold text-[var(--fg)] tabular-nums">
-                            ₹1,010
+                            ₹{heroNetTotal.toLocaleString('en-IN')}
                           </div>
                         </div>
 
@@ -758,7 +833,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
 
                     {/* Overlapping Chip 3 (Bottom-right edge on sm+) */}
-                    <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute bottom-0 right-4 z-20">
+                    <div
+                      className="hero-chip-pop hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-1)] text-xs font-semibold text-[var(--fg)] shadow-sm absolute bottom-0 right-4 z-20"
+                      style={{ '--i': 2 } as React.CSSProperties}
+                    >
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: 'var(--brand-primary)' }}
@@ -1426,7 +1504,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               window.scrollTo({ top: 0, behavior: getScrollBehavior() });
             }
           }}
-          onSelectPlan={(planSummary, isFree) => {
+          onSelectPlan={(planSummary, isFree, planId, cycle) => {
+            setPendingPlanChoice({ planId, cycle });
             setSelectedPlanNotice(
               isFree
                 ? `${planSummary} selected — Sign in or create your free store workspace to start.`

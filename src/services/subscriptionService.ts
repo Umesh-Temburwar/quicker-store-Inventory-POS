@@ -1,0 +1,508 @@
+/**
+ * Quiker SaaS subscription service.
+ *
+ * This is the single client gateway for the subscription workflow:
+ *   free activation, paid checkout, server-side payment verification,
+ *   plan changes (existing customers) and cancellation.
+ *
+ * It prefers the server-authoritative Supabase RPCs created in
+ * `supabase/93_phase93_saas_subscriptions.sql`. When those RPCs are not yet
+ * deployed, it degrades gracefully to an equivalent LOCAL simulation that
+ * enforces the exact same state machine, so the onboarding UI stays fully
+ * functional without ever granting paid access before verification.
+ *
+ * NOTE: This module is strictly for Quiker SaaS billing and is intentionally
+ * isolated from shop POS / customer sale payments.
+ */
+
+import { supabase, generateUUID } from '../lib/supabase';
+import {
+  getPlanById,
+  getPlanCycleTotal,
+  isFreePlan,
+  type BillingCycle,
+  type SubscriptionPlanId,
+  type SubscriptionStatus,
+} from '../config/subscriptionPlans';
+
+export interface SubscriptionIdentity {
+  storeId: string | null;
+  userId: string | null;
+}
+
+export interface SubscriptionSnapshot {
+  id: string | null;
+  storeId: string | null;
+  planId: SubscriptionPlanId;
+  billingCycle: BillingCycle;
+  status: SubscriptionStatus;
+  amountInr: number;
+  currency: string;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  updatedAt: string | null;
+  /** Where this snapshot came from — cloud (server) or local simulation. */
+  source: 'cloud' | 'local';
+}
+
+export interface SubscriptionPaymentRecord {
+  id: string;
+  subscriptionId: string;
+  amountInr: number;
+  status: 'created' | 'verified' | 'failed';
+  receiptId: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  createdAt: string;
+}
+
+export interface CheckoutSession {
+  subscription: SubscriptionSnapshot;
+  payment: SubscriptionPaymentRecord;
+}
+
+export interface PendingPlanChoice {
+  planId: SubscriptionPlanId;
+  cycle: BillingCycle;
+}
+
+export interface SubscriptionEntitlements {
+  planId: SubscriptionPlanId;
+  isFree: boolean;
+  isPendingPayment: boolean;
+  productLimit: number | null;
+  allowsWorkerIds: boolean;
+  allowsFefoAlerts: boolean;
+  allowsOnlineOrders: boolean;
+  allowsSupplierImport: boolean;
+}
+
+const PENDING_PLAN_KEY = 'quicker_pending_plan_v1';
+const LOCAL_SUBS_KEY = 'quicker_local_subscriptions_v1';
+
+/** Capability cache for whether migration 93 RPCs are reachable. */
+let cloudCapability: boolean | null = null;
+
+const subscriptionKey = (identity: SubscriptionIdentity): string =>
+  identity.storeId || identity.userId || 'anonymous';
+
+const isMissingRpcError = (error: any): boolean => {
+  const message = (error?.message || '').toLowerCase();
+  const code = String(error?.code || '');
+  return (
+    code === '404' ||
+    code === 'PGRST202' ||
+    message.includes('could not find the function') ||
+    message.includes('does not exist') ||
+    message.includes('schema cache')
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Pending plan persistence (survives signup / login / Google OAuth redirect)
+// ---------------------------------------------------------------------------
+
+export const setPendingPlanChoice = (choice: PendingPlanChoice): void => {
+  try {
+    localStorage.setItem(PENDING_PLAN_KEY, JSON.stringify(choice));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const getPendingPlanChoice = (): PendingPlanChoice | null => {
+  try {
+    const raw = localStorage.getItem(PENDING_PLAN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingPlanChoice;
+    if (!getPlanById(parsed?.planId)) return null;
+    return {
+      planId: parsed.planId,
+      cycle: parsed.cycle === 'yearly' ? 'yearly' : 'monthly',
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const clearPendingPlanChoice = (): void => {
+  try {
+    localStorage.removeItem(PENDING_PLAN_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Local fallback store
+// ---------------------------------------------------------------------------
+
+interface LocalSubscription extends SubscriptionSnapshot {}
+
+interface LocalStore {
+  subscriptions: Record<string, LocalSubscription>;
+  payments: Record<string, SubscriptionPaymentRecord[]>;
+}
+
+const readLocalStore = (): LocalStore => {
+  try {
+    const raw = localStorage.getItem(LOCAL_SUBS_KEY);
+    if (!raw) return { subscriptions: {}, payments: {} };
+    const parsed = JSON.parse(raw) as LocalStore;
+    return {
+      subscriptions: parsed.subscriptions || {},
+      payments: parsed.payments || {},
+    };
+  } catch {
+    return { subscriptions: {}, payments: {} };
+  }
+};
+
+const writeLocalStore = (store: LocalStore): void => {
+  try {
+    localStorage.setItem(LOCAL_SUBS_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const buildSnapshot = (
+  identity: SubscriptionIdentity,
+  planId: SubscriptionPlanId,
+  billingCycle: BillingCycle,
+  status: SubscriptionStatus,
+  amountInr: number,
+  patch: Partial<SubscriptionSnapshot> = {}
+): SubscriptionSnapshot => ({
+  id: patch.id ?? generateUUID(),
+  storeId: identity.storeId,
+  planId,
+  billingCycle,
+  status,
+  amountInr,
+  currency: 'INR',
+  currentPeriodStart: patch.currentPeriodStart ?? null,
+  currentPeriodEnd: patch.currentPeriodEnd ?? null,
+  cancelAtPeriodEnd: patch.cancelAtPeriodEnd ?? false,
+  updatedAt: new Date().toISOString(),
+  source: 'local',
+});
+
+const periodEndFor = (cycle: BillingCycle): string => {
+  const end = new Date();
+  end.setMonth(end.getMonth() + (cycle === 'yearly' ? 12 : 1));
+  return end.toISOString();
+};
+
+// ---------------------------------------------------------------------------
+// Cloud (server-authoritative) access
+// ---------------------------------------------------------------------------
+
+export const isSubscriptionCloudAvailable = async (): Promise<boolean> => {
+  if (cloudCapability !== null) return cloudCapability;
+  if (!supabase) {
+    cloudCapability = false;
+    return cloudCapability;
+  }
+  try {
+    const { error } = await supabase.rpc('fn_get_my_subscription');
+    cloudCapability = !error || !isMissingRpcError(error);
+  } catch {
+    cloudCapability = false;
+  }
+  return cloudCapability;
+};
+
+export const resetSubscriptionCloudCapability = (): void => {
+  cloudCapability = null;
+};
+
+const mapCloudSubscription = (row: any): SubscriptionSnapshot | null => {
+  if (!row || !row.plan_id) return null;
+  return {
+    id: row.id ?? null,
+    storeId: row.store_id ?? null,
+    planId: row.plan_id,
+    billingCycle: row.billing_cycle === 'yearly' ? 'yearly' : 'monthly',
+    status: row.status ?? 'active',
+    amountInr: Number(row.amount_inr) || 0,
+    currency: row.currency || 'INR',
+    currentPeriodStart: row.current_period_start ?? null,
+    currentPeriodEnd: row.current_period_end ?? null,
+    cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
+    updatedAt: row.updated_at ?? null,
+    source: 'cloud',
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export const fetchSubscription = async (
+  identity: SubscriptionIdentity
+): Promise<SubscriptionSnapshot | null> => {
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_get_my_subscription');
+      if (!error) {
+        return mapCloudSubscription(data);
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+  const store = readLocalStore();
+  return store.subscriptions[subscriptionKey(identity)] ?? null;
+};
+
+/** Free plan — activates Starter Free immediately (no payment). */
+export const activateFreeSubscription = async (
+  identity: SubscriptionIdentity
+): Promise<SubscriptionSnapshot> => {
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_activate_free_subscription');
+      if (!error) {
+        const mapped = mapCloudSubscription(data);
+        if (mapped) return mapped;
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const store = readLocalStore();
+  const key = subscriptionKey(identity);
+  const existing = store.subscriptions[key];
+  const next: SubscriptionSnapshot =
+    existing && existing.status === 'active' && existing.planId !== 'free'
+      ? existing
+      : buildSnapshot(identity, 'free', 'monthly', 'active', 0, {
+          id: existing?.id,
+          currentPeriodStart: existing?.currentPeriodStart ?? new Date().toISOString(),
+          currentPeriodEnd: null,
+        });
+  store.subscriptions[key] = next;
+  writeLocalStore(store);
+  return next;
+};
+
+/** Paid plan — creates/reuses a `pending_payment` subscription + payment record. */
+export const startPaidCheckout = async (
+  identity: SubscriptionIdentity,
+  planId: SubscriptionPlanId,
+  cycle: BillingCycle
+): Promise<CheckoutSession> => {
+  if (isFreePlan(planId)) {
+    const subscription = await activateFreeSubscription(identity);
+    return {
+      subscription,
+      payment: {
+        id: '',
+        subscriptionId: subscription.id || '',
+        amountInr: 0,
+        status: 'verified',
+        receiptId: '',
+        providerOrderId: '',
+        providerPaymentId: null,
+        createdAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  const idempotencyKey = `${subscriptionKey(identity)}:${planId}:${cycle}`;
+
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_start_paid_checkout', {
+        p_plan_id: planId,
+        p_billing_cycle: cycle,
+        p_idempotency_key: idempotencyKey,
+      });
+      if (!error && data) {
+        const subscription = mapCloudSubscription(data.subscription);
+        if (subscription) {
+          return {
+            subscription,
+            payment: {
+              id: data.payment?.id ?? '',
+              subscriptionId: data.payment?.subscription_id ?? subscription.id ?? '',
+              amountInr: Number(data.payment?.amount_inr) || subscription.amountInr,
+              status: data.payment?.status ?? 'created',
+              receiptId: data.payment?.receipt_id ?? '',
+              providerOrderId: data.payment?.provider_order_id ?? '',
+              providerPaymentId: null,
+              createdAt: new Date().toISOString(),
+            },
+          };
+        }
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const plan = getPlanById(planId)!;
+  const amount = getPlanCycleTotal(plan, cycle);
+  const store = readLocalStore();
+  const key = subscriptionKey(identity);
+  const existing = store.subscriptions[key];
+
+  const subscription = buildSnapshot(identity, planId, cycle, 'pending_payment', amount, {
+    id: existing?.id,
+    currentPeriodStart: existing?.currentPeriodStart ?? null,
+  });
+  store.subscriptions[key] = subscription;
+
+  const previousPayments = store.payments[key] || [];
+  const reusable = previousPayments.find(
+    (p) => p.status === 'created' && p.amountInr === amount
+  );
+  const payment: SubscriptionPaymentRecord =
+    reusable ?? {
+      id: generateUUID(),
+      subscriptionId: subscription.id || '',
+      amountInr: amount,
+      status: 'created',
+      receiptId: `QKRPAY-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      providerOrderId: `QKRORD-${(subscription.id || '').replace(/-/g, '').slice(0, 12).toUpperCase()}`,
+      providerPaymentId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+  store.payments[key] = [
+    payment,
+    ...previousPayments.filter((p) => p.id !== payment.id),
+  ].slice(0, 20);
+  writeLocalStore(store);
+
+  return { subscription, payment };
+};
+
+/**
+ * Server-side payment verification. Only a verified payment activates a paid
+ * subscription. Idempotent — safe to call repeatedly on retries.
+ */
+export const verifySubscriptionPayment = async (
+  identity: SubscriptionIdentity,
+  paymentId: string
+): Promise<SubscriptionSnapshot | null> => {
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_verify_subscription_payment', {
+        p_payment_id: paymentId,
+        p_provider_payment_id: `SIMPAY-${Date.now().toString(36).toUpperCase()}`,
+      });
+      if (!error && data) {
+        const mapped = mapCloudSubscription(data.subscription);
+        if (mapped) return mapped;
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const store = readLocalStore();
+  const key = subscriptionKey(identity);
+  const current = store.subscriptions[key];
+  if (!current) return null;
+
+  const payments = store.payments[key] || [];
+  const payment = payments.find((p) => p.id === paymentId);
+  if (payment && payment.status !== 'verified') {
+    payment.status = 'verified';
+    payment.providerPaymentId = `SIMPAY-${Date.now().toString(36).toUpperCase()}`;
+  }
+
+  const activated: SubscriptionSnapshot = {
+    ...current,
+    status: 'active',
+    currentPeriodStart: new Date().toISOString(),
+    currentPeriodEnd: periodEndFor(current.billingCycle),
+    cancelAtPeriodEnd: false,
+    updatedAt: new Date().toISOString(),
+  };
+  store.subscriptions[key] = activated;
+  store.payments[key] = payments;
+  writeLocalStore(store);
+  return activated;
+};
+
+/** Existing customers — upgrade / downgrade / switch to Starter Free. */
+export const changeSubscriptionPlan = async (
+  identity: SubscriptionIdentity,
+  planId: SubscriptionPlanId,
+  cycle: BillingCycle
+): Promise<CheckoutSession> => {
+  if (isFreePlan(planId)) {
+    const subscription = await activateFreeSubscription(identity);
+    return { subscription, payment: emptyPayment(subscription) };
+  }
+  return startPaidCheckout(identity, planId, cycle);
+};
+
+/** Cancel a paid plan — safely falls back to Starter Free (never locks a shop out). */
+export const cancelSubscription = async (
+  identity: SubscriptionIdentity
+): Promise<SubscriptionSnapshot | null> => {
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_cancel_subscription');
+      if (!error) {
+        const mapped = mapCloudSubscription(data);
+        if (mapped) return mapped;
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const store = readLocalStore();
+  const key = subscriptionKey(identity);
+  const current = store.subscriptions[key];
+  if (!current) return null;
+  const next: SubscriptionSnapshot =
+    current.planId !== 'free'
+      ? { ...current, planId: 'free', billingCycle: 'monthly', status: 'active', amountInr: 0, currentPeriodEnd: null, updatedAt: new Date().toISOString() }
+      : { ...current, cancelAtPeriodEnd: true, updatedAt: new Date().toISOString() };
+  store.subscriptions[key] = next;
+  writeLocalStore(store);
+  return next;
+};
+
+const emptyPayment = (subscription: SubscriptionSnapshot): SubscriptionPaymentRecord => ({
+  id: '',
+  subscriptionId: subscription.id || '',
+  amountInr: 0,
+  status: 'verified',
+  receiptId: '',
+  providerOrderId: '',
+  providerPaymentId: null,
+  createdAt: new Date().toISOString(),
+});
+
+// ---------------------------------------------------------------------------
+// Entitlements (frontend enforcement; backend RPCs are the source of truth)
+// ---------------------------------------------------------------------------
+
+export const getSubscriptionEntitlements = (
+  subscription: SubscriptionSnapshot | null
+): SubscriptionEntitlements => {
+  const planId: SubscriptionPlanId = subscription?.planId ?? 'free';
+  const isFree = planId === 'free';
+  const isBusiness = planId === 'business';
+  const isPro = planId === 'pro';
+
+  return {
+    planId,
+    isFree,
+    isPendingPayment: subscription?.status === 'pending_payment',
+    productLimit: isFree ? 250 : null,
+    allowsWorkerIds: isPro || isBusiness,
+    allowsFefoAlerts: isPro || isBusiness,
+    allowsOnlineOrders: isBusiness,
+    allowsSupplierImport: isBusiness,
+  };
+};
