@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
 import {
   supabase,
   isInvalidRefreshTokenError,
@@ -31,7 +31,8 @@ import {
   persistProfileAvatarUrl,
   syncProfileAvatarsFromCloud
 } from '../lib/profilePhotoService';
-import { QUICKER_STORE_LOGO_SVG_DATA_URI as defaultOwnerAvatar } from '../assets/logoBase64';
+import { buildQuikerAvatarDataUri } from '../assets/logoBase64';
+import { useTheme } from './ThemeContext';
 import {
   resolveWorkerLoginIdentifier,
   normalizePermissions,
@@ -157,6 +158,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   );
   const pendingUnlockVerifiedRef = useRef<boolean>(false);
   const [workerProfile, setWorkerProfile] = useState<WorkerSessionProfile | null>(null);
+
+  // Default profile photo = Quiker logo, repainted with the active brand theme
+  // colours so a user without an uploaded photo still matches the theme.
+  const { themeMeta } = useTheme();
+  const defaultOwnerAvatar = useMemo(
+    () => buildQuikerAvatarDataUri(themeMeta.primary, themeMeta.accent),
+    [themeMeta.primary, themeMeta.accent]
+  );
   // Tracks whether a genuine Supabase cloud session was active in this tab
   const hadCloudSessionRef = useRef<boolean>(false);
   // Single-flight circuit breaker to prevent infinite refresh/recovery loops

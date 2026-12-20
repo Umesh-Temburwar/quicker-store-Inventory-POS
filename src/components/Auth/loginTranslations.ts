@@ -270,21 +270,21 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     photosSubtitle: 'Real counter workflows built for high-speed retail and dairy operations.',
     photos: [
       {
-        image: '/prelogin/hero-counter.jpg',
+        image: '/prelogin/hero-counter_1.jpg',
         caption: '01 / Counter POS',
         title: 'Fast Checkout & Custom Shop Invoices',
         detail:
           'Configure your shop name, logo, GSTIN, FSSAI number, and UPI ID in Settings so every printed receipt and PDF matches your shop identity.',
       },
       {
-        image: '/prelogin/barcode-fefo.jpg',
+        image: '/prelogin/barcode-fefo_1.jpg',
         caption: '02 / Shelf & Batch Intake',
         title: 'Mobile Camera Barcode & Expiry Check',
         detail:
           'Verify stock quantities, batch numbers, and expiry dates directly in the aisle without going back to the billing desk.',
       },
       {
-        image: '/prelogin/express-dispatch.jpg',
+        image: '/prelogin/express-dispatch_1.jpg',
         caption: '03 / Express Online Dispatch',
         title: 'Packed & Ready for Rider Pickup',
         detail:
@@ -540,21 +540,21 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     photosSubtitle: 'वेगवान रिटेल आणि डेअरी काउंटर्ससाठी तयार केलेली प्रणाली.',
     photos: [
       {
-        image: '/prelogin/hero-counter.jpg',
+        image: '/prelogin/hero-counter_1.jpg',
         caption: '01 / काउंटर POS',
         title: 'जलद बिलिंग आणि तुमच्या ब्रँडचे इनव्हॉइस',
         detail:
           'सेटिंग्जमध्ये दुकानाचे नाव, लोगो, GSTIN, FSSAI आणि UPI ID सेव्ह करा जेणेकरून प्रत्येक बिलावर तुमचा ब्रँड दिसेल.',
       },
       {
-        image: '/prelogin/barcode-fefo.jpg',
+        image: '/prelogin/barcode-fefo_1.jpg',
         caption: '02 / शेल्फ व बॅच तपासणी',
         title: 'मोबाईल कॅमेरा बारकोड व एक्सपायरी चेक',
         detail:
           'काउंटरवर न जाता रॅकजवळच स्टॉकची संख्या, बॅच क्रमांक आणि एक्सपायरी तारीख त्वरित तपासा.',
       },
       {
-        image: '/prelogin/express-dispatch.jpg',
+        image: '/prelogin/express-dispatch_1.jpg',
         caption: '03 / जलद ऑनलाइन डिलिव्हरी',
         title: 'पॅकिंग व रायडर पिकअप ट्रॅकिंग',
         detail:
@@ -810,21 +810,21 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     photosSubtitle: 'तेज़ रिटेल और डेयरी काउंटर्स के लिए तैयार वास्तविक कार्यप्रणाली।',
     photos: [
       {
-        image: '/prelogin/hero-counter.jpg',
+        image: '/prelogin/hero-counter_1.jpg',
         caption: '01 / काउंटर POS',
         title: 'तेज़ चेकआउट और आपकी दुकान के इनवॉइस',
         detail:
           'सेटिंग्स में अपनी दुकान का नाम, लोगो, GSTIN, FSSAI नंबर और UPI ID सेट करें ताकि हर रसीद और PDF पर आपका ब्रांड दिखे।',
       },
       {
-        image: '/prelogin/barcode-fefo.jpg',
+        image: '/prelogin/barcode-fefo_1.jpg',
         caption: '02 / शेल्फ व बैच जांच',
         title: 'मोबाइल कैमरा बारकोड और एक्सपायरी चेक',
         detail:
           'बिलिंग डेस्क पर वापस गए बिना सीधे रैक के पास स्टॉक मात्रा, बैच नंबर और एक्सपायरी तारीख जांचें।',
       },
       {
-        image: '/prelogin/express-dispatch.jpg',
+        image: '/prelogin/express-dispatch_1.jpg',
         caption: '03 / एक्सप्रेस ऑनलाइन डिस्पैच',
         title: 'पैक किया हुआ और राइडर पिकअप के लिए तैयार',
         detail:

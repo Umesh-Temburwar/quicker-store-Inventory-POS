@@ -7,7 +7,9 @@ import { useEffect, type RefObject } from 'react';
  * `[data-reveal]` element inside `rootRef`, so the whole page only ever pays for
  * two observers regardless of how many sections/cards exist.
  *
- * - Each target reveals ONCE (it is unobserved as soon as it fires).
+ * - Reveal REPEATS: an element fades in when it enters the viewport and fades
+ *   back out once it leaves, so scrolling down *and* up re-plays the animation
+ *   (including the card image/icon settle) instead of firing only once.
  * - Elements already inside the viewport on mount — or reached through a hash jump
  *   such as `/#security` — are revealed immediately, so no section is ever blank.
  * - `prefers-reduced-motion: reduce` shows everything instantly (no movement).
@@ -36,75 +38,41 @@ export function useReveal<T extends HTMLElement>(rootRef: RefObject<T | null>): 
 
     const scrollParent = root.closest('[class*="overflow-y-auto"]') as HTMLElement | null;
 
-    const revealSectionWithChildren = (sectionEl: HTMLElement) => {
-      sectionEl.classList.add('is-visible');
-      sectionEl.querySelectorAll<HTMLElement>('[data-reveal]').forEach((child) => {
-        child.classList.add('is-visible');
-      });
-    };
-
-    const revealVisibleInViewport = () => {
-      const vh = window.innerHeight || document.documentElement.clientHeight;
-      sectionTargets.forEach((sec) => {
-        if (sec.classList.contains('is-visible')) return;
-        const rect = sec.getBoundingClientRect();
-        if (rect.top <= vh - 24 && rect.bottom >= 0) {
-          revealSectionWithChildren(sec);
-        }
-      });
-      cardTargets.forEach((el) => {
-        if (el.classList.contains('is-visible')) return;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= vh + 20 && rect.bottom >= 0) {
-          el.classList.add('is-visible');
-        }
-      });
-    };
-
+    // Sections and their cards are observed independently. `threshold: 0` (any
+    // overlap) keeps very tall sections working — a ratio-based threshold would
+    // never be met by a section taller than the viewport, leaving it blank.
     const sectionObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            revealSectionWithChildren(entry.target as HTMLElement);
-            sectionObserver.unobserve(entry.target);
-          }
+          entry.target.classList.toggle('is-visible', entry.isIntersecting);
         });
       },
       {
         root: scrollParent,
         rootMargin: '0px 0px -48px 0px',
-        threshold: 0.04,
+        threshold: 0,
       }
     );
 
     const cardObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            cardObserver.unobserve(entry.target);
-          }
+          entry.target.classList.toggle('is-visible', entry.isIntersecting);
         });
       },
       {
         root: scrollParent,
         rootMargin: '0px 0px -30px 0px',
-        threshold: 0.04,
+        threshold: 0,
       }
     );
 
     sectionTargets.forEach((sec) => sectionObserver.observe(sec));
     cardTargets.forEach((el) => cardObserver.observe(el));
-    revealVisibleInViewport();
-
-    const onScroll = () => revealVisibleInViewport();
-    const targetScroller: EventTarget = scrollParent || window;
-    targetScroller.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
       sectionObserver.disconnect();
       cardObserver.disconnect();
-      targetScroller.removeEventListener('scroll', onScroll);
     };
   }, [rootRef]);
 }

@@ -70,6 +70,7 @@ const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImpo
 const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
 const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
 const ActivationCheckout = React.lazy(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
+const BillingSubscriptionView = React.lazy(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
 
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
@@ -485,6 +486,8 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
               {activeView === 'expenses' && canAccessView('expenses', userAccess) && <ExpenseTracker />}
 
               {activeView === 'analytics' && canAccessView('analytics', userAccess) && <ProfitReport />}
+
+              {activeView === 'billing' && canAccessView('billing', userAccess) && <BillingSubscriptionView />}
 
               {activeView === 'returns' && canAccessView('returns', userAccess) && (
                 <ReturnsTracker

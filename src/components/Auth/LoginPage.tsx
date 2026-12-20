@@ -724,6 +724,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </div>
                 </div>
 
+                {/* Visible "Skip to login form" shortcut (straight to the Sign In form) */}
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signin')}
+                  className="hero-rise mt-4 inline-flex items-center gap-1.5 rounded text-sm font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                  style={{ '--i': 4 } as React.CSSProperties}
+                >
+                  <span>{copy.skipToLogin}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+
                 {/* Proof line as 3 inline items with dot separators */}
                 <div
                   className="hero-rise mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--fg-muted)]"

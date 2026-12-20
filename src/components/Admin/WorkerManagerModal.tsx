@@ -107,34 +107,39 @@ const buildWorkerWhatsAppMessage = (payload: WorkerSharePayload): string => {
     ? PERMISSION_META.filter((m) => payload.permissions?.[m.key]).map((m) => m.label)
     : [];
 
+  const roleLine = `${payload.role}${payload.counterName ? ` (${payload.counterName})` : ''}`;
+  const passwordLine = payload.password ? payload.password : 'Use your assigned password';
+  const masterPinLine = payload.masterPin
+    ? payload.masterPin
+    : payload.masterPinConfigured
+    ? 'Required at lock screen (contact Shop Owner if forgotten)'
+    : 'Set up on first login when prompted';
+
   const lines = [
-    `${payload.storeName} (${payload.storeCode})`,
-    `Staff Counter Login & Access Credentials`,
-    `----------------------------------------`,
+    `*${payload.storeName}* (${payload.storeCode})`,
+    `_Staff Counter Login & Access Credentials_`,
+    ``,
     `Hello ${payload.fullName},`,
-    `Please find your authorized portal access details below:`,
+    `Your authorized portal access is ready. Please find the details below.`,
     ``,
-    `Portal Link        : ${portalUrl}`,
-    `Worker ID          : ${payload.workerCode}`,
-    `Username           : ${payload.username}`,
-    ...(payload.loginEmail ? [`Login Email        : ${payload.loginEmail}`] : []),
-    `Assigned Role      : ${payload.role}${payload.counterName ? ` (${payload.counterName})` : ''}`,
-    `Login Password     : ${payload.password ? payload.password : 'Use your assigned password'}`,
-    `Master PIN         : ${
-      payload.masterPin
-        ? payload.masterPin
-        : payload.masterPinConfigured
-        ? 'Required at lock screen (contact Shop Owner if forgotten)'
-        : 'Set up on first login when prompted'
-    }`,
-    ...(enabledModules.length > 0 ? [`Authorized Modules : ${enabledModules.join(', ')}`] : []),
+    `*Login Details*`,
+    `• Portal Link: ${portalUrl}`,
+    `• Worker ID: ${payload.workerCode}`,
+    `• Username: ${payload.username}`,
+    ...(payload.loginEmail ? [`• Login Email: ${payload.loginEmail}`] : []),
+    `• Assigned Role: ${roleLine}`,
+    `• Login Password: ${passwordLine}`,
+    `• Master PIN: ${masterPinLine}`,
+    ...(enabledModules.length > 0
+      ? [``, `*Authorized Modules*`, `${enabledModules.join(', ')}`]
+      : []),
     ``,
-    `How to Sign In:`,
+    `*How to Sign In*`,
     `1. Open ${portalUrl}`,
-    `2. Sign in using Worker ID (${payload.workerCode}) or Username (${payload.username}) with your Login Password.`,
+    `2. Sign in with Worker ID (${payload.workerCode}) or Username (${payload.username}) and your Login Password.`,
     `3. Enter your Master Security PIN to unlock the counter.`,
     ``,
-    `Please keep these credentials confidential.`,
+    `_Please keep these credentials confidential and do not share them._`,
   ];
 
   return lines.join('\n');

@@ -36,7 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenHelp,
   onOpenAppDownload,
 }) => {
-  const { user, role, workerProfile, signOut, avatarUrl, hasCustomAvatar } = useAuth();
+  const { user, role, workerProfile, signOut, avatarUrl } = useAuth();
   const { brandTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
@@ -225,17 +225,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               title={`${currentUserName} (${roleLabel})`}
             >
               <div className="w-9 h-9 rounded-full p-0.5 border-2 border-amber-400/90 dark:border-amber-400 overflow-hidden bg-white dark:bg-[#131F1B] flex items-center justify-center shrink-0">
-                {role === 'Owner' || hasCustomAvatar ? (
-                  <img 
-                    src={avatarUrl} 
-                    alt={currentUserName} 
-                    className="w-full h-full rounded-full object-cover" 
-                  />
-                ) : (
-                  <div className="w-full h-full rounded-full flex items-center justify-center text-sm font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-                    🛡️
-                  </div>
-                )}
+                <img
+                  src={avatarUrl}
+                  alt={currentUserName}
+                  className="w-full h-full rounded-full object-cover"
+                />
               </div>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-500 dark:text-[#8FA69C] transition-transform duration-150 ${
@@ -253,13 +247,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* User Identity Header */}
                 <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-[#24352F] flex items-center gap-2.5">
                   <div className="w-10 h-10 rounded-full p-0.5 border-2 border-amber-400 overflow-hidden bg-white dark:bg-[#1A2A25] shrink-0">
-                    {role === 'Owner' || hasCustomAvatar ? (
-                      <img src={avatarUrl} alt={currentUserName} className="w-full h-full rounded-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full rounded-full flex items-center justify-center text-sm bg-emerald-100 dark:bg-emerald-950/60">
-                        🛡️
-                      </div>
-                    )}
+                    <img src={avatarUrl} alt={currentUserName} className="w-full h-full rounded-full object-cover" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
