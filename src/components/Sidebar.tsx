@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Logo } from './brand/Logo';
 import { hasCustomStoreLogo, useActiveStoreProfile } from '../services/storeProfileService';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { getEffectiveUserAccess, canAccessView, getWorkerDisplayRole } from '../lib/permissions';
+import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView, getWorkerDisplayRole } from '../lib/permissions';
+import { MAIN_SCROLL_CONTAINER_ID } from '../utils/scrollUtils';
 import {
   House,
   ShoppingCart,
@@ -17,7 +19,6 @@ import {
   Fuel,
   TrendingUp,
   ShieldAlert,
-  Store,
   X,
   Camera,
   Settings,
@@ -30,7 +31,8 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
-  ShoppingBag
+  ShoppingBag,
+  HelpCircle
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -40,6 +42,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   onOpenAppDownload?: () => void;
   onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
   onOpenPhotoDatabase?: () => void;
   onOpenChangePasscode?: () => void;
 }
@@ -73,7 +76,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
-  onOpenPhotoDatabase
+  onOpenPhotoDatabase,
+  onOpenHelp
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
   const { t, tr } = useLanguage();
@@ -497,7 +501,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {!rail ? (
             <>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  handleNavigate(getDefaultAllowedView(userAccess), isMobileDrawer);
+                  document.getElementById(MAIN_SCROLL_CONTAINER_ID)?.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                aria-label="Go to Home"
+                title="Go to Home"
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl py-1 pr-1 hover:opacity-85 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+              >
                 {hasCustomStoreLogo(activeStore) ? (
                   <img
                     src={activeStore.logo_url!}
@@ -505,8 +518,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 dark:border-emerald-800/40 p-0.5 shrink-0"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600/15 dark:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
-                    <Store className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-lg bg-brand-primary/10 border border-brand-border flex items-center justify-center shrink-0">
+                    <Logo variant="symbol" app="store" size={20} />
                   </div>
                 )}
                 <div className="min-w-0">
@@ -517,7 +530,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {activeStore.city ? `${activeStore.city} • ` : ''}{activeStore.code}
                   </div>
                 </div>
-              </div>
+              </button>
 
               {/* Desktop Collapse Toggle */}
               {!isMobileDrawer && onToggleCollapse && (
@@ -592,15 +605,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {renderGroup('accounts', t('navSectionAccounts'), isMobileDrawer)}
         </nav>
 
-        {/* 4. PINNED SETTINGS ITEM (Owners Only — completely hidden for workers) */}
-        {userAccess.hasOwnerUiAccess && (
-          <div className="shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-[#1E2E28]">
+        {/* 4. PINNED HELP & SETTINGS ITEMS (Owners & Workers) */}
+        <div className="shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-[#1E2E28] space-y-1">
+          {onOpenHelp && (
+            <button
+              type="button"
+              title={'Help & Shortcuts (F1)'}
+              onClick={() => {
+                onOpenHelp();
+                if (isMobileDrawer) onCloseMobile();
+              }}
+              className={`relative w-full h-10 rounded-xl flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer group text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#162520] hover:text-slate-900 dark:hover:text-[#E7F0EC] font-medium ${
+                rail ? 'justify-center px-0' : 'gap-3 px-3'
+              }`}
+            >
+              <HelpCircle className="w-5 h-5 shrink-0 text-slate-500 dark:text-[#8FA69C] group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
+              {!rail && (
+                <span className="text-[14px] leading-none truncate">
+                  {'Help'}
+                </span>
+              )}
+            </button>
+          )}
+
+          {canAccessView('settings', userAccess) && (
             <button
               type="button"
               aria-current={isSettingsActive ? 'page' : undefined}
               title={'Settings'}
               onClick={() => handleNavigate('settings', isMobileDrawer)}
-              className={`relative w-full h-11 rounded-xl flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer group ${
+              className={`relative w-full h-10 rounded-xl flex items-center transition-all duration-150 motion-reduce:transition-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 cursor-pointer group ${
                 rail ? 'justify-center px-0' : 'gap-3 px-3'
               } ${
                 isSettingsActive
@@ -611,7 +645,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isSettingsActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-emerald-500"
+                  className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-500"
                 />
               )}
               <Settings
@@ -627,8 +661,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               )}
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* 5. SIMPLIFIED BOTTOM AREA: Slim 2-Line Summary (only if reports/dashboard permitted) + Single Compact Profile Row */}
         <div

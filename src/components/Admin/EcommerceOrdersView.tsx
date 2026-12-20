@@ -405,10 +405,10 @@ export const EcommerceOrdersView: React.FC = () => {
     const originalTitle = document.title;
     const pendingCount = orders.filter((o) => o.order_status === 'PLACED').length;
     if (pendingCount > 0) {
-      document.title = `(🔔 ${pendingCount} New Order${pendingCount > 1 ? 's' : ''}) Quicker Store`;
+      document.title = `(🔔 ${pendingCount} New Order${pendingCount > 1 ? 's' : ''}) Inventory & POS Billing`;
     } else {
       if (document.title.includes('🔔')) {
-        document.title = 'Quicker Store — Store Partner Platform';
+        document.title = 'Quiker — Inventory & POS Billing';
       }
     }
     return () => {

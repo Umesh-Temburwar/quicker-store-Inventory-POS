@@ -26,11 +26,11 @@ import {
   Barcode,
   MoreVertical,
   RotateCcw,
-  Loader2,
   CheckCircle2,
   Tag,
   SlidersHorizontal
 } from 'lucide-react';
+import { QLoader } from '../brand/QLoader';
 import { FilterChip, ChipRow, SearchBar, BrandFilterSheet } from '../Common/UI';
 import {
   printReport,
@@ -1404,7 +1404,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         <div ref={loadMoreSentinelRef} className="pt-3 pb-2 flex flex-col items-center gap-2">
           {isLoadingPaged ? (
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <QLoader variant="inline" size="xs" label="Loading more products" />
               <span>
                 {'Loading more products...'}
               </span>

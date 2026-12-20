@@ -10,7 +10,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Translations = {
   // Brand & General
-  shopName: { en: 'Quicker Store' },
+  shopName: { en: 'Inventory ERP & POS Billing' },
   shopSubtitle: { en: 'Dairy ERP & Inventory Khata System' },
   erpBadge: { en: 'Dairy ERP' },
   dashboard: { en: 'Dashboard' },
@@ -301,7 +301,14 @@ export const TRANSLATIONS: Translations = {
   authNetworkError: { en: 'Network error. Please check your internet connection.' },
   authGoogleFailed: { en: 'Google sign-in was cancelled or failed. Please try again.' },
   authResetEmailSent: { en: 'Password reset link sent to your email.' },
-  authAccountCreated: { en: 'Account created successfully! Please sign in.' }
+  authAccountCreated: { en: 'Account created successfully! Please sign in.' },
+
+  // 404 Page Not Found
+  'notFound.title': { en: "Looks like you're lost" },
+  'notFound.description': { en: "The page you're looking for doesn't exist or has been moved." },
+  'notFound.home': { en: 'Go to Home' },
+  'notFound.back': { en: 'Go back' },
+  'notFound.support': { en: 'Need help? Contact Support' }
 };
 
 interface LanguageContextType {

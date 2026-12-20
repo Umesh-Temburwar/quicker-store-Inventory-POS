@@ -2,13 +2,13 @@
 .unlock-overlay {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);      /* soft decelerate */
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);    /* smooth start + end */
-  --emerald: #34d399;
-  --emerald-soft: rgba(52, 211, 153, 0.14);
-  --ink: #ecfdf5;
-  --ink-muted: rgba(209, 250, 229, 0.62);
+  --emerald: var(--primary, #10b981);
+  --emerald-soft: rgb(var(--primary-rgb, 16 185 129) / 0.14);
+  --ink: var(--fg, #ecfdf5);
+  --ink-muted: var(--fg-muted, rgba(209, 250, 229, 0.62));
 }
 
-/* ---------- Overlay (covers the security card, same dark forest bg) ---------- */
+/* ---------- Overlay (follows active theme seamlessly) ---------- */
 .unlock-overlay {
   position: fixed;
   inset: 0;
@@ -16,7 +16,7 @@
   display: grid;
   place-items: center;
   background:
-    radial-gradient(120% 80% at 50% 0%, #0c2219 0%, #07140f 60%, #040c09 100%);
+    radial-gradient(120% 80% at 50% 0%, rgb(var(--primary-rgb, 16 185 129) / 0.14) 0%, var(--surface-1, #07140f) 55%, var(--bg, #040c09) 100%);
   opacity: 0;
   pointer-events: all;              /* block taps while unlocking */
   will-change: opacity, transform;
@@ -55,7 +55,7 @@
 
 .unlock-ring {
   fill: var(--emerald-soft);
-  stroke: rgba(52, 211, 153, 0.35);
+  stroke: rgb(var(--primary-rgb, 16 185 129) / 0.35);
   stroke-width: 1;
   transform-origin: 32px 32px;
   transform: scale(0.94);
@@ -64,7 +64,7 @@
 [data-phase="granted"] .unlock-ring { transform: scale(1); }
 
 .unlock-body {
-  fill: #0f2a1f;
+  fill: var(--surface-2, #0f2a1f);
   stroke: var(--emerald);
   stroke-width: 2;
 }

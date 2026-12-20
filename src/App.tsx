@@ -1,12 +1,30 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { VolumeX } from 'lucide-react';
-import { ViewFallbackSkeleton } from './components/ui/Skeleton';
-import { StoreProvider, useStore } from './context/StoreContext';
+import { ViewFallbackSkeleton, DelayedPageLoader } from './components/ui/Skeleton';
+import { QLoader } from './components/brand/QLoader';
+import { StoreProvider, useStore, VALID_APP_VIEWS, type AppView } from './context/StoreContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
 import { LoginPage } from './components/Auth/LoginPage';
+import { BrandPreviewPage } from './components/brand/BrandPreviewPage';
+import { LoaderPreviewPage } from './components/brand/LoaderPreviewPage';
+import { NotFoundPage } from './components/brand/NotFoundPage';
+import {
+  PlayStoreLegalPage,
+  LegalDocModal,
+  getLegalDocFromLocation,
+} from './components/Legal/PlayStoreLegalPage';
+import {
+  PermissionsConsentModal,
+  getStoredPermissionsConsent,
+} from './components/Legal/PermissionsConsentModal';
+import {
+  OPEN_LEGAL_DOC_EVENT,
+  OPEN_PERMISSIONS_MODAL_EVENT,
+} from './components/Legal/legalModalsBridge';
+import type { LegalDocKey } from './components/Legal/playStoreLegalContent';
 import { SplashScreen } from './components/Common/SplashScreen';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
@@ -19,10 +37,12 @@ import { AppDownloadModal } from './components/Common/AppDownloadModal';
 import { AppUpdateModal } from './components/Common/AppUpdateModal';
 import { NetworkStatusBanner } from './components/Common/NetworkStatusBanner';
 import { KeyboardShortcutsModal } from './components/Common/KeyboardShortcutsModal';
+import { FloatingSupportButton } from './components/Common/FloatingSupportButton';
 import { GlobalShakeDetector } from './components/Common/GlobalShakeDetector';
 import { MAIN_SCROLL_CONTAINER_ID } from './utils/scrollUtils';
 import { Product } from './types';
 import { initNativeApp, isNativePlatform, App as CapacitorApp } from './services/capacitorService';
+import { useActiveStoreProfile } from './services/storeProfileService';
 import { useAppUpdate } from './services/appUpdateService';
 import { isBlinkitAlarmRinging, stopBlinkitOrderAlarm, subscribeToBlinkitAlarmState } from './utils/audioChime';
 
@@ -49,11 +69,18 @@ const WorkerManagerModal = React.lazy(() => import('./components/Admin/WorkerMan
 const ImageHealthView = React.lazy(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
 const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
+const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
 
-const MainContent: React.FC = () => {
+const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
-  const { role, workerProfile } = useAuth();
+  const { user, role, workerProfile } = useAuth();
+  const activeStore = useActiveStoreProfile();
   const userAccess = getEffectiveUserAccess(role, workerProfile);
+
+  const defaultUserDisplayName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : workerProfile?.username || (userAccess.isOwnerAccount ? 'Shop Owner' : 'Store Staff');
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
@@ -330,7 +357,7 @@ const MainContent: React.FC = () => {
       {/* Native Double-Tap Exit Notification Toast */}
       {showExitToast && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[999999] px-4 py-2 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-semibold shadow-2xl border border-slate-700/60 flex items-center gap-2 pointer-events-none animate-view-enter">
-          <span>Press back again to exit Quicker Store</span>
+          <span>Press back again to exit Inventory &amp; POS Billing</span>
         </div>
       )}
       {/* Global Root-Level Shake-to-Scan Detector across all pages */}
@@ -384,7 +411,8 @@ const MainContent: React.FC = () => {
 
       {/* Top Header (Fixed 64px, nothing clipped or overflowing) */}
       <Navbar
-        onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+        onOpenSettings={canAccessView('settings', userAccess) ? () => setActiveView('settings') : undefined}
+        onOpenHelp={() => setIsShortcutsOpen(true)}
         onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
         onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
         isSidebarCollapsed={isSidebarCollapsed}
@@ -402,7 +430,8 @@ const MainContent: React.FC = () => {
           isMobileOpen={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onOpenAppDownload={userAccess.hasOwnerUiAccess ? () => setIsAppDownloadOpen(true) : undefined}
-          onOpenSettings={userAccess.hasOwnerUiAccess ? () => setActiveView('settings') : undefined}
+          onOpenSettings={canAccessView('settings', userAccess) ? () => setActiveView('settings') : undefined}
+          onOpenHelp={() => setIsShortcutsOpen(true)}
           onOpenPhotoDatabase={canAccessView('photo-db', userAccess) ? () => setIsPhotoDatabaseOpen(true) : undefined}
           onOpenChangePasscode={userAccess.hasOwnerUiAccess ? () => setIsChangePasscodeOpen(true) : undefined}
         />
@@ -413,7 +442,18 @@ const MainContent: React.FC = () => {
           className="flex-1 h-full min-w-0 overflow-y-auto scroll-smooth overscroll-y-auto relative"
         >
           <div className="w-full px-2.5 sm:px-6 pt-2.5 sm:pt-6 pb-32 sm:pb-28 lg:pb-6">
-            <Suspense fallback={<ViewFallbackSkeleton />}>
+            {isCatchAllNotFound ? (
+              <NotFoundPage
+                fullScreen={false}
+                onNavigateHome={() => {
+                  const defaultView = getDefaultAllowedView(userAccess);
+                  setActiveView(defaultView);
+                  window.history.replaceState({ view: defaultView }, '', `/#/${defaultView}`);
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }}
+              />
+            ) : (
+            <Suspense fallback={<DelayedPageLoader label="Loading module" />}>
               <div key={activeView} className="w-full animate-view-enter">
               {activeView === 'dashboard' && canAccessView('dashboard', userAccess) && (
                 <DashboardView
@@ -461,7 +501,7 @@ const MainContent: React.FC = () => {
                 />
               )}
 
-              {activeView === 'settings' && userAccess.hasOwnerUiAccess && (
+              {activeView === 'settings' && canAccessView('settings', userAccess) && (
                 <SettingsPage
                   onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
                   onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}
@@ -478,8 +518,12 @@ const MainContent: React.FC = () => {
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
+              {activeView === 'support' && canAccessView('support', userAccess) && (
+                <SupportPage onOpenAppDownload={() => setIsAppDownloadOpen(true)} />
+              )}
             </div>
           </Suspense>
+            )}
           </div>
         </main>
       </div>
@@ -577,10 +621,19 @@ const MainContent: React.FC = () => {
         onClose={() => setIsAppDownloadOpen(false)}
       />
 
-      {/* Keyboard Shortcuts Helper Modal (F1) */}
+      {/* Help & Keyboard Shortcuts Guide Modal (F1) */}
       <KeyboardShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
+        onOpenSupport={() => setActiveView('support')}
+      />
+
+      {/* Floating Bottom-Right Support Button */}
+      <FloatingSupportButton
+        insideApp
+        defaultName={defaultUserDisplayName}
+        defaultStoreName={activeStore.name || ''}
+        defaultEmail={user?.email || ''}
       />
 
       {/* Remote In-App Update Popup Modal (Auto on startup + Manual check in Settings) */}
@@ -596,6 +649,79 @@ const MainContent: React.FC = () => {
 const AppRoot: React.FC = () => {
   const { user, isSecurityUnlocked, isLoading, confirmSecurityUnlock } = useAuth();
   const [isSplashComplete, setIsSplashComplete] = useState(false);
+
+  const [routeTick, setRouteTick] = useState(0);
+  const [activeLegalModalDoc, setActiveLegalModalDoc] = useState<LegalDocKey | null>(null);
+  const [permissionsModalState, setPermissionsModalState] = useState<{
+    open: boolean;
+    firstRun: boolean;
+  }>({ open: false, firstRun: true });
+  const firstRunCheckedRef = useRef(false);
+
+  useEffect(() => {
+    const syncRoute = () => setRouteTick((t) => t + 1);
+    const onOpenLegal = (e: Event) => {
+      const custom = e as CustomEvent<LegalDocKey>;
+      setActiveLegalModalDoc(custom.detail || 'privacy');
+    };
+    const onOpenPermissions = () => {
+      setPermissionsModalState({ open: true, firstRun: false });
+    };
+
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener(OPEN_LEGAL_DOC_EVENT, onOpenLegal);
+    window.addEventListener(OPEN_PERMISSIONS_MODAL_EVENT, onOpenPermissions);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener(OPEN_LEGAL_DOC_EVENT, onOpenLegal);
+      window.removeEventListener(OPEN_PERMISSIONS_MODAL_EVENT, onOpenPermissions);
+    };
+  }, []);
+
+  void routeTick;
+  const rawPathname = typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') || '/' : '/';
+  const rawHash = typeof window !== 'undefined' ? window.location.hash : '';
+  const legalDocRoute = getLegalDocFromLocation();
+  const isBrandPreviewRoute =
+    rawPathname === '/brand/preview' ||
+    rawHash === '#/brand/preview' ||
+    rawHash.startsWith('#/brand/preview?');
+  const isLoaderPreviewRoute =
+    rawPathname === '/brand/loader' ||
+    rawHash === '#/brand/loader' ||
+    rawHash.startsWith('#/brand/loader?');
+  const hashViewCandidate = rawHash.startsWith('#/')
+    ? rawHash.replace(/^#\//, '').split('?')[0]
+    : '';
+  const isUnknownHashRoute =
+    Boolean(hashViewCandidate) &&
+    !isBrandPreviewRoute &&
+    !isLoaderPreviewRoute &&
+    !VALID_APP_VIEWS.includes(hashViewCandidate as AppView);
+
+  const isNotFoundRoute =
+    (rawPathname !== '/' &&
+      rawPathname !== '/index.html' &&
+      !rawPathname.startsWith('/brand/preview') &&
+      !rawPathname.startsWith('/brand/loader') &&
+      !legalDocRoute) ||
+    isUnknownHashRoute;
+
+  // Show Prominent Permission & Consent Disclosure popup once on first install / website visit
+  useEffect(() => {
+    if (firstRunCheckedRef.current) return;
+    if (!isSplashComplete || isBrandPreviewRoute || isLoaderPreviewRoute || legalDocRoute || isNotFoundRoute) return;
+    firstRunCheckedRef.current = true;
+
+    if (!getStoredPermissionsConsent()) {
+      const timer = window.setTimeout(() => {
+        setPermissionsModalState({ open: true, firstRun: true });
+      }, 280);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isSplashComplete, isBrandPreviewRoute, isLoaderPreviewRoute, legalDocRoute, isNotFoundRoute]);
 
   // Initialize native status bar and splash screen on startup
   useEffect(() => {
@@ -614,23 +740,81 @@ const AppRoot: React.FC = () => {
     prevUnlockedRef.current = isSecurityUnlocked;
   }, [user, isSecurityUnlocked, reset]);
 
+  if (isBrandPreviewRoute) {
+    return <BrandPreviewPage />;
+  }
+
+  if (isLoaderPreviewRoute) {
+    return <LoaderPreviewPage />;
+  }
+
+  if (legalDocRoute) {
+    return (
+      <>
+        <PlayStoreLegalPage
+          initialDoc={legalDocRoute}
+          onBackHome={() => {
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/');
+              setRouteTick((t) => t + 1);
+            }
+          }}
+          onOpenPermissionsManager={() =>
+            setPermissionsModalState({ open: true, firstRun: false })
+          }
+        />
+        <PermissionsConsentModal
+          isOpen={permissionsModalState.open}
+          isFirstRun={permissionsModalState.firstRun}
+          onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
+          onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
+        />
+        <LegalDocModal
+          isOpen={Boolean(activeLegalModalDoc)}
+          docKey={activeLegalModalDoc || 'privacy'}
+          onClose={() => setActiveLegalModalDoc(null)}
+          onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
+          onOpenPermissionsManager={() =>
+            setPermissionsModalState({ open: true, firstRun: false })
+          }
+        />
+      </>
+    );
+  }
+
+  if (isNotFoundRoute) {
+    if (user && isSecurityUnlocked && !isLoading) {
+      return (
+        <>
+          <NetworkStatusBanner />
+          <div className="h-full w-full overflow-hidden">
+            <MainContent isCatchAllNotFound />
+          </div>
+        </>
+      );
+    }
+    return <NotFoundPage fullScreen />;
+  }
+
   return (
     <>
       {/* Live offline/online network status alert */}
       <NetworkStatusBanner />
 
-      {/* Silky-smooth opening splash screen with logo & progress */}
+      {/* Silky-smooth opening splash screen with Q intro animation */}
       {!isSplashComplete && (
         <SplashScreen
           isAppReady={!isLoading}
           onFinished={() => setIsSplashComplete(true)}
-          minDurationMs={1300}
+          minDurationMs={800}
         />
       )}
 
       {/* Render underlying views: Only authorized Owner and Admin users can enter */}
-      {(!isLoading || isSplashComplete) && (
-        !user ? (
+      {isSplashComplete && (
+        isLoading ? (
+          <QLoader variant="page" size="lg" label="Restoring session" />
+        ) : !user ? (
           <LoginPage />
         ) : (
           <>
@@ -646,6 +830,24 @@ const AppRoot: React.FC = () => {
           </>
         )
       )}
+
+      {/* First-Time Permissions & Legal Disclosure Modal + Legal Document Viewer */}
+      <PermissionsConsentModal
+        isOpen={permissionsModalState.open}
+        isFirstRun={permissionsModalState.firstRun}
+        onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
+        onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
+      />
+
+      <LegalDocModal
+        isOpen={Boolean(activeLegalModalDoc)}
+        docKey={activeLegalModalDoc || 'privacy'}
+        onClose={() => setActiveLegalModalDoc(null)}
+        onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
+        onOpenPermissionsManager={() =>
+          setPermissionsModalState({ open: true, firstRun: false })
+        }
+      />
     </>
   );
 };

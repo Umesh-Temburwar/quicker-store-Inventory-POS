@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw, Home, ShieldAlert } from 'lucide-react';
+import { RefreshCw, Home, ShieldAlert } from 'lucide-react';
+import { Logo } from '../brand/Logo';
 
 interface Props {
   children: ReactNode;
@@ -50,6 +51,9 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen bg-slate-900 text-slate-100 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-slate-800/90 border border-rose-500/30 rounded-2xl p-6 shadow-2xl text-center space-y-4 backdrop-blur-md">
+            <div className="flex justify-center">
+              <Logo variant="full" app="store" size={26} onBrandPanel />
+            </div>
             <div className="w-16 h-16 mx-auto rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500">
               <ShieldAlert className="w-8 h-8" />
             </div>

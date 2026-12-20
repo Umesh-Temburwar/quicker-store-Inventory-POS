@@ -17,7 +17,7 @@ import { format, subDays } from 'date-fns';
 export const SalesProfitChart: React.FC = () => {
   const { sales, purchases, expenses } = useStore();
   const { t, language } = useLanguage();
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme, brandTheme } = useTheme();
 
   const isDark = resolvedTheme === 'dark';
 
@@ -25,16 +25,16 @@ export const SalesProfitChart: React.FC = () => {
   const purchaseLabel = t('purchaseLegend');
   const profitLabel = t('profitLegend');
 
-  // Colors adapted for dark/light themes
+  // Colors adapted for active brand theme + dark/light mode
   const colors = {
-    sales: isDark ? '#34D399' : '#10b981',
+    sales: 'var(--brand-primary)',
     purchase: isDark ? '#60A5FA' : '#3b82f6',
     profit: isDark ? '#FBBF24' : '#f59e0b',
-    grid: isDark ? '#24352F' : '#f1f5f9',
-    axis: isDark ? '#8FA69C' : '#64748b',
-    tooltipBg: isDark ? '#131F1B' : '#ffffff',
-    tooltipBorder: isDark ? '#24352F' : '#e2e8f0',
-    tooltipText: isDark ? '#E7F0EC' : '#0f172a',
+    grid: 'var(--border)',
+    axis: 'var(--text-muted)',
+    tooltipBg: 'var(--surface)',
+    tooltipBorder: 'var(--border)',
+    tooltipText: 'var(--text)',
   };
 
   // Generate last 7 days chart data
@@ -89,7 +89,7 @@ export const SalesProfitChart: React.FC = () => {
 
       <div className="h-64 w-full">
         {totalDataPoints > 0 ? (
-          <ResponsiveContainer width="100%" height="100%" key={`bar-${resolvedTheme}`}>
+          <ResponsiveContainer width="100%" height="100%" key={`bar-${brandTheme}-${resolvedTheme}`}>
             <BarChart 
               data={chartData} 
               barGap={4}
@@ -123,7 +123,7 @@ export const SalesProfitChart: React.FC = () => {
               />
               <Legend 
                 formatter={(value) => (
-                  <span style={{ color: isDark ? '#E7F0EC' : '#1e293b', fontWeight: 600 }}>
+                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>
                     {value}
                   </span>
                 )}

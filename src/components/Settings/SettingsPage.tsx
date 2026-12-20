@@ -3,8 +3,6 @@ import {
   ShieldCheck,
   KeyRound,
   Activity,
-  Sun,
-  Moon,
   ScanLine,
   Download,
   Image as ImageIcon,
@@ -24,19 +22,18 @@ import {
   Wifi,
   WifiOff,
   Vibrate,
-  SlidersHorizontal,
   CloudUpload,
   Clock,
   ShoppingBag,
   Users,
   Store,
   Upload,
-  Save
+  Save,
+  LifeBuoy
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime, updateOnlineStoreStatus } from '../../services/onlineOrdersService';
 import { useStore } from '../../context/StoreContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme, BRAND_THEMES } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { isMobileDevice, requestMotionPermission } from '../../hooks/useShakeDetector';
@@ -65,6 +62,10 @@ import {
   uploadStoreLogoFile
 } from '../../services/storeProfileService';
 import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
+import { QLoader } from '../brand/QLoader';
+import { getEffectiveUserAccess } from '../../lib/permissions';
+import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
+import { FileText, Info } from 'lucide-react';
 
 interface SettingsPageProps {
   onOpenChangePasscode: () => void;
@@ -95,9 +96,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     clearAdminActivities,
     refreshData,
     isSyncing,
-    triggerGlobalBillingScanner
+    triggerGlobalBillingScanner,
+    setActiveView
   } = useStore();
-  const { resolvedTheme, toggleTheme } = useTheme();
+  const { brandTheme, setBrandTheme, themeMeta } = useTheme();
   const activeStore = useActiveStoreProfile();
   const {
     user,
@@ -114,6 +116,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     unlockMethod,
     setUnlockMethod
   } = useAuth();
+  const isOwner = getEffectiveUserAccess(role, workerProfile).hasOwnerUiAccess;
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [confirmClearAudit, setConfirmClearAudit] = useState(false);
   const [isClearingAudit, setIsClearingAudit] = useState(false);
@@ -628,8 +631,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* SECTION 1: SECURITY */}
-        <SettingSection title="SECURITY">
+        {/* SECTION 1: SECURITY (Owner-only lock management, Worker Accounts & Audit Stream) */}
+        {isOwner && (
+          <SettingSection title="SECURITY">
           <SettingRow
             icon={<Lock className="w-5 h-5" />}
             tone={masterLockEnabled ? 'emerald' : 'amber'}
@@ -814,6 +818,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           )}
         </SettingSection>
+        )}
 
         {/* SECTION 2: OFFLINE & CLOUD SYNC */}
         <SettingSection title="OFFLINE & CLOUD SYNC">
@@ -867,34 +872,64 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION 3: PREFERENCES & HAPTICS */}
         <SettingSection title="PREFERENCES">
-          <SettingRow
-            icon={
-              resolvedTheme === 'dark' ? (
-                <Moon className="w-5 h-5" />
-              ) : (
-                <Sun className="w-5 h-5" />
-              )
-            }
-            tone={resolvedTheme === 'dark' ? 'emerald' : 'amber'}
-            title="Display Theme"
-            subtitle={
-              resolvedTheme === 'dark'
-                ? 'Currently using Dark Mode'
-                : 'Currently using Light Mode'
-            }
-            onClick={toggleTheme}
-            rightContent={
-              <ToggleSwitch
-                checked={resolvedTheme === 'dark'}
-                onChange={toggleTheme}
-                ariaLabel="Toggle Display Theme"
+          <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-[#E7F0EC]">
+                  App &amp; Website Theme (4 Themes)
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
+                  Active: {themeMeta.label} ({themeMeta.mode === 'dark' ? 'Dark' : 'Light'})
+                </p>
+              </div>
+              <span
+                className="w-4 h-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
+                style={{ backgroundColor: themeMeta.primary }}
               />
-            }
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {BRAND_THEMES.map((meta) => {
+                const isActive = brandTheme === meta.id;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => setBrandTheme(meta.id)}
+                    aria-pressed={isActive}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition cursor-pointer ${
+                      isActive
+                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/50 text-slate-900 dark:text-white shadow-2xs'
+                        : 'border-slate-200 dark:border-[#24352F] bg-slate-50/60 dark:bg-[#0F1A17] text-slate-600 dark:text-[#8FA69C] hover:border-emerald-400/60'
+                    }`}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                      style={{ backgroundColor: meta.primary }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{meta.label}</div>
+                      <div className="text-[10px] opacity-75 truncate">
+                        {meta.mode === 'dark' ? 'Dark' : 'Light'}
+                        {meta.recommended ? ' • Default' : ''}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <SettingRow
+            icon={<LifeBuoy className="w-5 h-5" />}
+            tone="emerald"
+            title="Help &amp; Support Form"
+            subtitle="Report an issue or contact store support desk"
+            onClick={() => setActiveView('support')}
+            showChevron
           />
         </SettingSection>
 
         {/* SECTION: MY SHOP PROFILE & BILL BRANDING (Owner Editable) */}
-        {role === 'Owner' && (
+        {isOwner && (
           <SettingSection title="SHOP PROFILE & BILL BRANDING">
             <form
               onSubmit={(e) => void handleSaveShopBranding(e)}
@@ -1116,10 +1151,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="submit"
                 disabled={isSavingShopBranding}
+                aria-busy={isSavingShopBranding}
                 className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60"
               >
                 {isSavingShopBranding ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <QLoader variant="button" label="Saving Shop Branding" />
                 ) : (
                   <Save className="w-4 h-4" />
                 )}
@@ -1129,8 +1165,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </SettingSection>
         )}
 
-        {/* SECTION: ONLINE STORE & E-COMMERCE (डिलिव्हरी टाइम सेटिंग) */}
-        <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)">
+        {/* SECTION: ONLINE STORE & E-COMMERCE (Owner Editable Store Open/Closed & Delivery ETA) */}
+        {isOwner && (
+          <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)">
           {onlineSettingFeedback && (
             <div className="p-3 mb-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1197,6 +1234,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
         </SettingSection>
+        )}
 
         {/* SECTION 4: HAPTICS & VIBRATION */}
         <SettingSection title="HAPTICS & VIBRATION (व्हायब्रेशन सेटिंग)">
@@ -1219,7 +1257,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }
           />
 
-          {hapticConfig.enabled && (
+          {isOwner && hapticConfig.enabled && (
             <div className="px-4 py-3.5 space-y-3 bg-white dark:bg-[#131F1B] border-t border-slate-100 dark:border-[#24352F]">
               <div className="text-xs font-bold text-slate-700 dark:text-[#E7F0EC]">
                 Feedback Intensity:
@@ -1294,114 +1332,172 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }
           />
 
-          <SettingRow
-            icon={<ScanLine className="w-5 h-5" />}
-            tone="amber"
-            title="Test Shake Scanner"
-            onClick={handleTestShakeScanner}
-            showChevron
-          />
+          {isOwner && (
+            <SettingRow
+              icon={<ScanLine className="w-5 h-5" />}
+              tone="amber"
+              title="Test Shake Scanner"
+              onClick={handleTestShakeScanner}
+              showChevron
+            />
+          )}
 
         </SettingSection>
 
-        {/* SECTION 4: APP UPDATES & VERSION */}
-        <SettingSection title="APP UPDATES & VERSION">
-          <SettingRow
-            icon={<RefreshCw className={`w-5 h-5 ${isCheckingAppUpdate ? 'animate-spin' : ''}`} />}
-            tone="emerald"
-            title="Check for App Updates"
-            subtitle={
-              updateFeedback 
-                ? updateFeedback 
-                : `Current: v${CURRENT_APP_VERSION} (Build ${CURRENT_BUILD_NUMBER}) • Tap to verify new APK`
-            }
-            onClick={handleManualCheckUpdate}
-            showChevron
-          />
+        {/* SECTION 4: APP UPDATES & VERSION (Owner Only) */}
+        {isOwner && (
+          <SettingSection title="APP UPDATES & VERSION">
+            <SettingRow
+              icon={<RefreshCw className={`w-5 h-5 ${isCheckingAppUpdate ? 'animate-spin' : ''}`} />}
+              tone="emerald"
+              title="Check for App Updates"
+              subtitle={
+                updateFeedback 
+                  ? updateFeedback 
+                  : `Current: v${CURRENT_APP_VERSION} (Build ${CURRENT_BUILD_NUMBER}) • Tap to verify new APK`
+              }
+              onClick={handleManualCheckUpdate}
+              showChevron
+            />
 
-          <SettingRow
-            icon={<Download className="w-5 h-5" />}
-            tone="teal"
-            title="Download / Install Official APK"
-            subtitle={`Install official ${PLATFORM_BRANDING.appName} app for Android`}
-            onClick={onOpenAppDownload}
-            showChevron
-          />
-        </SettingSection>
+            <SettingRow
+              icon={<Download className="w-5 h-5" />}
+              tone="teal"
+              title="Download / Install Official APK"
+              subtitle={`Install official ${PLATFORM_BRANDING.appName} app for Android`}
+              onClick={onOpenAppDownload}
+              showChevron
+            />
+          </SettingSection>
+        )}
 
-        {/* ABOUT QUICKER STORE & ACTIVE BUSINESS */}
-        <SettingSection title="ABOUT PLATFORM & ACTIVE STORE">
-          <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
-            <div className="flex items-center justify-between gap-3">
-              <QuickerStoreLogo size="md" showWordmark showSubtitle />
-              <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 shrink-0">
-                v{CURRENT_APP_VERSION}
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-[#8FA69C]">
-              {PLATFORM_BRANDING.appDescription} &bull; {PLATFORM_BRANDING.tagline}
-            </p>
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] space-y-1 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800 dark:text-white">
-                  Active Store: {activeStore.name}
-                </span>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                  {activeStore.code}
+        {/* ABOUT QUICKER STORE & ACTIVE BUSINESS (Owner Only) */}
+        {isOwner && (
+          <SettingSection title="ABOUT PLATFORM & ACTIVE STORE">
+            <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
+              <div className="flex items-center justify-between gap-3">
+                <QuickerStoreLogo size="md" showWordmark showSubtitle />
+                <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 shrink-0">
+                  v{CURRENT_APP_VERSION}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C]">
-                {activeStore.address}, {activeStore.city} - {activeStore.pincode} &bull; {activeStore.phone}
+              <p className="text-xs text-slate-600 dark:text-[#8FA69C]">
+                {PLATFORM_BRANDING.appDescription} &bull; {PLATFORM_BRANDING.tagline}
               </p>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] space-y-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800 dark:text-white">
+                    Active Store: {activeStore.name}
+                  </span>
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                    {activeStore.code}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-[#8FA69C]">
+                  {activeStore.address}, {activeStore.city} - {activeStore.pincode} &bull; {activeStore.phone}
+                </p>
+              </div>
             </div>
-          </div>
-        </SettingSection>
+          </SettingSection>
+        )}
 
-        {/* SECTION 5: DATA & PHOTOS */}
-        <SettingSection title="DATA & PHOTOS">
+        {!isOwner && (
+          <p className="text-center text-[11px] text-slate-400 dark:text-[#7E968C] px-2 pt-1">
+            Shop branding, worker accounts, and Master Security PIN are managed by your Shop Owner ({activeStore.name}).
+          </p>
+        )}
+
+        {/* PLAY STORE COMPLIANCE, PRIVACY & PERMISSIONS (All Users) */}
+        <SettingSection title="PRIVACY, TERMS & PERMISSIONS">
           <SettingRow
-            icon={<ImageIcon className="w-5 h-5" />}
+            icon={<ShieldCheck className="w-5 h-5" />}
             tone="emerald"
-            title="Product Photo Database"
-            subtitle="Audit & update packshots"
-            onClick={onOpenPhotoDatabase}
+            title="App Permissions & Consent Manager"
+            subtitle="Review or update Camera & Notification permissions"
+            onClick={() => triggerPermissionsManagerModal()}
             showChevron
           />
-
-          {onOpenCategoryPhotos && (
-            <SettingRow
-              icon={<Layers className="w-5 h-5" />}
-              tone="emerald"
-              title="Category Photos & Custom URLs"
-              subtitle="Update category images for E-Commerce & POS"
-              onClick={onOpenCategoryPhotos}
-              showChevron
-            />
-          )}
-
-          {onOpenBrandLogos && (role === 'Owner' || role === 'Admin') && (
-            <SettingRow
-              icon={<Tag className="w-5 h-5" />}
-              tone="emerald"
-              title="Brand Master & Logos"
-              subtitle="Manage brand logos, priority order & E-Commerce visibility"
-              onClick={onOpenBrandLogos}
-              showChevron
-            />
-          )}
-
-          {onOpenImageHealth && (role === 'Owner' || role === 'Admin') && (
-            <SettingRow
-              icon={<HeartPulse className="w-5 h-5" />}
-              tone={imageIssueCount > 0 ? 'amber' : 'emerald'}
-              title="Product Image Health"
-              subtitle="Fix missing, broken, or non-square product photos"
-              onClick={onOpenImageHealth}
-              badgeCount={imageIssueCount}
-              showChevron
-            />
-          )}
+          <SettingRow
+            icon={<Lock className="w-5 h-5" />}
+            tone="teal"
+            title="Privacy Policy"
+            subtitle="Data protection, RLS isolation & device usage disclosure"
+            onClick={() => triggerLegalDocModal('privacy')}
+            showChevron
+          />
+          <SettingRow
+            icon={<FileText className="w-5 h-5" />}
+            tone="amber"
+            title="Terms & Conditions"
+            subtitle="Play Store app license, GST & counter billing terms"
+            onClick={() => triggerLegalDocModal('terms')}
+            showChevron
+          />
+          <SettingRow
+            icon={<Trash2 className="w-5 h-5" />}
+            tone="rose"
+            title="Account & Data Deletion Policy"
+            subtitle="How to permanently delete store & worker data"
+            onClick={() => triggerLegalDocModal('data-deletion')}
+            showChevron
+          />
+          <SettingRow
+            icon={<Info className="w-5 h-5" />}
+            tone="teal"
+            title="About Quiker — Inventory & POS Billing"
+            subtitle={`v${CURRENT_APP_VERSION} • Android package com.yogeshwari.dairyinventory`}
+            onClick={() => triggerLegalDocModal('about')}
+            showChevron
+          />
         </SettingSection>
+
+        {/* SECTION 5: DATA & PHOTOS (Owner Only) */}
+        {isOwner && (
+          <SettingSection title="DATA & PHOTOS">
+            <SettingRow
+              icon={<ImageIcon className="w-5 h-5" />}
+              tone="emerald"
+              title="Product Photo Database"
+              subtitle="Audit & update packshots"
+              onClick={onOpenPhotoDatabase}
+              showChevron
+            />
+
+            {onOpenCategoryPhotos && (
+              <SettingRow
+                icon={<Layers className="w-5 h-5" />}
+                tone="emerald"
+                title="Category Photos & Custom URLs"
+                subtitle="Update category images for E-Commerce & POS"
+                onClick={onOpenCategoryPhotos}
+                showChevron
+              />
+            )}
+
+            {onOpenBrandLogos && (
+              <SettingRow
+                icon={<Tag className="w-5 h-5" />}
+                tone="emerald"
+                title="Brand Master & Logos"
+                subtitle="Manage brand logos, priority order & E-Commerce visibility"
+                onClick={onOpenBrandLogos}
+                showChevron
+              />
+            )}
+
+            {onOpenImageHealth && (
+              <SettingRow
+                icon={<HeartPulse className="w-5 h-5" />}
+                tone={imageIssueCount > 0 ? 'amber' : 'emerald'}
+                title="Product Image Health"
+                subtitle="Fix missing, broken, or non-square product photos"
+                onClick={onOpenImageHealth}
+                badgeCount={imageIssueCount}
+                showChevron
+              />
+            )}
+          </SettingSection>
+        )}
       </div>
     </div>
   );

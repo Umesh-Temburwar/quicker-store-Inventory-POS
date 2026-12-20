@@ -18,6 +18,7 @@ import {
   IndianRupee,
   Save
 } from 'lucide-react';
+import { QLoader } from '../brand/QLoader';
 import { BarcodeScannerModal } from '../Scanner/BarcodeScannerModal';
 import { ProductImage, clearFailedImageUrl } from '../Common/ProductImage';
 import { SquareImageCropperModal } from '../Common/SquareImageCropperModal';
@@ -1215,14 +1216,12 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
             <button
               type="submit"
               disabled={!isDirty || !isFormValid || isSaving || isUploadingImage}
+              aria-busy={isSaving}
               className="flex-1 h-12 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-emerald-700/45 text-white font-bold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition active:scale-95 disabled:active:scale-100 cursor-pointer"
             >
               {isSaving ? (
                 <>
-                  <span
-                    aria-hidden="true"
-                    className="w-4 h-4 rounded-full border-2 border-white/35 border-t-white animate-spin"
-                  />
+                  <QLoader variant="button" label="Saving" />
                   <span>Saving...</span>
                 </>
               ) : (

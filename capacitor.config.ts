@@ -1,30 +1,32 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const isProdBuild = process.env.NODE_ENV === 'production';
+
 const config: CapacitorConfig = {
   appId: 'com.yogeshwari.dairyinventory',
   appName: 'Quicker Store',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    cleartext: true,
+    cleartext: !isProdBuild,
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: !isProdBuild,
     captureInput: true,
-    webContentsDebuggingEnabled: true,
+    webContentsDebuggingEnabled: !isProdBuild,
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1500,
+      launchShowDuration: 1200,
       launchAutoHide: true,
-      backgroundColor: '#0B1210',
+      backgroundColor: '#FFFDF9',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#0B1210',
+      backgroundColor: '#B45309',
     },
     Keyboard: {
       resize: 'body',

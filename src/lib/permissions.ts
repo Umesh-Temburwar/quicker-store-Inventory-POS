@@ -66,9 +66,12 @@ export const canAccessView = (
   const p = access.permissions;
   switch (view) {
     case 'settings':
+    case 'support':
+      // Safe counter/device preferences & in-app helpdesk support form.
+      return true;
     case 'photo-db':
     case 'image-health':
-      // Owner-only configuration and catalog image administration
+      // Owner-only catalog image administration
       return false;
     case 'dashboard':
     case 'analytics':
