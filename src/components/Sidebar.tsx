@@ -755,11 +755,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <div className={`flex items-center ${rail ? 'justify-center' : 'gap-2.5 min-w-0'}`}>
                 <div className="relative shrink-0">
-                  <img
-                    src={avatarUrl}
-                    alt={currentUserName}
-                    className="w-8 h-8 rounded-full object-cover border border-amber-400/90"
-                  />
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={currentUserName}
+                      className="w-8 h-8 rounded-full object-cover border border-amber-400/90"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white font-bold text-xs border border-amber-400/90">
+                      {(currentUserName[0] || 'U').toUpperCase()}
+                    </div>
+                  )}
                   <span
                     aria-hidden="true"
                     className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#131F1B]"

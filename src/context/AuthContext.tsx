@@ -1102,9 +1102,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     [user?.email, user?.id, role]
   );
 
-  const avatarUrl = customAvatarUrl || defaultOwnerAvatar;
+  const avatarUrl = customAvatarUrl || '';  // Empty string means no custom avatar; UI will show default Quiker logo
   const hasCustomAvatar = Boolean(customAvatarUrl);
-  const ownerAvatarUrl = customOwnerAvatarUrl || defaultOwnerAvatar;
+  const ownerAvatarUrl = customOwnerAvatarUrl || '';  // Empty string means no custom avatar; UI will show default Quiker logo
 
   return (
     <AuthContext.Provider
