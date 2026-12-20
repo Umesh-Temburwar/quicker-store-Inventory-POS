@@ -15,6 +15,7 @@
  * isolated from shop POS / customer sale payments.
  */
 
+import { getApiBaseUrl } from '../lib/apiBase';
 import { supabase, generateUUID } from '../lib/supabase';
 import {
   getPlanById,
@@ -103,10 +104,7 @@ const isMissingRpcError = (error: any): boolean => {
 // Express payment-gateway endpoint (preferred) with capability caching
 // ---------------------------------------------------------------------------
 
-const BACKEND_BASE = (
-  import.meta.env.VITE_API_BASE_URL ||
-  'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1'
-).replace(/\/$/, '');
+const BACKEND_BASE = getApiBaseUrl();
 
 /** Capability cache for whether the Express payment-gateway endpoint is reachable. */
 let backendCapability: boolean | null = null;

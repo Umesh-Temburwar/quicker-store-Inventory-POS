@@ -1,7 +1,8 @@
 import { OnlineOrder, OnlineOrderStatus } from '../types/onlineOrders';
+import { getApiBaseUrl } from '../lib/apiBase';
 import { supabase } from '../lib/supabase';
 
-const BACKEND_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1').replace(/\/$/, '');
+const BACKEND_BASE = getApiBaseUrl();
 
 // In-memory mock fallback orders for demo/testing when database is offline
 let mockAdminOrders: OnlineOrder[] = [

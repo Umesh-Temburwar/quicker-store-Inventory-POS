@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { getApiBaseUrl } from '../../lib/apiBase';
 import { supabase } from '../../lib/supabase';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -70,7 +71,7 @@ import {
   NotificationStatus,
 } from '../../services/notificationService';
 
-const BACKEND_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1').replace(/\/$/, '');
+const BACKEND_BASE = getApiBaseUrl();
 
 type FilterTab = 'ALL' | EcommerceOrderStatus;
 

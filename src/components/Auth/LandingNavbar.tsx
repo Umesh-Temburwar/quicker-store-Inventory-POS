@@ -356,8 +356,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           >
             <Logo variant="full" app={app} size={20} mono={isMonoTheme} className="sm:hidden" />
             <Logo variant="full" app={app} size={22} mono={isMonoTheme} className="hidden sm:block" />
-            <span className="hidden min-[380px]:inline h-4 w-px bg-[var(--nav-border)] shrink-0" aria-hidden="true" />
-            <span className="hidden min-[380px]:inline text-xs font-medium tracking-tight text-[var(--nav-fg-muted)] truncate">
+            <span className="hidden md:inline h-4 w-px bg-[var(--nav-border)] shrink-0" aria-hidden="true" />
+            <span className="hidden md:inline text-xs font-medium tracking-tight text-[var(--nav-fg-muted)] truncate">
               Inventory ERP &amp; POS Billing
             </span>
           </a>
@@ -369,7 +369,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                 closeMobileDrawer(false);
                 onSignIn();
               }}
-              className={`hidden min-[380px]:inline-flex min-h-[44px] md:min-h-0 h-9 px-3.5 rounded-full border border-[var(--nav-border)] text-[var(--nav-fg)] hover:bg-[var(--nav-hover)] text-[13px] font-semibold items-center justify-center transition-colors cursor-pointer whitespace-nowrap ${controlFocusClass}`}
+              className={`inline-flex min-h-11 h-10 px-3 rounded-full border border-[var(--nav-border)] text-[var(--nav-fg)] hover:bg-[var(--nav-hover)] text-[13px] font-semibold items-center justify-center transition-colors cursor-pointer whitespace-nowrap ${controlFocusClass}`}
             >
               {signInLabel}
             </button>
