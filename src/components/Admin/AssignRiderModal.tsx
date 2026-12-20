@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Bike, X, User, Phone, Truck, FileText, CheckCircle2 } from 'lucide-react';
+import { getApiBaseUrl } from '../../lib/apiBase';
 import { supabase } from '../../lib/supabase';
 import { StoreRider } from '../../types';
 
-const BACKEND_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1').replace(/\/$/, '');
+const BACKEND_BASE = getApiBaseUrl();
 
 export interface AssignRiderModalProps {
   isOpen: boolean;

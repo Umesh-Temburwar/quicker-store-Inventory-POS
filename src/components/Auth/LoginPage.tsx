@@ -14,7 +14,7 @@ import {
   LandingNavbar,
   type LandingNavItem,
 } from './LandingNavbar';
-import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ListChecks, ShieldCheck, Tag } from 'lucide-react';
+import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ShieldCheck, Tag } from 'lucide-react';
 import { QLoader } from '../brand/QLoader';
 import { setPendingPlanChoice } from '../../services/subscriptionService';
 import { useScrollProgress } from '../../hooks/useScrollProgress';
@@ -23,7 +23,6 @@ const NAV_ITEMS: LandingNavItem[] = [
   { id: 'modules', label: 'Modules', icon: LayoutGrid },
   { id: 'counter', label: 'On the Counter', icon: ScanBarcode },
   { id: 'inventory-instructions', label: 'Inventory Guide', icon: BookOpen },
-  { id: 'how-it-works', label: 'Workflow', icon: ListChecks },
   { id: 'security', label: 'Security', icon: ShieldCheck },
   { id: 'pricing', label: 'Pricing', icon: Tag },
 ];
@@ -647,7 +646,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <h1
                   id="hero-heading"
                   aria-label={heroHeadline}
-                  className="hero-rise mt-5 text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] text-balance max-w-[20ch] text-[var(--fg)]"
+                  className="hero-rise mt-5 text-[1.85rem] leading-[1.15] sm:text-5xl sm:leading-[1.05] xl:text-6xl font-bold tracking-tight text-balance max-w-none sm:max-w-[20ch] text-[var(--fg)]"
                   style={{ '--i': 1 } as React.CSSProperties}
                 >
                   {heroWords.map((word, idx) => (
@@ -674,11 +673,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                 {/* CTA group (2 rows max) */}
                 <div className="hero-rise mt-8" style={{ '--i': 4 } as React.CSSProperties}>
-                  <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                     <button
                       type="button"
                       onClick={() => openAuthModal('signin')}
-                      className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                      className="w-full sm:w-auto h-12 min-h-[48px] px-4 sm:px-6 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                       style={{
                         backgroundColor: 'var(--primary)',
                         color: 'var(--primary-fg)',
@@ -691,7 +690,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     <button
                       type="button"
                       onClick={() => openAuthModal('signup')}
-                      className="h-12 min-h-[48px] px-4 sm:px-6 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                      className="w-full sm:w-auto h-12 min-h-[48px] px-4 sm:px-6 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] hover:border-[var(--brand-primary)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                     >
                       <span>{copy.tabCreateAccount}</span>
                     </button>
@@ -1039,7 +1038,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             aria-invalid={signInErrors.email ? 'true' : 'false'}
                             aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
                             {...registerSignIn('email')}
-                            className={`w-full min-h-[42px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                            className={`w-full min-h-[42px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
                               signInErrors.email
                                 ? 'border-rose-500'
                                 : 'border-brand-border focus:border-brand-primary'
@@ -1083,7 +1082,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             {...registerSignIn('password')}
                             onKeyDown={handleKeyModifier}
                             onKeyUp={handleKeyModifier}
-                            className={`w-full min-h-[42px] pl-10 pr-11 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                            className={`w-full min-h-[42px] pl-10 pr-11 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                               signInErrors.password
                                 ? 'border-rose-500'
                                 : 'border-brand-border focus:border-brand-primary'
@@ -1225,7 +1224,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
                               aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
                               {...registerSignUp('fullName')}
-                              className={`w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                              className={`w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
                                 signUpErrors.fullName
                                   ? 'border-rose-500'
                                   : 'border-brand-border focus:border-brand-primary'
@@ -1254,7 +1253,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               type="text"
                               placeholder={copy.shopNamePlaceholder}
                               {...registerSignUp('shopName')}
-                              className="w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border border-brand-border focus:border-brand-primary focus:outline-none"
+                              className="w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border border-brand-border focus:border-brand-primary focus:outline-none"
                             />
                           </div>
                         </div>
@@ -1278,7 +1277,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             aria-invalid={signUpErrors.email ? 'true' : 'false'}
                             aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
                             {...registerSignUp('email')}
-                            className={`w-full min-h-[44px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                            className={`w-full min-h-[44px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
                               signUpErrors.email
                                 ? 'border-rose-500'
                                 : 'border-brand-border focus:border-brand-primary'
@@ -1314,7 +1313,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               {...registerSignUp('password')}
                               onKeyDown={handleKeyModifier}
                               onKeyUp={handleKeyModifier}
-                              className={`w-full min-h-[48px] pl-10 pr-10 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                              className={`w-full min-h-[48px] pl-10 pr-10 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                                 signUpErrors.password
                                   ? 'border-rose-500'
                                   : 'border-brand-border focus:border-brand-primary'
@@ -1356,7 +1355,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                                 signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
                               }
                               {...registerSignUp('confirmPassword')}
-                              className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                              className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                                 signUpErrors.confirmPassword
                                   ? 'border-rose-500'
                                   : 'border-brand-border focus:border-brand-primary'
@@ -1434,7 +1433,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           aria-invalid={forgotErrors.email ? 'true' : 'false'}
                           aria-describedby={forgotErrors.email ? 'forgot-email-error' : undefined}
                           {...registerForgot('email')}
-                          className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-sm text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                          className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
                             forgotErrors.email
                               ? 'border-rose-500'
                               : 'border-brand-border focus:border-brand-primary'

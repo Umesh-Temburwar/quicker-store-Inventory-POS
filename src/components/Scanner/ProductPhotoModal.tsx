@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { ProductCategory, ProductUnit } from '../../types';
+import { getApiBaseUrl } from '../../lib/apiBase';
 import { translateProductNameSync } from '../../lib/productTranslator';
 import {
   Camera,
@@ -73,7 +74,7 @@ export const ProductPhotoModal: React.FC<ProductPhotoModalProps> = ({
 
     try {
       // 1. Try server AI recognition endpoint if available (Render backend or local proxy)
-      const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+      const apiBase = getApiBaseUrl();
       const response = await fetch(`${apiBase}/ai/recognize-product`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

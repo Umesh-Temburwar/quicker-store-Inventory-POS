@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
+import { getApiBaseUrl } from '../../lib/apiBase';
 import {
   FileText,
   X,
@@ -78,7 +79,7 @@ export const InvoiceScannerModal: React.FC<InvoiceScannerModalProps> = ({
 
     try {
       // 1. Try server invoice endpoint if available (Render backend or local proxy)
-      const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+      const apiBase = getApiBaseUrl();
       const response = await fetch(`${apiBase}/ai/scan-invoice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

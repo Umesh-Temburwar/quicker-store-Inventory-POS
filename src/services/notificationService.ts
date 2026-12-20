@@ -4,9 +4,10 @@
 // ============================================================================
 
 import { playNewOrderChime, safeVibrate } from '../utils/audioChime';
+import { getApiBaseUrl } from '../lib/apiBase';
 import { supabase } from '../lib/supabase';
 
-const BACKEND_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1').replace(/\/$/, '');
+const BACKEND_BASE = getApiBaseUrl();
 
 export type NotificationStatus = 'granted' | 'denied' | 'default' | 'unsupported';
 
