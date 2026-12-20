@@ -619,6 +619,184 @@ const emptyPayment = (subscription: SubscriptionSnapshot): SubscriptionPaymentRe
 });
 
 // ---------------------------------------------------------------------------
+// Phase 94 — owner billing invoices + notification preferences
+// ---------------------------------------------------------------------------
+
+export interface SubscriptionInvoice {
+  id: string;
+  subscriptionId: string;
+  planId: string | null;
+  planName: string | null;
+  billingCycle: BillingCycle;
+  amountInr: number;
+  currency: string;
+  status: 'created' | 'verified' | 'failed';
+  provider: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  receiptId: string;
+  createdAt: string;
+  verifiedAt: string | null;
+}
+
+export interface NotificationPreferences {
+  lowStockAlerts: boolean;
+  expiryAlerts: boolean;
+  dailySalesSummary: boolean;
+  paymentReminders: boolean;
+  subscriptionRenewals: boolean;
+  channelEmail: boolean;
+  channelWhatsapp: boolean;
+}
+
+/** Mirrors `public.fn_notification_defaults` on the server. */
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  lowStockAlerts: true,
+  expiryAlerts: true,
+  dailySalesSummary: false,
+  paymentReminders: true,
+  subscriptionRenewals: true,
+  channelEmail: true,
+  channelWhatsapp: false,
+};
+
+export const NOTIFICATION_PREF_LABELS: Record<keyof NotificationPreferences, string> = {
+  lowStockAlerts: 'Low stock alerts',
+  expiryAlerts: 'Expiry & FEFO alerts',
+  dailySalesSummary: 'Daily sales summary',
+  paymentReminders: 'Payment reminders',
+  subscriptionRenewals: 'Subscription renewal reminders',
+  channelEmail: 'Email',
+  channelWhatsapp: 'WhatsApp',
+};
+
+const NOTIFICATION_PREFS_KEY = 'quicker_notification_prefs_v1';
+
+const mapInvoice = (row: any): SubscriptionInvoice => ({
+  id: row?.id ?? '',
+  subscriptionId: row?.subscription_id ?? '',
+  planId: row?.plan_id ?? null,
+  planName: row?.plan_name ?? null,
+  billingCycle: row?.billing_cycle === 'yearly' ? 'yearly' : 'monthly',
+  amountInr: Number(row?.amount_inr) || 0,
+  currency: row?.currency || 'INR',
+  status: row?.status ?? 'created',
+  provider: row?.provider ?? 'simulated',
+  providerOrderId: row?.provider_order_id ?? '',
+  providerPaymentId: row?.provider_payment_id ?? null,
+  receiptId: row?.receipt_id ?? '',
+  createdAt: row?.created_at ?? new Date().toISOString(),
+  verifiedAt: row?.verified_at ?? null,
+});
+
+const readLocalNotificationPrefs = (): NotificationPreferences => {
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_NOTIFICATION_PREFERENCES };
+    const parsed = JSON.parse(raw) as Partial<NotificationPreferences>;
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...parsed };
+  } catch {
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES };
+  }
+};
+
+/** Recent Quiker SaaS invoices/receipts for the store (newest first). */
+export const fetchSubscriptionPayments = async (
+  identity: SubscriptionIdentity,
+  limit = 24
+): Promise<SubscriptionInvoice[]> => {
+  const backend = await callBackend<unknown>(`/invoices?limit=${limit}`, 'GET');
+  if (backend !== undefined) {
+    return Array.isArray(backend) ? backend.map(mapInvoice) : [];
+  }
+
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_get_subscription_payments', { p_limit: limit });
+      if (!error) {
+        return Array.isArray(data) ? data.map(mapInvoice) : [];
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const store = readLocalStore();
+  const payments = store.payments[subscriptionKey(identity)] || [];
+  const subscription = store.subscriptions[subscriptionKey(identity)] ?? null;
+  return payments.slice(0, limit).map((payment) =>
+    mapInvoice({
+      id: payment.id,
+      subscription_id: payment.subscriptionId,
+      plan_id: subscription?.planId ?? null,
+      plan_name: subscription ? getPlanById(subscription.planId)?.name ?? null : null,
+      billing_cycle: subscription?.billingCycle ?? 'monthly',
+      amount_inr: payment.amountInr,
+      currency: 'INR',
+      status: payment.status,
+      provider: 'simulated',
+      provider_order_id: payment.providerOrderId,
+      provider_payment_id: payment.providerPaymentId,
+      receipt_id: payment.receiptId,
+      created_at: payment.createdAt,
+      verified_at: payment.status === 'verified' ? payment.createdAt : null,
+    })
+  );
+};
+
+/** Owner notification/reminder preferences for the store. */
+export const fetchNotificationPreferences = async (
+  identity: SubscriptionIdentity
+): Promise<NotificationPreferences> => {
+  const backend = await callBackend<unknown>('/notification-preferences', 'GET');
+  if (backend !== undefined && typeof backend === 'object' && backend !== null) {
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(backend as Partial<NotificationPreferences>) };
+  }
+
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_get_notification_preferences');
+      if (!error && data && typeof data === 'object') {
+        return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(data as Partial<NotificationPreferences>) };
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  return readLocalNotificationPrefs();
+};
+
+export const saveNotificationPreferences = async (
+  identity: SubscriptionIdentity,
+  prefs: Partial<NotificationPreferences>
+): Promise<NotificationPreferences> => {
+  const backend = await callBackend<unknown>('/notification-preferences', 'POST', prefs);
+  if (backend !== undefined && typeof backend === 'object' && backend !== null) {
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(backend as Partial<NotificationPreferences>) };
+  }
+
+  if (await isSubscriptionCloudAvailable()) {
+    try {
+      const { data, error } = await supabase!.rpc('fn_save_notification_preferences', { p_prefs: prefs });
+      if (!error && data && typeof data === 'object') {
+        return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(data as Partial<NotificationPreferences>) };
+      }
+    } catch {
+      // Fall through to local
+    }
+  }
+
+  const merged = { ...readLocalNotificationPrefs(), ...prefs };
+  try {
+    localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage errors
+  }
+  return merged;
+};
+
+// ---------------------------------------------------------------------------
 // Entitlements (frontend enforcement; backend RPCs are the source of truth)
 // ---------------------------------------------------------------------------
 

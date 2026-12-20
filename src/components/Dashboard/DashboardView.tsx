@@ -4,6 +4,7 @@ import { MetricsOverview } from './MetricsOverview';
 import { Skeleton } from '../ui/Skeleton';
 import { BestSellersWidget } from './BestSellersWidget';
 import { OwnerAdminCounterWidget } from './OwnerAdminCounterWidget';
+import { MyPlanCard } from './MyPlanCard';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess, canAccessView } from '../../lib/permissions';
@@ -148,7 +149,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }
       {/* 6. OWNER CONTROL CENTER (Strictly visible to Shop Owner accounts only) */}
       {userAccess.hasOwnerUiAccess && <OwnerAdminCounterWidget />}
 
-      {/* 7. Analytical Visuals: Sales Trend & Payment Breakdown */}
+      {/* 7. MY PLAN (Owner-only SaaS subscription status + upgrade) */}
+      {userAccess.hasOwnerUiAccess && <MyPlanCard />}
+
+      {/* 8. Analytical Visuals: Sales Trend & Payment Breakdown */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 sm:gap-4">
         <div className="xl:col-span-2">
           <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>

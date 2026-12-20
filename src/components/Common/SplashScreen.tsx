@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QLoader } from '../brand/QLoader';
 import { useTheme } from '../../context/ThemeContext';
-import { useActiveStoreProfile } from '../../services/storeProfileService';
 
 const WARM_START_KEY = 'quiker_warm_start_ts';
 const WARM_START_WINDOW_MS = 30 * 60 * 1000;
@@ -37,7 +36,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   minDurationMs = 800,
 }) => {
   const { brandTheme } = useTheme();
-  const activeStore = useActiveStoreProfile();
   const [warmStart] = useState<boolean>(() => isWarmSessionStart());
   const [minIntroElapsed, setMinIntroElapsed] = useState<boolean>(false);
   const [isExiting, setIsExiting] = useState(false);
@@ -85,8 +83,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         mono={brandTheme === 'mono'}
         label="Starting Quiker"
       />
-      <p className="text-xs font-medium text-[var(--fg-muted)] tracking-tight">
-        {activeStore.name || 'Inventory ERP & POS Billing'}
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-muted)]">
+        INVENTORY ERP &amp; POS SYSTEM
       </p>
     </div>
   );

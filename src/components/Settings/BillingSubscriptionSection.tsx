@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BadgeIndianRupee,
   CheckCircle2,
   CreditCard,
+  FileText,
+  Loader2,
   Repeat,
   Sparkles,
   Users,
@@ -21,6 +23,10 @@ import {
   type SubscriptionPlanId,
 } from '../../config/subscriptionPlans';
 import type { SubscriptionStatus } from '../../config/subscriptionPlans';
+import {
+  fetchSubscriptionPayments,
+  type SubscriptionInvoice,
+} from '../../services/subscriptionService';
 
 const STATUS_META: Record<
   SubscriptionStatus,
@@ -52,6 +58,24 @@ const STATUS_META: Record<
   },
 };
 
+const PAYMENT_STATUS_META: Record<
+  SubscriptionInvoice['status'],
+  { label: string; className: string }
+> = {
+  verified: {
+    label: 'Paid',
+    className: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300',
+  },
+  created: {
+    label: 'Pending',
+    className: 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300',
+  },
+  failed: {
+    label: 'Failed',
+    className: 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300',
+  },
+};
+
 const formatDate = (value: string | null): string => {
   if (!value) return '—';
   try {
@@ -72,7 +96,7 @@ const formatDate = (value: string | null): string => {
  * re-registering their shop. Workers never see this section (owner-only).
  */
 export const BillingSubscriptionSection: React.FC = () => {
-  const { role, workerProfile } = useAuth();
+  const { role, workerProfile, user } = useAuth();
   const {
     subscription,
     pendingPayment,
@@ -92,6 +116,25 @@ export const BillingSubscriptionSection: React.FC = () => {
 
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle>(currentCycle);
   const [busyPlanId, setBusyPlanId] = useState<SubscriptionPlanId | null>(null);
+  const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
+  const [isLoadingInvoices, setIsLoadingInvoices] = useState(false);
+
+  const identity = { storeId: workerProfile?.storeId ?? null, userId: user?.id ?? null };
+
+  const loadInvoices = useCallback(async () => {
+    setIsLoadingInvoices(true);
+    try {
+      setInvoices(await fetchSubscriptionPayments(identity, 24));
+    } finally {
+      setIsLoadingInvoices(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workerProfile?.storeId, user?.id]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    void loadInvoices();
+  }, [isOwner, loadInvoices]);
 
   if (!isOwner) return null;
 
@@ -250,6 +293,66 @@ export const BillingSubscriptionSection: React.FC = () => {
           <CreditCard className="w-3.5 h-3.5" />
           Quiker SaaS subscription billing is kept separate from your shop POS sales.
         </p>
+      </div>
+
+      {/* Invoice & receipt history (Phase 94) */}
+      <div className="p-4 space-y-3 border-t border-slate-100 dark:border-[#1B2A25]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-bold text-slate-900 dark:text-[#E7F0EC] inline-flex items-center gap-2">
+            <FileText className="w-4 h-4 text-emerald-500" />
+            Invoice &amp; receipt history
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadInvoices()}
+            disabled={isLoadingInvoices}
+            className="text-xs font-semibold text-slate-500 dark:text-[#8FA69C] hover:text-emerald-600 transition cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
+          >
+            {isLoadingInvoices ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
+            Refresh
+          </button>
+        </div>
+
+        {isLoadingInvoices && invoices.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 py-4 text-xs text-slate-400 dark:text-[#6B847A]">
+            <QLoader variant="inline" label="Loading invoices" />
+          </div>
+        ) : invoices.length === 0 ? (
+          <p className="text-xs text-slate-400 dark:text-[#6B847A] py-1">
+            No payments yet — you are on the free plan. Your paid invoices will appear here.
+          </p>
+        ) : (
+          <ul className="rounded-2xl border border-slate-200 dark:border-[#24352F] divide-y divide-slate-100 dark:divide-[#1B2A25] overflow-hidden">
+            {invoices.map((invoice) => {
+              const meta = PAYMENT_STATUS_META[invoice.status];
+              return (
+                <li key={invoice.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 dark:text-[#E7F0EC] truncate">
+                      {invoice.planName ?? getPlanById((invoice.planId as SubscriptionPlanId) ?? 'free')?.name ?? 'Quiker plan'}
+                      <span className="font-normal text-slate-400 dark:text-[#6B847A]">
+                        {' · '}
+                        {getBillingCycleLabel(invoice.billingCycle)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 dark:text-[#6B847A] truncate">
+                      {formatDate(invoice.createdAt)}
+                      {invoice.receiptId ? ` · ${invoice.receiptId}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-bold tabular-nums text-slate-900 dark:text-[#E7F0EC]">
+                      {formatPlanPrice(invoice.amountInr)}
+                    </div>
+                    <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.className}`}>
+                      {meta.label}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </SettingSection>
   );

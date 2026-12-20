@@ -6,6 +6,7 @@ import {
   startCheckoutSchema,
   verifyPaymentSchema,
   changePlanSchema,
+  notificationPreferencesSchema,
 } from '../schemas/subscriptionSchemas.js';
 
 const router = Router();
@@ -19,5 +20,14 @@ router.post('/checkout', validateBody(startCheckoutSchema), subscriptionControll
 router.post('/verify-payment', validateBody(verifyPaymentSchema), subscriptionController.verifyPayment);
 router.post('/change-plan', validateBody(changePlanSchema), subscriptionController.changePlan);
 router.post('/cancel', subscriptionController.cancel);
+
+// Phase 94 — owner billing invoices + notification preferences
+router.get('/invoices', subscriptionController.getInvoices);
+router.get('/notification-preferences', subscriptionController.getNotificationPreferences);
+router.post(
+  '/notification-preferences',
+  validateBody(notificationPreferencesSchema),
+  subscriptionController.saveNotificationPreferences
+);
 
 export default router;

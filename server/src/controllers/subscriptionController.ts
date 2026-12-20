@@ -6,6 +6,7 @@ import {
   StartCheckoutInput,
   VerifyPaymentInput,
   ChangePlanInput,
+  NotificationPreferencesInput,
 } from '../schemas/subscriptionSchemas.js';
 
 const buildContext = (req: Request): subscriptionService.SubscriptionContext => {
@@ -81,6 +82,44 @@ export const changePlan = async (req: Request, res: Response, next: NextFunction
 export const cancel = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     respond(res, await subscriptionService.cancelSubscription(buildContext(req)), 'Subscription cancelled');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getInvoices = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const limit = Number.parseInt(String(req.query.limit ?? ''), 10);
+    respond(
+      res,
+      await subscriptionService.getSubscriptionPayments(buildContext(req), Number.isFinite(limit) ? limit : 24),
+      'Invoice history fetched successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getNotificationPreferences = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    respond(
+      res,
+      await subscriptionService.getNotificationPreferences(buildContext(req)),
+      'Notification preferences fetched successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const saveNotificationPreferences = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const input = req.body as NotificationPreferencesInput;
+    respond(
+      res,
+      await subscriptionService.saveNotificationPreferences(buildContext(req), input),
+      'Notification preferences saved'
+    );
   } catch (error) {
     next(error);
   }

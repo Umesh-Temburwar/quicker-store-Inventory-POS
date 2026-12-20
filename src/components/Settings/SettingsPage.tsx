@@ -65,6 +65,9 @@ import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 import { QLoader } from '../brand/QLoader';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { BillingSubscriptionSection } from './BillingSubscriptionSection';
+import { NotificationPreferencesSection } from './NotificationPreferencesSection';
+import { SettingsSectionIndex, useSettingsSectionNav, buildSettingsPanelStyles } from './SettingsSectionIndex';
+import { DataBackupRestore } from './DataBackupRestore';
 import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
 import { FileText, Info } from 'lucide-react';
 
@@ -118,6 +121,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setUnlockMethod
   } = useAuth();
   const isOwner = getEffectiveUserAccess(role, workerProfile).hasOwnerUiAccess;
+
+  // Section navigator: clicking one of the 14 options shows only that section
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const { sections, activeId, selectSection } = useSettingsSectionNav(contentRef, [isOwner]);
+
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [confirmClearAudit, setConfirmClearAudit] = useState(false);
   const [isClearingAudit, setIsClearingAudit] = useState(false);
@@ -452,7 +460,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="-mx-2.5 -mt-2.5 sm:-mx-6 sm:-mt-6 min-h-full bg-slate-50 dark:bg-[#0B1210]">
       {/* Sticky Page Header Bar with Sync Button */}
       <div className="sticky top-0 z-20 bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#24352F]">
-        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
@@ -478,14 +486,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>{isSyncing ? 'Syncing...' : 'Sync'}</span>
           </button>
         </div>
+
+        {/* Mobile / tablet: horizontal section chips (sticks with the header) */}
+        <div className="max-w-5xl mx-auto px-4">
+          <SettingsSectionIndex variant="strip" sections={sections} activeId={activeId} onSelect={selectSection} />
+        </div>
       </div>
 
+      {/* One-section-at-a-time visibility + side slide animation */}
+      <style>{buildSettingsPanelStyles(sections)}</style>
+
       {/* Main Content */}
-      <div className="max-w-2xl mx-auto px-4 pt-4 space-y-5 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10">
+      <div className="max-w-5xl mx-auto px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 lg:items-start">
+        {/* Desktop: sticky section rail */}
+        <aside className="hidden lg:block sticky top-24 self-start">
+          <SettingsSectionIndex variant="rail" sections={sections} activeId={activeId} onSelect={selectSection} />
+        </aside>
+
+        {/* Section content column — only the selected section stays visible */}
+        <div
+          ref={contentRef}
+          data-settings-viewport="true"
+          data-active={activeId ?? ''}
+          className="min-w-0"
+        >
         {/* Compact Profile Summary Card + Profile Photo Updater + Quick Counter Actions */}
         <section
+          id="settings-profile"
+          data-settings-section="profile"
+          data-settings-label="Profile"
           aria-label="Profile Summary"
-          className="bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/80 dark:border-[#24352F] shadow-sm p-4 space-y-3.5"
+          className="bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/80 dark:border-[#24352F] shadow-sm p-4 space-y-3.5 scroll-mt-32"
         >
           <input
             ref={avatarInputRef}
@@ -634,7 +665,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION 1: SECURITY (Owner-only lock management, Worker Accounts & Audit Stream) */}
         {isOwner && (
-          <SettingSection title="SECURITY">
+          <SettingSection title="SECURITY" anchorId="settings-security" indexLabel="Security">
           <SettingRow
             icon={<Lock className="w-5 h-5" />}
             tone={masterLockEnabled ? 'emerald' : 'amber'}
@@ -822,10 +853,31 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {/* SECTION: BILLING & SUBSCRIPTION (OWNER ONLY — existing customers manage plans here) */}
-        <BillingSubscriptionSection />
+        {isOwner && (
+          <div
+            id="settings-billing"
+            data-settings-section="billing"
+            data-settings-label="Billing"
+            className="scroll-mt-32"
+          >
+            <BillingSubscriptionSection />
+          </div>
+        )}
+
+        {/* SECTION: NOTIFICATIONS & REMINDERS (OWNER ONLY) */}
+        {isOwner && (
+          <div
+            id="settings-notifications"
+            data-settings-section="notifications"
+            data-settings-label="Notifications"
+            className="scroll-mt-32"
+          >
+            <NotificationPreferencesSection />
+          </div>
+        )}
 
         {/* SECTION 2: OFFLINE & CLOUD SYNC */}
-        <SettingSection title="OFFLINE & CLOUD SYNC">
+        <SettingSection title="OFFLINE & CLOUD SYNC" anchorId="settings-sync" indexLabel="Cloud Sync">
           <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -875,7 +927,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </SettingSection>
 
         {/* SECTION 3: PREFERENCES & HAPTICS */}
-        <SettingSection title="PREFERENCES">
+        <SettingSection title="PREFERENCES" anchorId="settings-preferences" indexLabel="Preferences">
           <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -934,7 +986,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION: MY SHOP PROFILE & BILL BRANDING (Owner Editable) */}
         {isOwner && (
-          <SettingSection title="SHOP PROFILE & BILL BRANDING">
+          <SettingSection title="SHOP PROFILE & BILL BRANDING" anchorId="settings-shop-profile" indexLabel="Shop Profile">
             <form
               onSubmit={(e) => void handleSaveShopBranding(e)}
               className="p-4 bg-white dark:bg-[#131F1B] space-y-4"
@@ -1171,7 +1223,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION: ONLINE STORE & E-COMMERCE (Owner Editable Store Open/Closed & Delivery ETA) */}
         {isOwner && (
-          <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)">
+          <SettingSection title="ONLINE STORE & E-COMMERCE (ऑनलाइन डिलिव्हरी सेटिंग)" anchorId="settings-online-store" indexLabel="Online Store">
           {onlineSettingFeedback && (
             <div className="p-3 mb-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1241,7 +1293,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {/* SECTION 4: HAPTICS & VIBRATION */}
-        <SettingSection title="HAPTICS & VIBRATION (व्हायब्रेशन सेटिंग)">
+        <SettingSection title="HAPTICS & VIBRATION (व्हायब्रेशन सेटिंग)" anchorId="settings-haptics" indexLabel="Haptics">
           <SettingRow
             icon={<Vibrate className="w-5 h-5" />}
             tone={hapticConfig.enabled ? 'emerald' : 'amber'}
@@ -1320,7 +1372,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </SettingSection>
 
         {/* SECTION 3: POS TOOLS */}
-        <SettingSection title="POS TOOLS">
+        <SettingSection title="POS TOOLS" anchorId="settings-pos-tools" indexLabel="POS Tools">
           <SettingRow
             icon={<ScanLine className="w-5 h-5" />}
             tone="emerald"
@@ -1350,7 +1402,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION 4: APP UPDATES & VERSION (Owner Only) */}
         {isOwner && (
-          <SettingSection title="APP UPDATES & VERSION">
+          <SettingSection title="APP UPDATES & VERSION" anchorId="settings-app-updates" indexLabel="App Updates">
             <SettingRow
               icon={<RefreshCw className={`w-5 h-5 ${isCheckingAppUpdate ? 'animate-spin' : ''}`} />}
               tone="emerald"
@@ -1377,7 +1429,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* ABOUT QUICKER STORE & ACTIVE BUSINESS (Owner Only) */}
         {isOwner && (
-          <SettingSection title="ABOUT PLATFORM & ACTIVE STORE">
+          <SettingSection title="ABOUT PLATFORM & ACTIVE STORE" anchorId="settings-about" indexLabel="About">
             <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
               <div className="flex items-center justify-between gap-3">
                 <QuickerStoreLogo size="md" showWordmark showSubtitle />
@@ -1412,7 +1464,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {/* PLAY STORE COMPLIANCE, PRIVACY & PERMISSIONS (All Users) */}
-        <SettingSection title="PRIVACY, TERMS & PERMISSIONS">
+        <SettingSection title="PRIVACY, TERMS & PERMISSIONS" anchorId="settings-privacy" indexLabel="Privacy & Terms">
           <SettingRow
             icon={<ShieldCheck className="w-5 h-5" />}
             tone="emerald"
@@ -1457,7 +1509,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* SECTION 5: DATA & PHOTOS (Owner Only) */}
         {isOwner && (
-          <SettingSection title="DATA & PHOTOS">
+          <SettingSection title="DATA & PHOTOS" anchorId="settings-data" indexLabel="Data & Photos">
             <SettingRow
               icon={<ImageIcon className="w-5 h-5" />}
               tone="emerald"
@@ -1500,8 +1552,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 showChevron
               />
             )}
+
+            {/* Backup & Restore (device-level JSON export / import) */}
+            <DataBackupRestore />
           </SettingSection>
         )}
+        </div>
       </div>
     </div>
   );

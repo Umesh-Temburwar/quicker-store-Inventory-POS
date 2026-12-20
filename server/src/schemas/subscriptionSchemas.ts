@@ -21,6 +21,19 @@ export const changePlanSchema = z.object({
   idempotencyKey: z.string().min(6).max(200).optional(),
 });
 
+export const notificationPreferencesSchema = z
+  .object({
+    lowStockAlerts: z.boolean().optional(),
+    expiryAlerts: z.boolean().optional(),
+    dailySalesSummary: z.boolean().optional(),
+    paymentReminders: z.boolean().optional(),
+    subscriptionRenewals: z.boolean().optional(),
+    channelEmail: z.boolean().optional(),
+    channelWhatsapp: z.boolean().optional(),
+  })
+  .strict();
+
 export type StartCheckoutInput = z.infer<typeof startCheckoutSchema>;
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
+export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;

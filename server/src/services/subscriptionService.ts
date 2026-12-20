@@ -471,3 +471,87 @@ export const cancelSubscription = async (ctx: SubscriptionContext): Promise<Subs
   if (cloud !== undefined) return { data: cloud, source: 'cloud' };
   return { data: simCancel(workspaceKey(ctx)), source: 'simulation' };
 };
+
+// ---------------------------------------------------------------------------
+// Phase 94 — owner billing invoices + notification preferences
+// ---------------------------------------------------------------------------
+
+/** Canonical notification defaults (mirrors `public.fn_notification_defaults`). */
+export interface NotificationPreferences {
+  lowStockAlerts: boolean;
+  expiryAlerts: boolean;
+  dailySalesSummary: boolean;
+  paymentReminders: boolean;
+  subscriptionRenewals: boolean;
+  channelEmail: boolean;
+  channelWhatsapp: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  lowStockAlerts: true,
+  expiryAlerts: true,
+  dailySalesSummary: false,
+  paymentReminders: true,
+  subscriptionRenewals: true,
+  channelEmail: true,
+  channelWhatsapp: false,
+};
+
+const simNotificationPrefs = new Map<string, NotificationPreferences>();
+
+const simListInvoices = (key: string, limit: number) => {
+  const workspace = getWorkspace(key);
+  const planId = workspace.subscription?.plan_id ?? null;
+  const planName = planId ? PLAN_CATALOGUE[planId]?.name ?? planId : null;
+  return workspace.payments.slice(0, limit).map((payment) => ({
+    id: payment.id,
+    subscription_id: payment.subscription_id,
+    plan_id: planId,
+    plan_name: planName,
+    billing_cycle: workspace.subscription?.billing_cycle ?? 'monthly',
+    amount_inr: payment.amount_inr,
+    currency: payment.currency,
+    status: payment.status,
+    provider: payment.provider,
+    provider_order_id: payment.provider_order_id,
+    provider_payment_id: payment.provider_payment_id,
+    receipt_id: payment.receipt_id,
+    failure_reason: null,
+    created_at: payment.created_at,
+    verified_at: payment.verified_at,
+  }));
+};
+
+export const getSubscriptionPayments = async (
+  ctx: SubscriptionContext,
+  limit: number
+): Promise<SubscriptionResult> => {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 24, 1), 100);
+  const cloud = await rpcOrUndefined(ctx, 'fn_get_subscription_payments', { p_limit: safeLimit });
+  if (cloud !== undefined) return { data: cloud, source: 'cloud' };
+  return { data: simListInvoices(workspaceKey(ctx), safeLimit), source: 'simulation' };
+};
+
+export const getNotificationPreferences = async (ctx: SubscriptionContext): Promise<SubscriptionResult> => {
+  const cloud = await rpcOrUndefined(ctx, 'fn_get_notification_preferences');
+  if (cloud !== undefined) return { data: cloud, source: 'cloud' };
+  const stored = simNotificationPrefs.get(workspaceKey(ctx));
+  return { data: { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(stored ?? {}) }, source: 'simulation' };
+};
+
+export const saveNotificationPreferences = async (
+  ctx: SubscriptionContext,
+  input: Partial<NotificationPreferences>
+): Promise<SubscriptionResult> => {
+  const cloud = await rpcOrUndefined(ctx, 'fn_save_notification_preferences', { p_prefs: input });
+  if (cloud !== undefined) return { data: cloud, source: 'cloud' };
+
+  const key = workspaceKey(ctx);
+  const merged: NotificationPreferences = {
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    ...(simNotificationPrefs.get(key) ?? {}),
+    ...input,
+  };
+  simNotificationPrefs.set(key, merged);
+  return { data: merged, source: 'simulation' };
+};

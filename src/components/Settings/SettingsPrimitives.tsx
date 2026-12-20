@@ -6,11 +6,21 @@ export type SettingRowTone = 'emerald' | 'amber' | 'red' | 'rose' | 'teal';
 interface SettingSectionProps {
   title: string;
   children: React.ReactNode;
+  /** Stable anchor id used by the Settings section index / scroll-spy. */
+  anchorId?: string;
+  /** Short label shown in the Settings section index (defaults to `title`). */
+  indexLabel?: string;
 }
 
-export const SettingSection: React.FC<SettingSectionProps> = ({ title, children }) => {
+export const SettingSection: React.FC<SettingSectionProps> = ({ title, children, anchorId, indexLabel }) => {
   return (
-    <section aria-label={title} className="space-y-2">
+    <section
+      id={anchorId}
+      data-settings-section={anchorId ?? undefined}
+      data-settings-label={indexLabel ?? title}
+      aria-label={title}
+      className="space-y-2 scroll-mt-32"
+    >
       <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8FA69C]">
         {title}
       </h2>

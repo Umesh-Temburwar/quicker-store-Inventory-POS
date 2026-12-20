@@ -178,7 +178,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: 'easeOut' }}
             onClick={() => closeMobileDrawer(true)}
-            className="xl:hidden fixed inset-0 z-30 bg-black/40 backdrop-blur-xs"
+            className="xl:hidden fixed inset-0 z-30 bg-black/10"
           />
         )}
       </AnimatePresence>
@@ -209,12 +209,12 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             >
               <Logo variant="full" app={app} size={22} mono={isMonoTheme} />
             </a>
-            {/* One-line removal: delete the <span> pair below to hide tagline at >= 1536px */}
+            {/* Brand tagline shown next to the Quiker lockup on the desktop bar */}
             <span
-              className="hidden 2xl:inline-block h-5 w-px bg-[var(--nav-border)] mx-3 shrink-0"
+              className="inline-block h-5 w-px bg-[var(--nav-border)] mx-2.5 shrink-0"
               aria-hidden="true"
             />
-            <span className="hidden 2xl:inline text-sm font-medium text-[var(--nav-fg-muted)] whitespace-nowrap">
+            <span className="inline min-w-0 truncate text-[13px] font-medium text-[var(--nav-fg-muted)] whitespace-nowrap">
               Inventory ERP &amp; POS Billing
             </span>
           </div>
@@ -265,11 +265,18 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             </LayoutGroup>
           </nav>
 
-          {/* RIGHT: [Sign In] [Register Shop] | divider | [Language] [Theme] */}
+          {/* RIGHT: | divider | [Sign In] [Register Shop] | divider | [Language] [Theme] */}
           <div
             data-nav-right="true"
             className="justify-self-end relative flex items-center gap-1.5 shrink-0"
           >
+            {/* Divider between the centred 6 section links and the Sign In / Register Shop group */}
+            <span
+              data-nav-divider="true"
+              className="mx-0.5 h-5 w-px bg-[var(--nav-border)] shrink-0"
+              aria-hidden="true"
+            />
+
             <button
               type="button"
               data-nav-control="true"
@@ -417,18 +424,18 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         </div>
       </header>
 
-      {/* MOBILE / TABLET DRAWER (< 1280px) */}
+      {/* COMPACT MENU DROPDOWN (< 1280px) — anchored under the menu button, device-responsive */}
       <AnimatePresence>
         {isMobileMenuOpen && !embeddedPreview && (
           <motion.nav
             ref={mobileDrawerRef}
             id="mobile-nav"
             aria-label="Primary"
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
-            className="xl:hidden fixed inset-x-0 mobile-drawer-sheet z-40 overflow-y-auto overscroll-contain bg-[var(--surface-1)] text-[var(--fg)] border-b border-[var(--nav-border)] rounded-b-3xl p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: 'easeOut' }}
+            className="xl:hidden fixed z-40 right-3 sm:right-6 top-[calc(56px+env(safe-area-inset-top)+0.5rem)] w-[min(92vw,20rem)] max-h-[min(72dvh,32rem)] origin-top-right overflow-y-auto overscroll-contain bg-[var(--surface-1)] text-[var(--fg)] border border-[var(--nav-border)] rounded-2xl p-3 shadow-2xl space-y-2.5"
           >
             {activeItem && (
               <p className="px-2 text-xs font-medium text-[var(--fg-muted)]">
@@ -449,7 +456,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                       onSelectItem(item.id);
                       closeMobileDrawer(false);
                     }}
-                    className={`w-full min-h-12 px-3.5 rounded-xl flex items-center justify-between gap-3 font-display text-base font-semibold transition-colors cursor-pointer ${controlFocusClass} ${
+                    className={`w-full min-h-11 px-3 rounded-xl flex items-center justify-between gap-3 font-display text-sm font-semibold transition-colors cursor-pointer ${controlFocusClass} ${
                       active
                         ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                         : 'text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--nav-hover)]'
@@ -467,14 +474,14 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
 
             <div className="h-px bg-[var(--nav-border)] my-2" aria-hidden="true" />
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => {
                   closeMobileDrawer(false);
                   onRegisterShop();
                 }}
-                className={`w-full h-12 min-h-[48px] px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-base font-semibold inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass}`}
+                className={`w-full h-11 min-h-[44px] px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass}`}
               >
                 {registerLabel}
               </button>
@@ -485,11 +492,13 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                   closeMobileDrawer(false);
                   onSignIn();
                 }}
-                className={`w-full h-12 min-h-[48px] px-4 rounded-xl border border-[var(--nav-border)] bg-[var(--surface-2)] text-[var(--fg)] hover:bg-[var(--nav-hover)] text-base font-semibold inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass}`}
+                className={`w-full h-11 min-h-[44px] px-4 rounded-xl border border-[var(--nav-border)] bg-[var(--surface-2)] text-[var(--fg)] hover:bg-[var(--nav-hover)] text-sm font-semibold inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass}`}
               >
                 {signInLabel}
               </button>
             </div>
+
+            <div className="h-px bg-[var(--nav-border)] my-2" aria-hidden="true" />
 
             <button
               type="button"
@@ -497,7 +506,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                 closeMobileDrawer(false);
                 onSupport();
               }}
-              className={`w-full min-h-12 px-3.5 rounded-xl text-[var(--fg)] hover:bg-[var(--nav-hover)] text-base font-medium flex items-center gap-3 transition-colors cursor-pointer ${controlFocusClass}`}
+              className={`w-full min-h-11 px-3 rounded-xl text-[var(--fg)] hover:bg-[var(--nav-hover)] text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${controlFocusClass}`}
             >
               <Headset className="size-5 shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
               <span>{supportLabel}</span>
