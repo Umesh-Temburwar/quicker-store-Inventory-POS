@@ -47,6 +47,34 @@ const getInitialLoginLang = (): LoginLanguage => {
   return 'en';
 };
 
+const confirmationInboxUrl = (email: string): string => {
+  const domain = email.split('@')[1]?.trim().toLowerCase() || '';
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    return 'https://mail.google.com/mail/u/0/#inbox';
+  }
+  if (domain === 'yahoo.com' || domain === 'yahoo.co.in' || domain === 'ymail.com') {
+    return 'https://mail.yahoo.com';
+  }
+  if (
+    domain === 'outlook.com' ||
+    domain === 'hotmail.com' ||
+    domain === 'live.com' ||
+    domain === 'msn.com'
+  ) {
+    return 'https://outlook.live.com/mail/0/inbox';
+  }
+  if (domain === 'icloud.com' || domain === 'me.com' || domain === 'mac.com') {
+    return 'https://www.icloud.com/mail';
+  }
+  if (domain === 'proton.me' || domain === 'protonmail.com') {
+    return 'https://mail.proton.me/u/0/inbox';
+  }
+  if (domain === 'rediffmail.com') {
+    return 'https://mail.rediff.com/cgi-bin/login.cgi';
+  }
+  return `mailto:${email}`;
+};
+
 const getScrollBehavior = (): ScrollBehavior =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -242,6 +270,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
@@ -399,6 +428,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       if (res.error) {
         setFormError(res.error.message || copy.errNetwork);
       } else if (res.needsEmailConfirmation) {
+        setConfirmEmail(data.email.trim());
         setFormSuccess(copy.msgCheckEmailConfirm);
         setMode('signin');
         resetSignUp();
@@ -456,6 +486,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setMode(newMode);
     setFormError(null);
     setFormSuccess(null);
+    setConfirmEmail(null);
     setShowPassword(false);
     setIsCapsLockOn(false);
     resetSignIn();
@@ -1012,7 +1043,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium"
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                    <span>{formSuccess}</span>
+                    <div className="min-w-0 space-y-2">
+                      <span className="block">{formSuccess}</span>
+                      {confirmEmail && (
+                        <a
+                          href={confirmationInboxUrl(confirmEmail)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500"
+                        >
+                          {copy.openConfirmEmail}
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
 

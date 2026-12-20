@@ -113,18 +113,28 @@ export function isValidMasterPasscodeFormat(value: string): boolean {
   return PASSCODE_REGEX.test(value.trim());
 }
 
+/** True only after this account has saved a master passcode (legacy shops count as configured). */
+export function hasConfiguredMasterPasscode(): boolean {
+  if (isLegacyAccount()) return true;
+  return isValidSha256Hex(safeGetLocal(scopedKey('hash')));
+}
+
 export function isMasterLockEnabled(): boolean {
+  // A new shop cannot lock the counter until a master password actually exists.
+  if (!hasConfiguredMasterPasscode()) return false;
   const stored = safeGetLocal(scopedKey('lock_enabled'));
   if (stored === 'false') return false;
   if (stored === 'true') return true;
   if (isLegacyAccount()) {
     const legacy = safeGetLocal('ydo_sec_master_lock_enabled_v1');
     if (legacy === 'false') return false;
+    return true;
   }
-  return true;
+  return false;
 }
 
 export function setMasterLockEnabled(enabled: boolean): void {
+  if (enabled && !hasConfiguredMasterPasscode()) return;
   safeSetLocal(scopedKey('lock_enabled'), enabled ? 'true' : 'false');
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_EVENT));
@@ -271,8 +281,11 @@ export async function syncMasterPasscodeHashFromCloud(forceRefresh = false): Pro
       if (typeof config.master_passcode_length === 'number' && config.master_passcode_length > 0) {
         safeSetLocal(scopedKey('length'), String(config.master_passcode_length));
       }
-      if (typeof config.master_lock_enabled === 'boolean') {
-        safeSetLocal(scopedKey('lock_enabled'), config.master_lock_enabled ? 'true' : 'false');
+      if (typeof config.master_lock_enabled === 'boolean' || config.has_configured_passcode === false) {
+        const hasHash = isValidSha256Hex(config.master_passcode_hash);
+        const allowLock = hasHash || isLegacyAccount();
+        const enabled = allowLock && config.master_lock_enabled === true;
+        safeSetLocal(scopedKey('lock_enabled'), enabled ? 'true' : 'false');
       }
       if (
         config.master_unlock_method === 'both' ||
