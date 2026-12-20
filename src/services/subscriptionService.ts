@@ -100,6 +100,89 @@ const isMissingRpcError = (error: any): boolean => {
 };
 
 // ---------------------------------------------------------------------------
+// Express payment-gateway endpoint (preferred) with capability caching
+// ---------------------------------------------------------------------------
+
+const BACKEND_BASE = (
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1'
+).replace(/\/$/, '');
+
+/** Capability cache for whether the Express payment-gateway endpoint is reachable. */
+let backendCapability: boolean | null = null;
+
+const getAccessToken = async (): Promise<string | null> => {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Calls the Express payment-gateway simulation. Returns `undefined` when the
+ * endpoint is unavailable (no session, not deployed, or network error) so
+ * callers fall back to the direct Supabase RPC then the local simulation.
+ * A successful `null` payload (e.g. no subscription yet) is preserved as null.
+ */
+const callBackend = async <T>(
+  path: string,
+  method: 'GET' | 'POST',
+  body?: unknown
+): Promise<T | undefined> => {
+  if (backendCapability === false) return undefined;
+  const token = await getAccessToken();
+  if (!token) return undefined;
+  try {
+    const res = await fetch(`${BACKEND_BASE}/subscriptions${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+    });
+    if (res.status === 404 || res.status === 503) {
+      backendCapability = false;
+      return undefined;
+    }
+    if (!res.ok) return undefined;
+    // If the backend answered from its in-memory simulation (Supabase not
+    // configured server-side) prefer this client's own authoritative Supabase
+    // RPC path instead of trusting a simulated payload.
+    if (res.headers.get('x-subscription-source') === 'simulation') return undefined;
+    backendCapability = true;
+    const json = await res.json();
+    return (json?.data ?? null) as T;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Maps the Express `{ subscription, payment }` payload into a CheckoutSession. */
+const mapBackendCheckout = (data: any): CheckoutSession | null => {
+  const subscription = mapCloudSubscription(data?.subscription);
+  if (!subscription) return null;
+  const payment = data?.payment;
+  return {
+    subscription,
+    payment: {
+      id: payment?.id ?? '',
+      subscriptionId: payment?.subscription_id ?? subscription.id ?? '',
+      amountInr: Number(payment?.amount_inr) || subscription.amountInr,
+      status: payment?.status ?? 'verified',
+      receiptId: payment?.receipt_id ?? '',
+      providerOrderId: payment?.provider_order_id ?? '',
+      providerPaymentId: payment?.provider_payment_id ?? null,
+      createdAt: payment?.created_at ?? new Date().toISOString(),
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------
 // Pending plan persistence (survives signup / login / Google OAuth redirect)
 // ---------------------------------------------------------------------------
 
@@ -216,6 +299,7 @@ export const isSubscriptionCloudAvailable = async (): Promise<boolean> => {
 
 export const resetSubscriptionCloudCapability = (): void => {
   cloudCapability = null;
+  backendCapability = null;
 };
 
 const mapCloudSubscription = (row: any): SubscriptionSnapshot | null => {
@@ -243,6 +327,11 @@ const mapCloudSubscription = (row: any): SubscriptionSnapshot | null => {
 export const fetchSubscription = async (
   identity: SubscriptionIdentity
 ): Promise<SubscriptionSnapshot | null> => {
+  const backend = await callBackend<unknown>('/me', 'GET');
+  if (backend !== undefined) {
+    return mapCloudSubscription(backend);
+  }
+
   if (await isSubscriptionCloudAvailable()) {
     try {
       const { data, error } = await supabase!.rpc('fn_get_my_subscription');
@@ -261,6 +350,12 @@ export const fetchSubscription = async (
 export const activateFreeSubscription = async (
   identity: SubscriptionIdentity
 ): Promise<SubscriptionSnapshot> => {
+  const backend = await callBackend<unknown>('/activate-free', 'POST');
+  if (backend !== undefined) {
+    const mapped = mapCloudSubscription(backend);
+    if (mapped) return mapped;
+  }
+
   if (await isSubscriptionCloudAvailable()) {
     try {
       const { data, error } = await supabase!.rpc('fn_activate_free_subscription');
@@ -313,6 +408,16 @@ export const startPaidCheckout = async (
   }
 
   const idempotencyKey = `${subscriptionKey(identity)}:${planId}:${cycle}`;
+
+  const backend = await callBackend<unknown>('/checkout', 'POST', {
+    planId,
+    billingCycle: cycle,
+    idempotencyKey,
+  });
+  if (backend !== undefined) {
+    const mapped = mapBackendCheckout(backend);
+    if (mapped) return mapped;
+  }
 
   if (await isSubscriptionCloudAvailable()) {
     try {
@@ -389,6 +494,15 @@ export const verifySubscriptionPayment = async (
   identity: SubscriptionIdentity,
   paymentId: string
 ): Promise<SubscriptionSnapshot | null> => {
+  const backend = await callBackend<unknown>('/verify-payment', 'POST', {
+    paymentId,
+    providerPaymentId: `SIMPAY-${Date.now().toString(36).toUpperCase()}`,
+  });
+  if (backend !== undefined) {
+    const mapped = mapCloudSubscription((backend as any)?.subscription);
+    if (mapped) return mapped;
+  }
+
   if (await isSubscriptionCloudAvailable()) {
     try {
       const { data, error } = await supabase!.rpc('fn_verify_subscription_payment', {
@@ -436,6 +550,21 @@ export const changeSubscriptionPlan = async (
   planId: SubscriptionPlanId,
   cycle: BillingCycle
 ): Promise<CheckoutSession> => {
+  const backend = await callBackend<unknown>('/change-plan', 'POST', {
+    planId,
+    billingCycle: cycle,
+    idempotencyKey: `${subscriptionKey(identity)}:${planId}:${cycle}`,
+  });
+  if (backend !== undefined) {
+    if (isFreePlan(planId)) {
+      const mapped = mapCloudSubscription(backend);
+      if (mapped) return { subscription: mapped, payment: emptyPayment(mapped) };
+    } else {
+      const mappedCheckout = mapBackendCheckout(backend);
+      if (mappedCheckout) return mappedCheckout;
+    }
+  }
+
   if (isFreePlan(planId)) {
     const subscription = await activateFreeSubscription(identity);
     return { subscription, payment: emptyPayment(subscription) };
@@ -447,6 +576,12 @@ export const changeSubscriptionPlan = async (
 export const cancelSubscription = async (
   identity: SubscriptionIdentity
 ): Promise<SubscriptionSnapshot | null> => {
+  const backend = await callBackend<unknown>('/cancel', 'POST');
+  if (backend !== undefined) {
+    const mapped = mapCloudSubscription(backend);
+    if (mapped) return mapped;
+  }
+
   if (await isSubscriptionCloudAvailable()) {
     try {
       const { data, error } = await supabase!.rpc('fn_cancel_subscription');

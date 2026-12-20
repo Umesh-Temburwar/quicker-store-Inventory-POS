@@ -10,6 +10,7 @@ import aiRoutes from './aiRoutes.js';
 import ecommerceRoutes from './ecommerceRoutes.js';
 import riderRoutes from './riderRoutes.js';
 import superAdminRoutes from './superAdminRoutes.js';
+import subscriptionRoutes from './subscriptionRoutes.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.use('/ai', aiRoutes);
 router.use('/ecommerce', ecommerceRoutes);
 router.use('/rider', riderRoutes);
 router.use('/super-admin', superAdminRoutes);
+router.use('/subscriptions', subscriptionRoutes);
 
 export default router;
 

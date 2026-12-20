@@ -48,6 +48,29 @@ const getInitialLoginLang = (): LoginLanguage => {
   return 'en';
 };
 
+const getScrollBehavior = (): ScrollBehavior =>
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
+
+/**
+ * Scrolls an element so its top lands just below the sticky navbar.
+ *
+ * Uses an explicit `window.scrollTo` (instead of `scrollIntoView`) so a single
+ * offset is applied: the nav height is read at runtime and `scroll-padding-top`
+ * / `scroll-mt-*` are ignored. Native hash-jump offsetting is handled solely by
+ * `scroll-padding-top` on `html` (the redundant `scroll-mt-*` utilities were
+ * removed to avoid the double-count that used to leave sections ~160px too low).
+ */
+const scrollElementBelowNav = (el: HTMLElement): void => {
+  if (typeof window === 'undefined') return;
+  const navEl = document.querySelector<HTMLElement>('[data-flat-nav]');
+  const navHeight = navEl?.getBoundingClientRect().height ?? 64;
+  const top = window.scrollY + el.getBoundingClientRect().top - navHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: getScrollBehavior() });
+};
+
 export interface LoginPageProps {
   /** Controls app-specific Quiker logo lockup and headline context */
   app?: QuikerAppVariant;
@@ -73,6 +96,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const isMonoTheme = brandTheme === 'mono';
   const copy = LOGIN_TRANSLATIONS[loginLang];
   const appMeta = QUIKER_APP_META[app];
+
+  // Hero H1 — same sentence, split once into words for the load-time clip-up reveal.
+  // The non-breaking hyphen keeps "Quick‑Commerce" as one unbreakable unit, and the
+  // words stay real inline-blocks separated by real spaces so `text-wrap: balance`
+  // wrapping is identical to the plain text version.
+  const heroHeadline = appMeta.tagline.replace(/-/g, '\u2011');
+  const heroWords = heroHeadline.split(' ');
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(() => Boolean(sessionExpiredNotice));
   const [selectedPlanNotice, setSelectedPlanNotice] = useState<string | null>(null);
@@ -136,9 +166,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   useEffect(() => {
     if (embeddedPreview || typeof window === 'undefined') return;
 
-    const getPreferInstant = () =>
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     const sectionIds = NAV_ITEMS.map((item) => item.id);
 
     const onScroll = () => {
@@ -185,14 +212,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       const target = document.getElementById(initialHash);
       if (target) {
         if (sectionIds.includes(initialHash)) {
-          scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+          scrollSpyIgnoreUntilRef.current = Date.now() + 900;
           setActiveSectionId(initialHash);
         }
         window.setTimeout(() => {
-          target.scrollIntoView({
-            behavior: getPreferInstant() ? 'auto' : 'smooth',
-            block: 'start',
-          });
+          scrollElementBelowNav(target);
         }, 80);
       }
     }
@@ -440,12 +464,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     resetForgot();
   };
 
-  const getScrollBehavior = (): ScrollBehavior =>
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? 'auto'
-      : 'smooth';
-
   const openAuthModal = (targetMode: 'signin' | 'signup' = 'signin') => {
     switchMode(targetMode);
     setIsAuthModalOpen(true);
@@ -486,24 +504,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const scrollToSection = (sectionId: string) => {
     if (typeof window === 'undefined') return;
-    scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+    scrollSpyIgnoreUntilRef.current = Date.now() + 900;
     setActiveSectionId(sectionId);
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
-    }
     if (!embeddedPreview) {
       window.history.replaceState(null, '', `#${sectionId}`);
     }
+    // Defer one frame: on mobile the drawer's `overflow:hidden` scroll lock is
+    // released only after the close state commits, so scrolling immediately
+    // would be swallowed. RAF also lets the reveal observer animate the section.
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(sectionId);
+      if (el) scrollElementBelowNav(el);
+    });
   };
 
   const scrollToSupport = () => {
     if (typeof window === 'undefined') return;
-    scrollSpyIgnoreUntilRef.current = Date.now() + 750;
+    scrollSpyIgnoreUntilRef.current = Date.now() + 900;
     const supportEl = document.getElementById('landing-support-section');
     if (supportEl) {
-      supportEl.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
       window.history.replaceState(null, '', '#landing-support-section');
+      window.requestAnimationFrame(() => {
+        scrollElementBelowNav(supportEl);
+      });
       setTimeout(() => {
         const firstInput = supportEl.querySelector<HTMLInputElement>('input');
         firstInput?.focus({ preventScroll: true });
@@ -623,21 +646,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                 <h1
                   id="hero-heading"
+                  aria-label={heroHeadline}
                   className="hero-rise mt-5 text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] text-balance max-w-[20ch] text-[var(--fg)]"
                   style={{ '--i': 1 } as React.CSSProperties}
                 >
-                  {appMeta.tagline.replace(/-/g, '\u2011')}
+                  {heroWords.map((word, idx) => (
+                    <React.Fragment key={`${word}-${idx}`}>
+                      <span className="hero-word-mask" aria-hidden="true">
+                        <span
+                          className="hero-word"
+                          style={{ '--wi': idx } as React.CSSProperties}
+                        >
+                          {word}
+                        </span>
+                      </span>
+                      {idx < heroWords.length - 1 ? ' ' : null}
+                    </React.Fragment>
+                  ))}
                 </h1>
 
                 <p
                   className="hero-rise mt-5 text-lg text-[var(--fg-muted)] leading-relaxed max-w-[34rem] text-pretty"
-                  style={{ '--i': 2 } as React.CSSProperties}
+                  style={{ '--i': 3 } as React.CSSProperties}
                 >
                   {copy.heroSubtitle}
                 </p>
 
                 {/* CTA group (2 rows max) */}
-                <div className="hero-rise mt-8" style={{ '--i': 3 } as React.CSSProperties}>
+                <div className="hero-rise mt-8" style={{ '--i': 4 } as React.CSSProperties}>
                   <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
                     <button
                       type="button"
@@ -691,7 +727,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {/* Proof line as 3 inline items with dot separators */}
                 <div
                   className="hero-rise mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--fg-muted)]"
-                  style={{ '--i': 4 } as React.CSSProperties}
+                  style={{ '--i': 5 } as React.CSSProperties}
                 >
                   {copy.photoFooterRight.split('•').map((part, idx) => (
                     <React.Fragment key={idx}>
@@ -850,7 +886,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <div className="w-full lg:absolute lg:inset-0 lg:flex lg:items-center z-20">
                     <section
                       id="auth-form-card"
-                      className="w-full scroll-mt-20 animate-auth-slide-right"
+                      className="w-full animate-auth-slide-right"
                     >
                       <div className="w-full rounded-2xl bg-[var(--surface-1)] border border-[var(--border)] shadow-sm p-4 sm:p-5 sm:h-[624px] flex flex-col">
                         <div className="shrink-0 space-y-2.5">

@@ -11,7 +11,8 @@ import {
   ShoppingCart, 
   Truck, 
   Plus, 
-  BookOpen 
+  BookOpen,
+  Headset
 } from 'lucide-react';
 
 const SalesProfitChart = React.lazy(() =>
@@ -84,6 +85,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddProduct }
           icon: BookOpen,
           isPrimary: false,
           action: () => setActiveView('udhar')
+        }]
+      : []),
+    ...(canAccessView('support', userAccess)
+      ? [{
+          id: 'support',
+          label: 'Support',
+          icon: Headset,
+          isPrimary: false,
+          action: () => setActiveView('support')
         }]
       : [])
   ];

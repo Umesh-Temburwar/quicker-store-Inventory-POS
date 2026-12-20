@@ -88,10 +88,11 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
     onMobileMenuOpenChange?.(isMobileMenuOpen);
   }, [isMobileMenuOpen, onMobileMenuOpenChange]);
 
-  // Esc closes the drawer
+  // Esc closes the mobile drawer
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isMobileMenuOpen) {
+      if (e.key !== 'Escape') return;
+      if (isMobileMenuOpen) {
         e.preventDefault();
         closeMobileDrawer(true);
       }
@@ -189,10 +190,10 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           isScrolled ? 'nav-scrolled-shadow' : ''
         }`}
       >
-        {/* DESKTOP (>= 1280px): Strict symmetric 3-column grid keeping center nav mathematically centered */}
+        {/* DESKTOP (>= 1280px): true-center grid — logo left, section links center, controls right */}
         <div
           data-nav-desktop="true"
-          className="hidden xl:grid mx-auto h-14 w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-6 px-4 sm:px-6 lg:px-8"
+          className="hidden xl:grid mx-auto h-16 w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6 px-4 sm:px-6 lg:px-8"
         >
           {/* LEFT: Integrated Quiker lockup + optional tagline on 2xl+ (>= 1536px) */}
           <div className="justify-self-start min-w-0 flex items-center">
@@ -218,7 +219,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             </span>
           </div>
 
-          {/* CENTER: Primary Section Links (true viewport/container center) */}
+          {/* CENTER: Primary section links (grid guarantees the true viewport center) */}
           <nav
             aria-label="Primary"
             data-nav-center="true"
@@ -233,7 +234,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                     type="button"
                     aria-current={isActive ? 'true' : undefined}
                     onClick={() => onSelectItem(item.id)}
-                    className={`relative h-9 px-2.5 2xl:px-3 rounded-full font-display text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass} ${
+                    className={`relative h-10 px-2.5 rounded-full font-display text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center transition-colors cursor-pointer ${controlFocusClass} ${
                       isActive
                         ? 'text-[var(--nav-active-fg)]'
                         : 'text-[var(--nav-fg-muted)] hover:text-[var(--nav-fg)] hover:bg-[var(--nav-hover)]'
@@ -264,16 +265,16 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             </LayoutGroup>
           </nav>
 
-          {/* RIGHT: [Sign In] [Register Shop] */}
+          {/* RIGHT: [Sign In] [Register Shop] | divider | [Language] [Theme] */}
           <div
             data-nav-right="true"
-            className="relative justify-self-end flex items-center gap-1.5 shrink-0"
+            className="justify-self-end relative flex items-center gap-1.5 shrink-0"
           >
             <button
               type="button"
               data-nav-control="true"
               onClick={onSignIn}
-              className={`h-9 px-3.5 rounded-full border border-[var(--nav-border)] bg-transparent text-[var(--nav-fg)] hover:bg-[var(--nav-hover)] text-[13px] font-semibold inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0 ${controlFocusClass}`}
+              className={`h-10 px-3 rounded-full border border-[var(--nav-border)] bg-transparent text-[var(--nav-fg)] hover:bg-[var(--nav-hover)] text-[13px] font-semibold inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0 ${controlFocusClass}`}
             >
               {signInLabel}
             </button>
@@ -283,9 +284,50 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
               data-nav-control="true"
               data-nav-register="true"
               onClick={onRegisterShop}
-              className={`h-9 px-4 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 text-[13px] font-semibold inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0 ${controlFocusClass}`}
+              className={`h-10 px-3 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 text-[13px] font-semibold inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0 ${controlFocusClass}`}
             >
               {registerLabel}
+            </button>
+
+            <span
+              className="mx-0.5 h-5 w-px bg-[var(--nav-border)] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* Language: dropdown-free cycle button (next click = next language) */}
+            <button
+              type="button"
+              data-nav-control="true"
+              onClick={() => {
+                const idx = languages.findIndex((l) => l.code === currentLanguage);
+                const next = languages[(idx + 1) % languages.length];
+                if (next) onChangeLanguage(next.code);
+              }}
+              aria-label={`Language: ${activeLangMeta?.nativeLabel || 'English'}`}
+              title={`Language: ${activeLangMeta?.nativeLabel || 'English'}`}
+              className={`h-10 w-10 rounded-full border border-[var(--nav-border)] bg-transparent text-[var(--nav-fg)] hover:bg-[var(--nav-hover)] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${controlFocusClass}`}
+            >
+              <Globe className="size-4 shrink-0" aria-hidden="true" />
+            </button>
+
+            {/* Theme: dropdown-free cycle button (next click = next theme) */}
+            <button
+              type="button"
+              data-nav-control="true"
+              onClick={() => {
+                const idx = BRAND_THEMES.findIndex((t) => t.id === brandTheme);
+                const next = BRAND_THEMES[(idx + 1) % BRAND_THEMES.length];
+                if (next) setBrandTheme(next.id);
+              }}
+              aria-label={`Theme: ${activeThemeMeta.shortLabel}`}
+              title={`Theme: ${activeThemeMeta.shortLabel}`}
+              className={`h-10 w-10 rounded-full border border-[var(--nav-border)] bg-transparent hover:bg-[var(--nav-hover)] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${controlFocusClass}`}
+            >
+              <Palette
+                className="size-4 shrink-0"
+                style={{ color: activeThemeMeta.primary }}
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>

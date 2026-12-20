@@ -38,12 +38,10 @@ import { AppDownloadModal } from './components/Common/AppDownloadModal';
 import { AppUpdateModal } from './components/Common/AppUpdateModal';
 import { NetworkStatusBanner } from './components/Common/NetworkStatusBanner';
 import { KeyboardShortcutsModal } from './components/Common/KeyboardShortcutsModal';
-import { FloatingSupportButton } from './components/Common/FloatingSupportButton';
 import { GlobalShakeDetector } from './components/Common/GlobalShakeDetector';
 import { MAIN_SCROLL_CONTAINER_ID } from './utils/scrollUtils';
 import { Product } from './types';
 import { initNativeApp, isNativePlatform, App as CapacitorApp } from './services/capacitorService';
-import { useActiveStoreProfile } from './services/storeProfileService';
 import { useAppUpdate } from './services/appUpdateService';
 import { isBlinkitAlarmRinging, stopBlinkitOrderAlarm, subscribeToBlinkitAlarmState } from './utils/audioChime';
 
@@ -75,14 +73,8 @@ const ActivationCheckout = React.lazy(() => import('./components/Subscription/Ac
 
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
-  const { user, role, workerProfile } = useAuth();
-  const activeStore = useActiveStoreProfile();
+  const { role, workerProfile } = useAuth();
   const userAccess = getEffectiveUserAccess(role, workerProfile);
-
-  const defaultUserDisplayName =
-    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
-      ? user.user_metadata.full_name.trim()
-      : workerProfile?.username || (userAccess.isOwnerAccount ? 'Shop Owner' : 'Store Staff');
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
@@ -630,13 +622,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         onOpenSupport={() => setActiveView('support')}
       />
 
-      {/* Floating Bottom-Right Support Button */}
-      <FloatingSupportButton
-        insideApp
-        defaultName={defaultUserDisplayName}
-        defaultStoreName={activeStore.name || ''}
-        defaultEmail={user?.email || ''}
-      />
+      {/* Support is reachable from Settings and the Dashboard quick actions */}
 
       {/* Remote In-App Update Popup Modal (Auto on startup + Manual check in Settings) */}
       <AppUpdateModal

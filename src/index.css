@@ -84,6 +84,18 @@
   --t-dark-muted: 143 166 156;
 }
 
+/* Real sticky-navbar height in px — the single source for every scroll offset
+   and for the Daily Sequence pinned stage. 56px/64px bar + 1px bottom border. */
+:root {
+  --nav-h: 57px;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --nav-h: 65px;
+  }
+}
+
 .dark,
 .dark[data-theme="growth"],
 .dark[data-theme="emerald-dark"] {
@@ -996,6 +1008,49 @@ html.js .reveal-on-scroll.is-visible {
   }
 }
 
+/* ============================================================================
+ * QUIKER — Hero H1 word-by-word "clip-up" reveal (plays on load, not on scroll).
+ * Each word is an inline-block mask holding an inner span that rises from
+ * translateY(105%) to 0 — transform only, so the line box never shifts (CLS 0).
+ * ============================================================================ */
+.hero-word-mask {
+  display: inline-block;
+  overflow: hidden;
+  /* Reserve descender room so the mask never clips "y"/"g" (no extra line height). */
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+
+html.js .hero-word {
+  display: inline-block;
+  transform: translateY(105%);
+  animation: heroWordRise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* 120ms start, 55ms per word, total stagger capped at 500ms (later words share the last delay). */
+  animation-delay: calc(120ms + min(var(--wi, 0) * 55ms, 500ms));
+}
+
+@keyframes heroWordRise {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 639px) {
+  html.js .hero-word {
+    animation-delay: calc(120ms + min(var(--wi, 0) * 40ms, 500ms));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .hero-word {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Very subtle hero parallax — desktop + no-preference only (spec 4.3.4) */
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .hero-parallax-card {
@@ -1094,6 +1149,67 @@ html.js .timeline-line-v {
   html.js .timeline-line,
   html.js .timeline-line-v {
     transform: none !important;
+  }
+}
+
+/* ============================================================================
+ * QUIKER — Daily Sequence pinned scroll track (desktop >= 1024px only).
+ * ---------------------------------------------------------------------------
+ * `.pin-track` is the tall scroll track, `.pin-stage` is the single pinned
+ * viewport holding the step list (left) and the active step card (right).
+ * Below 1024px the track is hidden and the existing vertical timelines render.
+ * The right card cross-fades with a 16px upward move.
+ * ========================================================================== */
+.pin-track {
+  display: none;
+}
+
+.pin-card {
+  transition:
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 1024px) {
+  .pin-track {
+    display: block;
+    position: relative;
+    height: calc(100dvh + 3 * 60dvh);
+  }
+
+  .pin-stage {
+    position: sticky;
+    top: calc(var(--nav-h, 4rem) + 1rem);
+    height: calc(100dvh - var(--nav-h, 4rem) - 2rem);
+  }
+}
+
+/* Step-list connector: fills with the track's pinned progress (`--p`). */
+html.js .pin-progress-line {
+  transform: scaleY(var(--p, 0));
+  transform-origin: top center;
+}
+
+/* Reduced motion at every width: no pinning at all — the tall track is removed
+   and the plain vertical list (`.pin-fallback`) shows all 4 steps in their final,
+   fully-visible state. */
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .pin-track {
+    display: none !important;
+  }
+
+  .pin-fallback {
+    display: block !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .pin-progress-line {
+    transform: none !important;
+  }
+
+  .pin-card {
+    transition: none !important;
   }
 }
 

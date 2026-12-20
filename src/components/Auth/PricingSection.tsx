@@ -81,7 +81,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({ onChoosePlan }) 
       id="pricing"
       data-section-reveal=""
       aria-labelledby="heading-pricing"
-      className="section-reveal scroll-mt-20 bg-[var(--surface-1)] border-b border-[var(--border)] py-16 md:py-24"
+      className="section-reveal bg-[var(--surface-1)] border-b border-[var(--border)] py-16 md:py-24"
     >
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10 md:space-y-12">
         <div
