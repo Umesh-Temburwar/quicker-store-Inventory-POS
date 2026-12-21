@@ -42,7 +42,6 @@ export const getEffectiveUserAccess = (
         pos: true,
         inventory_view: true,
         inventory_edit: true,
-        online_orders: true,
         khata: true,
         expenses: true,
         reports: true,
@@ -81,8 +80,6 @@ export const canAccessView = (
       return p.reports;
     case 'pos':
       return p.pos;
-    case 'ecommerce-orders':
-      return p.online_orders;
     case 'inventory':
       return p.inventory_view || p.inventory_edit;
     case 'expiry':
@@ -96,6 +93,11 @@ export const canAccessView = (
       return p.khata;
     case 'expenses':
       return p.expenses;
+    case 'manage-business':
+    case 'manage-branches':
+    case 'manage-workspace':
+      // Management pages are owner-only (already checked at top of function)
+      return false;
     default:
       return false;
   }
@@ -106,7 +108,6 @@ export const getDefaultAllowedView = (access: EffectiveUserAccess): AppView => {
 
   const priorityOrder: AppView[] = [
     'pos',
-    'ecommerce-orders',
     'inventory',
     'udhar',
     'expenses',

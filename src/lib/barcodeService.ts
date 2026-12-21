@@ -53,6 +53,7 @@ export function getBarcodeCandidates(rawBarcode: string): string[] {
 
 /**
  * Lookup product across all barcode tables in Supabase
+ * PHASE 102: Prioritizes Global Shared Catalogue for cross-account product discovery
  */
 export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<BarcodeSearchResult> {
   const clean = rawBarcode.trim();
@@ -62,7 +63,76 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
 
   const candidates = getBarcodeCandidates(clean);
 
-  // 1. First attempt: Direct query on public.product_barcodes joining products
+  // ============================================================================
+  // PHASE 102 — UNIFIED GLOBAL CATALOGUE LOOKUP (PRIORITY #1)
+  // ============================================================================
+  // This RPC function searches BOTH tenant inventory AND global catalogue
+  // in the correct priority order while respecting RLS policies:
+  // 1. Tenant's product_barcodes (own inventory)
+  // 2. Tenant's products table (own inventory)
+  // 3. Global catalogue_product_barcodes (shared approved products)
+  // 4. Global catalogue_products (shared approved products)
+  //
+  // Benefits:
+  // - Single database round-trip instead of multiple fallback queries
+  // - Automatic RLS enforcement (authenticated users see only approved catalogue)
+  // - Cross-account product discovery (new accounts can find manufacturer barcodes)
+  // - Preserves tenant isolation (own inventory checked first)
+  // ============================================================================
+  try {
+    const { data: lookupData, error: lookupErr } = await supabase.rpc(
+      'fn_lookup_global_product',
+      { 
+        p_barcode: clean,
+        p_store_id: null // Let RLS handle store context automatically
+      }
+    );
+
+    if (!lookupErr && lookupData && lookupData.length > 0) {
+      const row = lookupData[0];
+      
+      // Determine if result came from tenant inventory or global catalogue
+      const isFromCatalogue = row.source === 'catalogue' || row.source === 'catalogue_barcode';
+      const isTenantInventory = row.source === 'product_barcodes' || row.source === 'products';
+      
+      const prod: Product = {
+        id: row.product_id,
+        name: row.product_name,
+        category: (row.category as ProductCategory) || 'Bakery & Extras',
+        unit: (row.unit as ProductUnit) || 'Piece',
+        brand: row.brand || undefined,
+        purchase_price: Number(row.purchase_price || 0),
+        selling_price: Number(row.selling_price || 0),
+        stock_quantity: isFromCatalogue ? 0 : Number(row.stock_quantity || 0), // Catalogue has zero stock
+        min_stock_alert: Number(row.min_stock_alert || 5),
+        shelf_life_days: Number(row.shelf_life_days || 7),
+        barcode: row.barcode || clean,
+        image_url: row.image_url || undefined,
+        is_active: row.is_active ?? true,
+        created_at: row.created_at || new Date().toISOString()
+      };
+
+      return {
+        found: true,
+        product: prod,
+        barcode: row.barcode || clean,
+        source: isFromCatalogue ? 'catalogue' : (isTenantInventory ? row.source as any : 'rpc'),
+        validation: validateBarcode(row.barcode || clean)
+      };
+    }
+  } catch (err) {
+    console.warn('[BarcodeService] fn_lookup_global_product error:', err);
+    // Continue to legacy fallback methods if RPC fails
+  }
+
+  // ============================================================================
+  // LEGACY FALLBACK METHODS (PHASE 101 AND EARLIER)
+  // ============================================================================
+  // These are retained for backward compatibility and emergency fallback
+  // If Migration 102 hasn't been applied yet, these will still work
+  // ============================================================================
+
+  // 1. Direct query on public.product_barcodes joining products
   try {
     const { data, error } = await supabase
       .from('product_barcodes')
@@ -116,7 +186,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     console.warn('[BarcodeService] product_barcodes lookup error:', err);
   }
 
-  // 2. Second attempt: Direct query on public.products table (explicit slim columns)
+  // 2. Direct query on public.products table (explicit slim columns)
   try {
     const { data: pData, error: pErr } = await supabase
       .from('products')
@@ -148,7 +218,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     console.warn('[BarcodeService] products table lookup error:', err);
   }
 
-  // 3. Third attempt: Call RPC fn_search_product_by_barcode
+  // 3. Call legacy RPC fn_search_product_by_barcode
   try {
     const { data: rpcData, error: rpcErr } = await supabase.rpc(
       'fn_search_product_by_barcode',
@@ -178,7 +248,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     console.warn('[BarcodeService] RPC lookup fallback error:', err);
   }
 
-  // 4. Fourth attempt: Direct lookup in product_catalogue table (explicit columns, skips heavy description/ingredients)
+  // 4. Direct lookup in legacy product_catalogue table (explicit columns)
   try {
     const { data: catData, error: catErr } = await supabase
       .from('product_catalogue')
@@ -215,7 +285,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     console.warn('[BarcodeService] product_catalogue table lookup error:', err);
   }
 
-  // 5. Fifth attempt: Partial match on barcode substring or product name (for torn/damaged labels)
+  // 5. Partial match on barcode substring or product name (for torn/damaged labels)
   if (clean.length >= 4) {
     try {
       const { data: partData, error: partErr } = await supabase

@@ -70,7 +70,7 @@ export const SupportPage: React.FC<SupportPageProps> = ({ onOpenAppDownload }) =
               Signed-in Account
             </div>
             <div className="text-sm font-extrabold text-brand-fg truncate">
-              {defaultName} {workerProfile?.workerCode ? `(${workerProfile.workerCode})` : ''}
+              {defaultName} {workerProfile?.workerCode && workerProfile?.staffRole !== 'Owner' ? `(${workerProfile.workerCode})` : ''}
             </div>
           </div>
         </div>

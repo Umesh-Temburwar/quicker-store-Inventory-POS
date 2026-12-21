@@ -12,6 +12,7 @@ import {
   UserPlus,
   X,
   AlertCircle,
+  MoreHorizontal,
 } from 'lucide-react';
 import { Logo } from '../brand/Logo';
 import { useTheme } from '../../context/ThemeContext';
@@ -54,18 +55,54 @@ export const WorkspacesPage: React.FC = () => {
     });
   }, [workspaces, query]);
 
-  const handleOpen = async (storeId: string, openSettings = false) => {
+  const handleOpen = async (storeId: string) => {
     setError(null);
     const res = await switchWorkspace(storeId);
     if (!res.success) {
       setError(res.error || 'Could not switch workspace.');
       return;
     }
-    if (openSettings) {
-      setActiveView('settings');
-    } else {
-      setActiveView('dashboard');
+    // The switchWorkspace will set screenMode to 'dashboard', 
+    // but we need to navigate to our specific view AFTER workspace is ready
+  };
+
+  const handleManageBusiness = async (storeId: string) => {
+    setError(null);
+    const res = await switchWorkspace(storeId);
+    if (!res.success) {
+      setError(res.error || 'Could not switch workspace.');
+      return;
     }
+    // Wait for workspace to fully initialize before navigating
+    setTimeout(() => {
+      setActiveView('manage-business');
+    }, 150);
+  };
+
+  const handleManageBranches = async (storeId: string) => {
+    setError(null);
+    const res = await switchWorkspace(storeId);
+    if (!res.success) {
+      setError(res.error || 'Could not switch workspace.');
+      return;
+    }
+    // Wait for workspace to fully initialize before navigating
+    setTimeout(() => {
+      setActiveView('manage-branches');
+    }, 150);
+  };
+
+  const handleManageWorkspace = async (storeId: string) => {
+    setError(null);
+    const res = await switchWorkspace(storeId);
+    if (!res.success) {
+      setError(res.error || 'Could not switch workspace.');
+      return;
+    }
+    // Wait for workspace to fully initialize before navigating
+    setTimeout(() => {
+      setActiveView('manage-workspace');
+    }, 150);
   };
 
   const handleJoin = async (e: React.FormEvent) => {
@@ -233,7 +270,7 @@ export const WorkspacesPage: React.FC = () => {
                     <button
                       type="button"
                       disabled={isSwitching || suspended}
-                      onClick={() => void handleOpen(w.store_id, false)}
+                      onClick={() => void handleOpen(w.store_id)}
                       className="w-full min-h-[40px] rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       style={{ backgroundColor: 'var(--brand-btn-bg)', color: 'var(--brand-btn-fg)' }}
                     >
@@ -247,22 +284,39 @@ export const WorkspacesPage: React.FC = () => {
                       )}
                     </button>
                     {!suspended && (w.is_primary_owner || w.role.toLowerCase() === 'owner') && (
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleOpen(w.store_id, true)}
-                          className="min-h-[34px] rounded-lg border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleManageBusiness(w.store_id);
+                          }}
+                          className="min-h-[34px] rounded-lg border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] hover:border-[var(--brand-primary)] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                         >
                           <Settings className="w-3 h-3" />
                           <span>{copy.manageBusiness}</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleOpen(w.store_id, true)}
-                          className="min-h-[34px] rounded-lg border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleManageBranches(w.store_id);
+                          }}
+                          className="min-h-[34px] rounded-lg border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] hover:border-[var(--brand-primary)] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                         >
                           <Building2 className="w-3 h-3" />
                           <span>{copy.manageBranches}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleManageWorkspace(w.store_id);
+                          }}
+                          className="min-h-[34px] rounded-lg border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] hover:border-[var(--brand-primary)] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <MoreHorizontal className="w-3 h-3" />
+                          <span>Manage</span>
                         </button>
                       </div>
                     )}
