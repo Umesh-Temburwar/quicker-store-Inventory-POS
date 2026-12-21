@@ -144,7 +144,11 @@ export const NotificationPreferencesSection: React.FC = () => {
         savingKey === row.key ? (
           <QLoader variant="inline" size="xs" label="Saving" />
         ) : (
-          <ToggleSwitch checked={prefs[row.key]} onChange={() => void toggle(row.key)} />
+          <ToggleSwitch
+            checked={prefs[row.key]}
+            onChange={() => void toggle(row.key)}
+            ariaLabel={row.title}
+          />
         )
       }
     />
