@@ -78,6 +78,9 @@ const WorkerManagerModal = React.lazy(() => import('./components/Admin/WorkerMan
 const ImageHealthView = React.lazy(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
 const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
+const ManageBusinessPage = React.lazy(() => import('./components/Workspaces/ManageBusinessPage').then(m => ({ default: m.ManageBusinessPage })));
+const ManageBranchesPage = React.lazy(() => import('./components/Workspaces/ManageBranchesPage').then(m => ({ default: m.ManageBranchesPage })));
+const ManageWorkspacePage = React.lazy(() => import('./components/Workspaces/ManageWorkspacePage').then(m => ({ default: m.ManageWorkspacePage })));
 const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
 const ActivationCheckout = React.lazy(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
 const BillingSubscriptionView = React.lazy(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
@@ -535,6 +538,9 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
+              {activeView === 'manage-business' && <ManageBusinessPage />}
+              {activeView === 'manage-branches' && <ManageBranchesPage />}
+              {activeView === 'manage-workspace' && <ManageWorkspacePage />}
               {activeView === 'support' && canAccessView('support', userAccess) && (
                 <SupportPage onOpenAppDownload={() => setIsAppDownloadOpen(true)} />
               )}
