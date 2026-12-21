@@ -83,20 +83,28 @@ interface AuthContextType {
   confirmSecurityUnlock: () => void;
   lockSecurity: () => void;
   signInWithGoogle: () => Promise<{ error: any }>;
-  signInWithEmail: (email: string, password: string) => Promise<{ error: any; redirectView?: 'dashboard' | 'pos' | 'inventory' }>;
+  signInWithEmail: (email: string, password: string, rememberMe?: boolean) => Promise<{ error: any; redirectView?: 'dashboard' | 'pos' | 'inventory' }>;
+  sendEmailOtp: (email: string) => Promise<{ error: any }>;
+  verifyEmailOtp: (email: string, token: string) => Promise<{ error: any }>;
   signUpWithEmail: (
     email: string, 
     password: string, 
     fullName?: string, 
     roleChoice?: UserRole, 
     slotChoice?: 1 | 2 | null,
-    shopName?: string
+    shopName?: string,
+    accountMeta?: {
+      phone?: string;
+      countryCode?: string;
+      termsAccepted?: boolean;
+      separateOnboarding?: boolean;
+    }
   ) => Promise<{ 
     error: any; 
     user?: User | null; 
     session?: Session | null;
     needsEmailConfirmation?: boolean;
-    redirectView?: 'dashboard' | 'pos' | 'inventory';
+    redirectView?: 'dashboard' | 'pos' | 'inventory' | 'onboarding';
   }>;
   signOut: () => Promise<void>;
   continueAsGuest: () => void;
@@ -323,11 +331,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setMasterLockEnabledState(lockEnabled);
     setUnlockMethodState(getMasterUnlockMethod());
     setNeedsPasscodeSetup(needsMasterPasscodeSetup());
-    if (!lockEnabled) {
+    if (!lockEnabled || !resolvedStoreId) {
       pendingUnlockVerifiedRef.current = false;
       setIsSecurityUnlocked(true);
     }
   }, []);
+
+  // Re-sync role & storeId immediately whenever the user switches business workspaces or finishes onboarding
+  useEffect(() => {
+    if (!user?.id) return;
+    const handleWorkspaceSwitched = () => {
+      void syncRoleAndWorkerProfileFromCloud(user);
+    };
+    window.addEventListener('quiker_workspace_switched', handleWorkspaceSwitched);
+    return () => window.removeEventListener('quiker_workspace_switched', handleWorkspaceSwitched);
+  }, [user, syncRoleAndWorkerProfileFromCloud]);
 
   const applyRoleForUser = useCallback((authUser: User) => {
     setSecurityAccountContext(authUser.id, authUser.email);
@@ -715,7 +733,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   // Sign In with Email, Username, or Worker ID with Role-Based Redirection
-  const signInWithEmail = async (email: string, password: string) => {
+  const signInWithEmail = async (email: string, password: string, _rememberMe?: boolean) => {
     setIsLoading(true);
     setSessionExpiredNotice(null);
     const rawIdentifier = email.trim();
@@ -863,32 +881,95 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Create New User / Store Owner Account via Supabase Auth (handle_new_user provisions store & owner profile)
+  // Sign In with Email OTP (only exposed in UI when VITE_ENABLE_EMAIL_OTP=true)
+  const sendEmailOtp = async (email: string) => {
+    if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}`,
+        },
+      });
+      return { error };
+    } catch (err: any) {
+      return { error: err };
+    }
+  };
+
+  const verifyEmailOtp = async (email: string, token: string) => {
+    if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
+    setIsLoading(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: token.trim(),
+        type: 'email',
+      });
+      if (error) return { error };
+      if (data.user && data.session) {
+        hadCloudSessionRef.current = true;
+        hasRecoveredInvalidSessionRef.current = false;
+        setSessionExpiredNotice(null);
+        setUser(data.user);
+        setSession(data.session);
+        applyRoleForUser(data.user);
+      }
+      return { error: null };
+    } catch (err: any) {
+      return { error: err };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Create New Personal Account via Supabase Auth (separate from business workspace creation!)
   const signUpWithEmail = async (
     email: string,
     password: string,
     fullName?: string,
     roleChoice?: UserRole,
     slotChoice?: 1 | 2 | null,
-    shopName?: string
+    shopName?: string,
+    accountMeta?: {
+      phone?: string;
+      countryCode?: string;
+      termsAccepted?: boolean;
+      separateOnboarding?: boolean;
+    }
   ) => {
     if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
     setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const finalName = fullName?.trim() || cleanEmail.split('@')[0] || 'Store Owner';
-      const cleanShopName = shopName?.trim() || '';
+      const finalName = fullName?.trim() || cleanEmail.split('@')[0] || 'Quiker User';
+      const isSeparate = accountMeta?.separateOnboarding !== false && !shopName?.trim();
+      const cleanShopName = isSeparate ? '' : shopName?.trim() || '';
       const assignedRole: UserRole = roleChoice || 'Owner';
       const assignedSlot = slotChoice !== undefined ? slotChoice : null;
-      const targetRedirect = assignedRole === 'Owner' ? ('dashboard' as const) : ('pos' as const);
+      const targetRedirect = isSeparate
+        ? ('onboarding' as const)
+        : assignedRole === 'Owner'
+        ? ('dashboard' as const)
+        : ('pos' as const);
 
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
+          emailRedirectTo: `${window.location.origin}/onboarding/business`,
           data: {
             full_name: finalName,
             ...(cleanShopName ? { shop_name: cleanShopName, business_name: cleanShopName } : {}),
+            ...(accountMeta?.phone ? { phone: accountMeta.phone.trim() } : {}),
+            country_code: accountMeta?.countryCode || '+91',
+            ...(isSeparate ? { separate_onboarding: true } : {}),
+            ...(accountMeta?.termsAccepted
+              ? { terms_accepted: true, terms_version: '2026-01' }
+              : {}),
             role: assignedRole,
             admin_slot: assignedSlot,
             default_redirect_view: targetRedirect,
@@ -907,7 +988,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(data.user);
         setSession(data.session);
         applyRoleForUser(data.user);
-        lockSecurity();
+        if (!isSeparate && hasConfiguredMasterPasscode()) {
+          lockSecurity();
+        }
         return {
           error: null,
           user: data.user,
@@ -1128,6 +1211,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         lockSecurity,
         signInWithGoogle,
         signInWithEmail,
+        sendEmailOtp,
+        verifyEmailOtp,
         signUpWithEmail,
         signOut,
         continueAsGuest,

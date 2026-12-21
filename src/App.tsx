@@ -7,6 +7,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
+import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
 import { LoginPage } from './components/Auth/LoginPage';
 import { BrandPreviewPage } from './components/brand/BrandPreviewPage';
@@ -31,6 +32,15 @@ import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { MobileActionBar } from './components/MobileActionBar';
 import { DashboardView } from './components/Dashboard/DashboardView';
+import { WelcomeScreen } from './components/Onboarding/WelcomeScreen';
+import { BusinessOnboardingWizard } from './components/Onboarding/BusinessOnboardingWizard';
+import { WorkspacesPage } from './components/Workspaces/WorkspacesPage';
+import {
+  BranchSelectScreen,
+  SuspendedBusinessScreen,
+  NoMembershipScreen,
+  SuperAdminNoticeScreen,
+} from './components/Workspaces/WorkspaceStatusScreens';
 import { AddProductModal } from './components/Inventory/AddProductModal';
 import { MasterSecurityModal } from './components/Auth/MasterSecurityModal';
 import { useUnlockTransition, UnlockOverlay } from './components/security/UnlockTransition';
@@ -71,6 +81,16 @@ const EcommerceOrdersView = React.lazy(() => import('./components/Admin/Ecommerc
 const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
 const ActivationCheckout = React.lazy(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
 const BillingSubscriptionView = React.lazy(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
+
+type WorkspaceScreen =
+  | 'app'
+  | 'onboarding_welcome'
+  | 'onboarding_wizard'
+  | 'workspaces'
+  | 'branch_select'
+  | 'suspended'
+  | 'no_membership'
+  | 'super_admin';
 
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
@@ -640,6 +660,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
 const AppRoot: React.FC = () => {
   const { user, isSecurityUnlocked, isLoading, confirmSecurityUnlock, role, workerProfile } = useAuth();
   const { needsCheckout, isLoading: isSubscriptionLoading, subscription } = useSubscription();
+  const { screenMode, routeDecision, envelope } = useWorkspace();
   const [isSplashComplete, setIsSplashComplete] = useState(false);
 
   const userAccess = getEffectiveUserAccess(role, workerProfile);
@@ -647,6 +668,35 @@ const AppRoot: React.FC = () => {
   const showCheckoutGate = userAccess.hasOwnerUiAccess && needsCheckout;
   const awaitingSubscription =
     userAccess.hasOwnerUiAccess && isSubscriptionLoading && !subscription;
+
+  // An existing business membership is the authoritative signal that the user
+  // already belongs to a workspace; it protects active users from being bounced
+  // into onboarding if the workspace envelope load degrades (offline / RPC error).
+  const hasExistingBusiness = Boolean(workerProfile?.storeId);
+  const isResolvingWorkspaces = Boolean(user) && !envelope;
+
+  const workspaceScreen: WorkspaceScreen = (() => {
+    if (!user || !isSecurityUnlocked) return 'app';
+    // Explicit, user-driven navigation always wins.
+    if (screenMode === 'onboarding_welcome') return 'onboarding_welcome';
+    if (screenMode === 'onboarding_wizard') return 'onboarding_wizard';
+    if (screenMode === 'workspaces') return 'workspaces';
+    if (screenMode === 'branch_select') return 'branch_select';
+    if (screenMode === 'dashboard') return 'app';
+    // `auto`: follow the deterministic Smart Post-Login Routing decision.
+    if (!routeDecision) return 'app';
+    const dest = routeDecision.destination;
+    if (dest === 'suspended') return 'suspended';
+    if (dest === 'super_admin') return 'super_admin';
+    // Workers always land directly in their assigned business/branch.
+    if (userAccess.isWorkerAccount) return 'app';
+    if (dest === 'onboarding_welcome') return hasExistingBusiness ? 'app' : 'onboarding_welcome';
+    if (dest === 'onboarding_resume') return hasExistingBusiness ? 'app' : 'onboarding_wizard';
+    if (dest === 'no_membership') return hasExistingBusiness ? 'app' : 'no_membership';
+    if (dest === 'workspaces') return 'workspaces';
+    if (dest === 'branch_select') return 'branch_select';
+    return 'app';
+  })();
 
   const [routeTick, setRouteTick] = useState(0);
   const [activeLegalModalDoc, setActiveLegalModalDoc] = useState<LegalDocKey | null>(null);
@@ -833,8 +883,24 @@ const AppRoot: React.FC = () => {
                 <Suspense fallback={<QLoader variant="page" size="lg" label="Opening secure checkout" />}>
                   <ActivationCheckout />
                 </Suspense>
+              ) : isResolvingWorkspaces ? (
+                <QLoader variant="page" size="lg" label="Loading your workspaces" />
               ) : awaitingSubscription ? (
                 <QLoader variant="page" size="lg" label="Preparing your workspace" />
+              ) : workspaceScreen === 'onboarding_welcome' ? (
+                <WelcomeScreen />
+              ) : workspaceScreen === 'onboarding_wizard' ? (
+                <BusinessOnboardingWizard />
+              ) : workspaceScreen === 'workspaces' ? (
+                <WorkspacesPage />
+              ) : workspaceScreen === 'branch_select' ? (
+                <BranchSelectScreen />
+              ) : workspaceScreen === 'suspended' ? (
+                <SuspendedBusinessScreen />
+              ) : workspaceScreen === 'no_membership' ? (
+                <NoMembershipScreen />
+              ) : workspaceScreen === 'super_admin' ? (
+                <SuperAdminNoticeScreen />
               ) : (
                 <div className="h-full w-full overflow-hidden">
                   <MainContent />
@@ -876,9 +942,11 @@ export function App() {
       <LanguageProvider>
         <AuthProvider>
           <SubscriptionProvider>
-            <StoreProvider>
-              <AppRoot />
-            </StoreProvider>
+            <WorkspaceProvider>
+              <StoreProvider>
+                <AppRoot />
+              </StoreProvider>
+            </WorkspaceProvider>
           </SubscriptionProvider>
         </AuthProvider>
       </LanguageProvider>

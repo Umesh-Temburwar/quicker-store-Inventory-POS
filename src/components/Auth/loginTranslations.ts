@@ -53,6 +53,31 @@ export interface LoginCopy {
   capsLockWarning: string;
   showPassword: string;
   hidePassword: string;
+  // Enhanced Account Registration & OTP
+  mobileLabel: string;
+  mobileOptionalHint: string;
+  mobilePlaceholder: string;
+  countryCodeLabel: string;
+  termsPrefix: string;
+  termsLinkLabel: string;
+  privacyLinkLabel: string;
+  termsAndLabel: string;
+  errTermsRequired: string;
+  errMobileInvalid: string;
+  passwordStrengthLabel: string;
+  strengthWeak: string;
+  strengthFair: string;
+  strengthStrong: string;
+  workerSignInToggle: string;
+  ownerSignInToggle: string;
+  emailOtpBtn: string;
+  emailOtpHeading: string;
+  emailOtpSubheading: string;
+  sendOtpBtn: string;
+  verifyOtpBtn: string;
+  otpCodeLabel: string;
+  otpSentMsg: string;
+  errOtpInvalid: string;
   // Buttons
   signInBtn: string;
   signingInBtn: string;
@@ -162,11 +187,11 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     terminalEyebrow: 'INVENTORY ERP & POS BILLING',
     tabSignIn: 'Sign In',
-    tabCreateAccount: 'Register Shop',
+    tabCreateAccount: 'Create Account',
     signInHeading: 'Welcome back to your counter',
-    signInSubheading: 'Sign in with Shop Owner Email, Google account, or your Worker ID.',
-    signUpHeading: 'Create your store workspace',
-    signUpSubheading: 'Set up an independent shop account with custom bill branding and isolated stock.',
+    signInSubheading: 'Sign in with Email, Google account, or your Worker ID.',
+    signUpHeading: 'Create your Quiker account',
+    signUpSubheading: 'Create one account to manage all your businesses, inventory, billing and staff.',
     forgotHeading: 'Reset account password',
     forgotSubheading: 'Enter your registered email address to receive a password reset link.',
 
@@ -187,11 +212,35 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     capsLockWarning: 'Caps Lock is ON',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
+    mobileLabel: 'Mobile Number',
+    mobileOptionalHint: '(optional)',
+    mobilePlaceholder: '9876543210',
+    countryCodeLabel: 'Country code',
+    termsPrefix: 'I agree to the',
+    termsLinkLabel: 'Terms',
+    privacyLinkLabel: 'Privacy Policy',
+    termsAndLabel: 'and',
+    errTermsRequired: 'Please accept the Terms and Privacy Policy to continue.',
+    errMobileInvalid: 'Please enter a valid mobile number (7–15 digits).',
+    passwordStrengthLabel: 'Password strength',
+    strengthWeak: 'Weak',
+    strengthFair: 'Fair',
+    strengthStrong: 'Strong',
+    workerSignInToggle: 'Worker Sign In',
+    ownerSignInToggle: 'Owner / Email Sign In',
+    emailOtpBtn: 'Sign in with Email OTP',
+    emailOtpHeading: 'Sign in with Email OTP',
+    emailOtpSubheading: 'Receive a one-time code in your registered email inbox.',
+    sendOtpBtn: 'Send OTP Code',
+    verifyOtpBtn: 'Verify & Sign In',
+    otpCodeLabel: '6-digit OTP Code',
+    otpSentMsg: 'A one-time login code has been sent to your email.',
+    errOtpInvalid: 'Enter a valid 6-digit OTP code.',
 
-    signInBtn: 'Sign in to Counter',
+    signInBtn: 'Sign In',
     signingInBtn: 'Signing in...',
-    createAccountBtn: 'Create Store Workspace',
-    creatingAccountBtn: 'Creating workspace...',
+    createAccountBtn: 'Create Account',
+    creatingAccountBtn: 'Creating account...',
     sendResetBtn: 'Send Reset Link',
     sendingResetBtn: 'Sending link...',
     orDivider: 'or continue with',
@@ -433,11 +482,11 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     terminalEyebrow: 'क्विकर स्टोअर टर्मिनल',
     tabSignIn: 'लॉगिन करा',
-    tabCreateAccount: 'नवीन दुकान नोंदणी',
+    tabCreateAccount: 'खाते तयार करा',
     signInHeading: 'पुन्हा स्वागत आहे',
-    signInSubheading: 'दुकान मालक ईमेल, Google खाते किंवा वर्कर ID ने लॉगिन करा.',
-    signUpHeading: 'तुमच्या दुकानाचे खाते तयार करा',
-    signUpSubheading: 'तुमच्या दुकानाच्या नावाने स्वतंत्र स्टॉक, बिले आणि वर्कर खाती सुरू करा.',
+    signInSubheading: 'ईमेल, Google खाते किंवा वर्कर ID ने लॉगिन करा.',
+    signUpHeading: 'तुमचे क्विकर खाते तयार करा',
+    signUpSubheading: 'तुमचे सर्व बिझनेस, इन्व्हेंटरी, बिलिंग आणि स्टाफ एकाच खात्यातून सांभाळा.',
     forgotHeading: 'पासवर्ड रीसेट करा',
     forgotSubheading: 'पासवर्ड रीसेट लिंक मिळवण्यासाठी तुमचा नोंदणीकृत ईमेल टाका.',
 
@@ -458,10 +507,34 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     capsLockWarning: 'Caps Lock चालू आहे',
     showPassword: 'पासवर्ड पहा',
     hidePassword: 'पासवर्ड लपवा',
+    mobileLabel: 'मोबाईल क्रमांक',
+    mobileOptionalHint: '(ऐच्छिक)',
+    mobilePlaceholder: '9876543210',
+    countryCodeLabel: 'देश कोड',
+    termsPrefix: 'मी',
+    termsLinkLabel: 'अटी',
+    privacyLinkLabel: 'गोपनीयता धोरण',
+    termsAndLabel: 'आणि',
+    errTermsRequired: 'कृपया अटी आणि गोपनीयता धोरण मान्य करा.',
+    errMobileInvalid: 'कृपया वैध मोबाईल क्रमांक टाका.',
+    passwordStrengthLabel: 'पासवर्ड सुरक्षा',
+    strengthWeak: 'कमकुवत',
+    strengthFair: 'मध्यम',
+    strengthStrong: 'मजबूत',
+    workerSignInToggle: 'वर्कर लॉगिन',
+    ownerSignInToggle: 'मालक / ईमेल लॉगिन',
+    emailOtpBtn: 'Email OTP ने लॉगिन करा',
+    emailOtpHeading: 'Email OTP ने लॉगिन करा',
+    emailOtpSubheading: 'तुमच्या ईमेलवर वन-टाइम कोड मिळवा.',
+    sendOtpBtn: 'OTP पाठवा',
+    verifyOtpBtn: 'OTP तपासून लॉगिन करा',
+    otpCodeLabel: '६-अंकी OTP कोड',
+    otpSentMsg: 'तुमच्या ईमेलवर लॉगिन कोड पाठवला आहे.',
+    errOtpInvalid: 'वैध ६-अंकी OTP टाका.',
 
-    signInBtn: 'काउंटरमध्ये लॉगिन करा',
+    signInBtn: 'लॉगिन करा',
     signingInBtn: 'लॉगिन होत आहे...',
-    createAccountBtn: 'दुकान खाते तयार करा',
+    createAccountBtn: 'खाते तयार करा',
     creatingAccountBtn: 'खाते तयार होत आहे...',
     sendResetBtn: 'रीसेट लिंक पाठवा',
     sendingResetBtn: 'लिंक पाठवत आहे...',
@@ -704,11 +777,11 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
 
     terminalEyebrow: 'क्विकर स्टोर टर्मिनल',
     tabSignIn: 'लॉगिन करें',
-    tabCreateAccount: 'दुकान रजिस्टर करें',
+    tabCreateAccount: 'अकाउंट बनाएं',
     signInHeading: 'काउंटर पर वापस स्वागत है',
-    signInSubheading: 'शॉप ओनर ईमेल, Google अकाउंट या अपने वर्कर ID से साइन इन करें।',
-    signUpHeading: 'अपना स्टोर वर्कस्पेस बनाएं',
-    signUpSubheading: 'कस्टम बिल ब्रांडिंग और अलग स्टॉक के साथ स्वतंत्र दुकान अकाउंट बनाएं।',
+    signInSubheading: 'ईमेल, Google अकाउंट या अपने वर्कर ID से साइन इन करें।',
+    signUpHeading: 'अपना क्विकर अकाउंट बनाएं',
+    signUpSubheading: 'एक ही अकाउंट से अपने सभी बिज़नेस, इन्वेंटरी, बिलिंग और स्टाफ प्रबंधित करें।',
     forgotHeading: 'पासवर्ड रीसेट करें',
     forgotSubheading: 'रीसेट लिंक पाने के लिए अपना रजिस्टर्ड ईमेल दर्ज करें।',
 
@@ -729,11 +802,35 @@ export const LOGIN_TRANSLATIONS: Record<LoginLanguage, LoginCopy> = {
     capsLockWarning: 'Caps Lock चालू है',
     showPassword: 'पासवर्ड देखें',
     hidePassword: 'पासवर्ड छुपाएं',
+    mobileLabel: 'मोबाइल नंबर',
+    mobileOptionalHint: '(वैकल्पिक)',
+    mobilePlaceholder: '9876543210',
+    countryCodeLabel: 'कंट्री कोड',
+    termsPrefix: 'मैं',
+    termsLinkLabel: 'नियम एवं शर्तें',
+    privacyLinkLabel: 'गोपनीयता नीति',
+    termsAndLabel: 'और',
+    errTermsRequired: 'आगे बढ़ने के लिए नियम और गोपनीयता नीति स्वीकार करें।',
+    errMobileInvalid: 'कृपया सही मोबाइल नंबर दर्ज करें।',
+    passwordStrengthLabel: 'पासवर्ड सुरक्षा',
+    strengthWeak: 'कमज़ोर',
+    strengthFair: 'मध्यम',
+    strengthStrong: 'मज़बूत',
+    workerSignInToggle: 'वर्कर साइन इन',
+    ownerSignInToggle: 'ओनर / ईमेल साइन इन',
+    emailOtpBtn: 'Email OTP से साइन इन करें',
+    emailOtpHeading: 'Email OTP से साइन इन करें',
+    emailOtpSubheading: 'अपने ईमेल इनबॉक्स में वन-टाइम कोड पाएं।',
+    sendOtpBtn: 'OTP भेजें',
+    verifyOtpBtn: 'OTP जांचकर लॉगिन करें',
+    otpCodeLabel: '6-अंकों का OTP कोड',
+    otpSentMsg: 'आपके ईमेल पर वन-टाइम लॉगिन कोड भेज दिया गया है।',
+    errOtpInvalid: 'कृपया 6-अंकों का वैध OTP दर्ज करें।',
 
-    signInBtn: 'काउंटर में साइन इन करें',
+    signInBtn: 'साइन इन करें',
     signingInBtn: 'साइन इन हो रहा है...',
-    createAccountBtn: 'दुकान अकाउंट बनाएं',
-    creatingAccountBtn: 'वर्कस्पेस बन रहा है...',
+    createAccountBtn: 'अकाउंट बनाएं',
+    creatingAccountBtn: 'अकाउंट बन रहा है...',
     sendResetBtn: 'रीसेट लिंक भेजें',
     sendingResetBtn: 'लिंक भेजा जा रहा है...',
     orDivider: 'या इससे जारी रखें',

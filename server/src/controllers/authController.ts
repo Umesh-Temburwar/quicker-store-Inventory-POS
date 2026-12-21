@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
 import { ENV } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import { LoginInput, RegisterInput, ForgotPasswordInput } from '../schemas/authSchemas.js';
+import { LoginInput, RegisterInput, ForgotPasswordInput, PublicSignupInput } from '../schemas/authSchemas.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
 import { isDevAuthAllowed, normalizeUserRole } from '../middleware/authMiddleware.js';
@@ -135,6 +135,80 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       },
       token: data.session?.access_token || null,
     }, `User registered successfully (${ENV.NODE_ENV})`, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const publicSignup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { fullName, email, phone, countryCode, password } = req.body as PublicSignupInput;
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (isDevAuthAllowed() && (!isSupabaseConfigured() || !supabaseClient)) {
+      sendSuccess(
+        res,
+        {
+          user: {
+            id: `dev-owner-${Date.now()}`,
+            email: cleanEmail,
+            fullName: fullName.trim(),
+            phone: phone?.trim() || null,
+            countryCode: countryCode || '+91',
+            role: 'owner',
+          },
+          token: 'dev-token-owner',
+          needsEmailConfirmation: false,
+          nextRoute: '/onboarding/business',
+        },
+        'Personal account created (Dev Mode)',
+        201
+      );
+      return;
+    }
+
+    if (!isSupabaseConfigured() || !supabaseClient) {
+      throw new AppError('Authentication service is not configured', 503, 'AUTH_SERVICE_UNAVAILABLE');
+    }
+
+    // Separate personal account signup: NEVER creates a store or assigns elevated roles
+    const { data, error } = await supabaseClient.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          full_name: fullName.trim(),
+          phone: phone?.trim() || null,
+          country_code: countryCode || '+91',
+          role: 'Owner',
+          separate_onboarding: true,
+          terms_accepted: true,
+          terms_version: '2026-01',
+          default_redirect_view: 'onboarding',
+        },
+      },
+    });
+
+    if (error || !data.user) {
+      throw new AppError(error?.message || 'Account creation failed', 400, 'SIGNUP_FAILED');
+    }
+
+    sendSuccess(
+      res,
+      {
+        user: {
+          id: data.user.id,
+          email: data.user.email,
+          fullName: fullName.trim(),
+          role: 'owner',
+        },
+        token: data.session?.access_token || null,
+        needsEmailConfirmation: Boolean(data.user && !data.session),
+        nextRoute: '/onboarding/business',
+      },
+      'Account created. Complete business setup after signing in.',
+      201
+    );
   } catch (error) {
     next(error);
   }
