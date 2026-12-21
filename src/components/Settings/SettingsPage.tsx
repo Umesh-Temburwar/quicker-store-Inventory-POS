@@ -69,6 +69,7 @@ import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 import { QLoader } from '../brand/QLoader';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { NotificationPreferencesSection } from './NotificationPreferencesSection';
+import { BusinessSettingsSection } from './BusinessSettingsSection';
 import { SettingsSectionIndex, useSettingsSectionNav, buildSettingsPanelStyles } from './SettingsSectionIndex';
 import { DataBackupRestore } from './DataBackupRestore';
 import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
@@ -892,6 +893,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <NotificationPreferencesSection />
           </div>
         )}
+
+        {/* SECTION: MULTI-BUSINESS & WORKSPACE (OWNER ONLY) */}
+        {isOwner && <BusinessSettingsSection />}
 
         {/* SECTION 2: OFFLINE & CLOUD SYNC */}
         <SettingSection title="OFFLINE & CLOUD SYNC" anchorId="settings-sync" indexLabel="Cloud Sync">

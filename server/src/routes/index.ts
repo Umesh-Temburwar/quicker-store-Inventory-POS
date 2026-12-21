@@ -11,6 +11,7 @@ import ecommerceRoutes from './ecommerceRoutes.js';
 import riderRoutes from './riderRoutes.js';
 import superAdminRoutes from './superAdminRoutes.js';
 import subscriptionRoutes from './subscriptionRoutes.js';
+import workspaceRoutes from './workspaceRoutes.js';
 
 const router = Router();
 
@@ -26,6 +27,7 @@ router.use('/ecommerce', ecommerceRoutes);
 router.use('/rider', riderRoutes);
 router.use('/super-admin', superAdminRoutes);
 router.use('/subscriptions', subscriptionRoutes);
+router.use('/workspaces', workspaceRoutes);
 
 export default router;
 

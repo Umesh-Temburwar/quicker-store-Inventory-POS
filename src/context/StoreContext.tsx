@@ -1609,6 +1609,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await syncWithSupabase();
   };
 
+  useEffect(() => {
+    const handleWorkspaceSwitched = () => {
+      void syncWithSupabase();
+    };
+    window.addEventListener('quiker_workspace_switched', handleWorkspaceSwitched);
+    return () => window.removeEventListener('quiker_workspace_switched', handleWorkspaceSwitched);
+  }, [syncWithSupabase]);
+
   const resetToSampleData = () => {
     setProducts(INITIAL_PRODUCTS);
     setBatches(INITIAL_BATCHES);

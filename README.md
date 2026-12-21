@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6)](https://www.typescriptlang.org/)
 [![Express](https://img.shields.io/badge/Backend-Express%20API-000000)](./server)
 [![Supabase](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ECF8E)](https://supabase.com/)
-[![Tests](https://img.shields.io/badge/Vitest-63%20Tests%20Passing-brightgreen)](#-testing--verification)
+[![Tests](https://img.shields.io/badge/Vitest-76%20Tests%20Passing-brightgreen)](#-testing--verification)
 
 **Quicker Store** is a full-stack **Inventory Management, Counter POS Billing, FEFO Batch & Expiry Tracking, Retail ERP, and Quick-Commerce Order Fulfillment** platform built with React, TypeScript, Vite, Tailwind CSS, Node.js/Express, Supabase PostgreSQL, and Capacitor Android.
 
@@ -17,6 +17,7 @@
 ## 📑 Table of Contents
 
 - [Core Capabilities](#-core-capabilities)
+- [Quiker Retail V1](#-quiker-retail-v1)
 - [Technology Stack](#-technology-stack)
 - [System Architecture](#-system-architecture)
 - [Repository Layout](#-repository-layout)
@@ -59,6 +60,42 @@
 - **Strict UI & Route Enforcement:** Workers only see permitted navigation links and actions; Settings, Photo Database, Store toggles, cost prices, and Owner bills are hidden from unauthorized worker accounts.
 - **Counter Security Gate:** Master numeric passcode lock (SHA-256) and optional WebAuthn biometric/fingerprint unlock (`MasterSecurityModal`) with inactivity auto-lock.
 - **Multi-Store Architecture Readiness:** Phase 85 & Phase 87 SQL schemas include `public.stores`, `store_id` scoping on tenant-owned tables, and RLS policies preparing the platform for multi-store expansion while operating the active store safely.
+
+---
+
+## 🛒 Quiker Retail V1
+
+Quiker Retail V1 narrows the platform to **branded, manufacturer-barcoded Grocery,
+Dairy, Supermarket, Packaged Food and FMCG** retail — the products that commonly
+carry manufacturer EAN / UPC / GTIN barcodes. Automobile, electronics, clothing,
+jewellery, pharmacy, manufacturing, restaurant POS and full ERP/accounting remain
+out of scope for V1 while the architecture stays extensible.
+
+- **25 Retail V1 business presets** across 5 groups (Grocery and Daily Needs, FMCG
+  and Beverages, Specialty Retail, Online and Dark Store, Other Retail).
+- **Centralised category registry** — 11 primary categories + custom, with
+  subcategories and English / Hindi / Marathi names.
+- **Shared global product master catalogue**, strictly separate from business
+  inventory, with **multiple barcodes per product** (stored as TEXT) and **GTIN
+  check-digit validation**.
+- **Barcode lookup** (business inventory → global catalogue, exact match only) and
+  a **moderated catalogue submission** workflow.
+- **State-wise database routing readiness** — 28 states + 8 UTs, single shared
+  database today, shard-ready for the future.
+
+Everything is **additive and non-destructive**: all existing products (46,000+),
+stock, batches, invoices, sales, Udhar Khata and reports are preserved.
+
+**Full Retail V1 documentation:**
+
+- [Quiker Retail V1 Report](./QUIKER_RETAIL_V1_REPORT.md) — final implementation report
+- [Database Migration Runbook](./docs/retail-v1/DATABASE_MIGRATION_RUNBOOK.md) — safe backup, execution, verification & rollback for Phases 98/99
+- [Scope](./docs/retail-v1/QUIKER_RETAIL_V1_SCOPE.md)
+- [Business Onboarding](./docs/retail-v1/BUSINESS_ONBOARDING.md)
+- [Product Category Master](./docs/retail-v1/PRODUCT_CATEGORY_MASTER.md)
+- [Barcode Catalogue Guide](./docs/retail-v1/BARCODE_CATALOGUE_GUIDE.md)
+- [Database Routing Guide](./docs/retail-v1/DATABASE_ROUTING_GUIDE.md)
+- [Test Report](./docs/retail-v1/TEST_REPORT.md)
 
 ---
 
@@ -227,6 +264,7 @@ npm run cap:open
 - [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md) — PostgreSQL tables, RPCs & RLS overview
 - [`docs/DEPLOYMENT_GUIDE.md`](./docs/DEPLOYMENT_GUIDE.md) — Rollout sequence & environment checklist
 - [`docs/ROLE_PERMISSION_MATRIX.md`](./docs/ROLE_PERMISSION_MATRIX.md) — RBAC role and permission definitions
+- [`docs/retail-v1/`](./docs/retail-v1/) — Quiker Retail V1 scope, onboarding, category master, barcode catalogue, database routing, test report & [database migration runbook](./docs/retail-v1/DATABASE_MIGRATION_RUNBOOK.md)
 
 ---
 

@@ -14,7 +14,8 @@ import {
   LandingNavbar,
   type LandingNavItem,
 } from './LandingNavbar';
-import { Lock, Mail, User as UserIcon, Store, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ShieldCheck, Tag } from 'lucide-react';
+import { Lock, Mail, User as UserIcon, Phone, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ShieldCheck, Tag } from 'lucide-react';
+import { COUNTRY_CODES } from '../../config/businessCatalog';
 import { QLoader } from '../brand/QLoader';
 import { setPendingPlanChoice } from '../../services/subscriptionService';
 import { useScrollProgress } from '../../hooks/useScrollProgress';
@@ -112,11 +113,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const {
     signInWithEmail,
     signInWithGoogle,
+    sendEmailOtp,
+    verifyEmailOtp,
     signUpWithEmail,
     resetPassword,
     sessionExpiredNotice,
     clearSessionExpiredNotice,
   } = useAuth();
+
+  const isGoogleAuthEnabled = import.meta.env.VITE_ENABLE_GOOGLE_AUTH !== 'false';
+  const isEmailOtpEnabled = import.meta.env.VITE_ENABLE_EMAIL_OTP === 'true';
 
   const [loginLang, setLoginLang] = useState<LoginLanguage>(getInitialLoginLang);
   const { brandTheme, themeMeta } = useTheme();
@@ -263,8 +269,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  // Mode: 'signin' | 'signup' | 'forgot'
-  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  // Mode: 'signin' | 'signup' | 'forgot' | 'otp'
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'otp'>('signin');
+  const [isWorkerMode, setIsWorkerMode] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isCapsLockOn, setIsCapsLockOn] = useState(false);
 
@@ -272,6 +282,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const signInSchema = useMemo(
@@ -298,17 +309,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       z
         .object({
           fullName: z.string().trim().min(2, { message: copy.errFullNameMin }),
-          shopName: z.string().trim().optional(),
           email: z
             .string()
             .trim()
             .min(1, { message: copy.errEmailRequired })
             .email({ message: copy.errEmailInvalid }),
+          countryCode: z.string().min(1, { message: copy.errEmailRequired }),
+          phone: z
+            .string()
+            .trim()
+            .optional()
+            .refine((v) => !v || /^[0-9\s-]{7,15}$/.test(v), {
+              message: copy.errMobileInvalid,
+            }),
           password: z
             .string()
             .min(1, { message: copy.errPasswordRequired })
-            .min(6, { message: copy.errPasswordMin }),
+            .min(8, { message: copy.errPasswordMin.replace('6', '8').replace('६', '८') }),
           confirmPassword: z.string().min(1, { message: copy.errConfirmRequired }),
+          termsAccepted: z.boolean().refine((v) => v === true, {
+            message: copy.errTermsRequired,
+          }),
         })
         .refine((data) => data.password === data.confirmPassword, {
           message: copy.errPasswordMismatch,
@@ -345,12 +366,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const {
     register: registerSignUp,
     handleSubmit: handleSignUpSubmit,
+    watch: watchSignUp,
     formState: { errors: signUpErrors },
     reset: resetSignUp,
   } = useForm<SignUpFormData>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: { fullName: '', shopName: '', email: '', password: '', confirmPassword: '' },
+    mode: 'onChange',
+    defaultValues: {
+      fullName: '',
+      email: '',
+      countryCode: '+91',
+      phone: '',
+      password: '',
+      confirmPassword: '',
+      termsAccepted: false,
+    },
   });
+
+  const watchedSignUpPassword = watchSignUp('password') || '';
+  const passwordStrength = useMemo(() => {
+    const p = watchedSignUpPassword;
+    if (!p) return { score: 0, label: '', color: 'bg-brand-border' };
+    let score = 0;
+    if (p.length >= 8) score += 1;
+    if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score += 1;
+    if (/[0-9]/.test(p)) score += 1;
+    if (/[^A-Za-z0-9]/.test(p)) score += 1;
+    if (score <= 1) return { score: 1, label: copy.strengthWeak, color: 'bg-rose-500' };
+    if (score <= 2) return { score: 2, label: copy.strengthFair, color: 'bg-amber-500' };
+    return { score: 3, label: copy.strengthStrong, color: 'bg-emerald-600' };
+  }, [watchedSignUpPassword, copy]);
 
   const {
     register: registerForgot,
@@ -367,13 +412,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   const onSignIn = async (data: SignInFormData) => {
-    if (embeddedPreview) return;
+    if (embeddedPreview || submittingRef.current) return;
+    submittingRef.current = true;
     setFormError(null);
     setFormSuccess(null);
     clearSessionExpiredNotice();
     setIsSubmitting(true);
     try {
-      const { error, redirectView } = await signInWithEmail(data.email.trim(), data.password);
+      const { error, redirectView } = await signInWithEmail(
+        data.email.trim(),
+        data.password,
+        Boolean(data.rememberMe)
+      );
       if (error) {
         const msg = error.message || '';
         if (msg.includes('Invalid login credentials') || msg.includes('invalid_grant')) {
@@ -405,12 +455,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     } catch {
       setFormError(copy.errNetwork);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const onSignUp = async (data: SignUpFormData) => {
-    if (embeddedPreview) return;
+    if (embeddedPreview || submittingRef.current) return;
+    submittingRef.current = true;
     setFormError(null);
     setFormSuccess(null);
     clearSessionExpiredNotice();
@@ -422,7 +474,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         data.fullName.trim(),
         'Owner',
         null,
-        data.shopName?.trim() || undefined
+        undefined,
+        {
+          phone: data.phone?.trim() || undefined,
+          countryCode: data.countryCode || '+91',
+          termsAccepted: data.termsAccepted,
+          separateOnboarding: true,
+        }
       );
 
       if (res.error) {
@@ -440,6 +498,46 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     } catch {
       setFormError(copy.errNetwork);
     } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (embeddedPreview || submittingRef.current) return;
+    setFormError(null);
+    setFormSuccess(null);
+    const cleanEmail = otpEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError(copy.errEmailInvalid);
+      return;
+    }
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      if (!otpSent) {
+        const { error } = await sendEmailOtp(cleanEmail);
+        if (error) {
+          setFormError(error.message || copy.errNetwork);
+        } else {
+          setOtpSent(true);
+          setFormSuccess(copy.otpSentMsg);
+        }
+      } else {
+        if (!/^\d{6}$/.test(otpCode.trim())) {
+          setFormError(copy.errOtpInvalid);
+          return;
+        }
+        const { error } = await verifyEmailOtp(cleanEmail, otpCode.trim());
+        if (error) {
+          setFormError(error.message || copy.errOtpInvalid);
+        }
+      }
+    } catch {
+      setFormError(copy.errNetwork);
+    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -482,11 +580,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const switchMode = (newMode: 'signin' | 'signup' | 'forgot') => {
+  const switchMode = (newMode: 'signin' | 'signup' | 'forgot' | 'otp') => {
     setMode(newMode);
     setFormError(null);
     setFormSuccess(null);
     setConfirmEmail(null);
+    setOtpSent(false);
+    setOtpCode('');
     setShowPassword(false);
     setIsCapsLockOn(false);
     resetSignIn();
@@ -957,16 +1057,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               {mode === 'signin' && copy.signInHeading}
                               {mode === 'signup' && copy.signUpHeading}
                               {mode === 'forgot' && copy.forgotHeading}
+                              {mode === 'otp' && copy.emailOtpHeading}
                             </h2>
                             <p className="text-xs sm:text-[13px] text-[var(--fg-muted)] leading-snug">
                               {mode === 'signin' && copy.signInSubheading}
                               {mode === 'signup' && copy.signUpSubheading}
                               {mode === 'forgot' && copy.forgotSubheading}
+                              {mode === 'otp' && copy.emailOtpSubheading}
                             </p>
                           </div>
 
                           {/* Segmented Tabs */}
-                          {mode !== 'forgot' && (
+                          {mode !== 'forgot' && mode !== 'otp' && (
                             <div className="grid grid-cols-2 p-1 rounded-xl bg-brand-bg border border-brand-border gap-1">
                               <button
                                 type="button"
@@ -1064,20 +1166,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <div className="space-y-2">
                     <form onSubmit={handleSignInSubmit(onSignIn)} className="space-y-2" noValidate>
                       <div>
-                        <label
-                          htmlFor="signin-email"
-                          className="block text-xs font-semibold text-brand-fg mb-1"
-                        >
-                          {copy.emailOrWorkerLabel}
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label
+                            htmlFor="signin-email"
+                            className="block text-xs font-semibold text-brand-fg"
+                          >
+                            {isWorkerMode ? 'Worker ID or Username' : copy.emailOrWorkerLabel}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setIsWorkerMode((v) => !v)}
+                            className="text-[11px] font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                          >
+                            {isWorkerMode ? copy.ownerSignInToggle : copy.workerSignInToggle}
+                          </button>
+                        </div>
                         <div className="relative">
                           <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
                           <input
                             id="signin-email"
                             type="text"
-                            inputMode="email"
+                            inputMode={isWorkerMode ? 'text' : 'email'}
                             autoComplete="username"
-                            placeholder={copy.emailOrWorkerPlaceholder}
+                            placeholder={isWorkerMode ? 'e.g. WRK-01 or rahul_pos' : copy.emailOrWorkerPlaceholder}
                             aria-invalid={signInErrors.email ? 'true' : 'false'}
                             aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
                             {...registerSignIn('email')}
@@ -1189,48 +1300,63 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         )}
                       </button>
 
-                      <div className="relative py-0.5">
-                        <div className="absolute inset-0 flex items-center">
-                          <div className="w-full border-t border-brand-border" />
+                      {(isGoogleAuthEnabled || isEmailOtpEnabled) && (
+                        <div className="relative py-0.5">
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-brand-border" />
+                          </div>
+                          <div className="relative flex justify-center text-[11px] uppercase">
+                            <span className="bg-brand-surface px-2.5 text-brand-muted font-semibold">
+                              {copy.orDivider}
+                            </span>
+                          </div>
                         </div>
-                        <div className="relative flex justify-center text-[11px] uppercase">
-                          <span className="bg-brand-surface px-2.5 text-brand-muted font-semibold">
-                            {copy.orDivider}
-                          </span>
-                        </div>
-                      </div>
+                      )}
 
-                      <button
-                        type="button"
-                        disabled={isGoogleLoading || isSubmitting}
-                        aria-busy={isGoogleLoading}
-                        onClick={handleGoogleSignIn}
-                        className="w-full min-h-[42px] px-4 rounded-xl bg-brand-bg hover:bg-black/5 dark:hover:bg-white/5 border border-brand-border text-brand-fg font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
-                      >
-                        {isGoogleLoading ? (
-                          <>
-                            <QLoader variant="button" label={copy.googleConnecting} mono={isMonoTheme} />
-                            <span>{copy.googleConnecting}</span>
-                          </>
-                        ) : (
-                          <>
-                            <svg
-                              width="18"
-                              height="18"
-                              viewBox="0 0 48 48"
-                              fill="none"
-                              aria-hidden="true"
-                              className="w-[18px] h-[18px] shrink-0"
-                            >
-                              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                              <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.08 24.08 0 0 0 0 21.56l7.98-6.19z" />
-                              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                            </svg>
-                            <span>{copy.googleBtn}</span>
-                          </>
-                        )}
-                      </button>
+                      {isGoogleAuthEnabled && (
+                        <button
+                          type="button"
+                          disabled={isGoogleLoading || isSubmitting}
+                          aria-busy={isGoogleLoading}
+                          onClick={handleGoogleSignIn}
+                          className="w-full min-h-[42px] px-4 rounded-xl bg-brand-bg hover:bg-black/5 dark:hover:bg-white/5 border border-brand-border text-brand-fg font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                          {isGoogleLoading ? (
+                            <>
+                              <QLoader variant="button" label={copy.googleConnecting} mono={isMonoTheme} />
+                              <span>{copy.googleConnecting}</span>
+                            </>
+                          ) : (
+                            <>
+                              <svg
+                                width="18"
+                                height="18"
+                                viewBox="0 0 48 48"
+                                fill="none"
+                                aria-hidden="true"
+                                className="w-[18px] h-[18px] shrink-0"
+                              >
+                                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                                <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.08 24.08 0 0 0 0 21.56l7.98-6.19z" />
+                                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                              </svg>
+                              <span>{copy.googleBtn}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {isEmailOtpEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => switchMode('otp')}
+                          className="w-full min-h-[38px] px-4 rounded-xl bg-brand-surface hover:bg-[var(--surface-2)] border border-brand-border text-brand-fg font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+                          <span>{copy.emailOtpBtn}</span>
+                        </button>
+                      )}
                     </form>
 
                     <p className="text-center text-xs text-brand-muted pt-1">
@@ -1246,60 +1372,39 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </div>
                 )}
 
-                {/* 2. CREATE STORE ACCOUNT FORM */}
+                {/* 2. CREATE PERSONAL ACCOUNT FORM (Business details collected post-login) */}
                 {mode === 'signup' && (
-                  <div className="space-y-4">
-                    <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-2.5" noValidate>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                        <div>
-                          <label
-                            htmlFor="signup-fullname"
-                            className="block text-xs font-semibold text-brand-fg mb-1 truncate"
-                          >
-                            {copy.fullNameLabel}
-                          </label>
-                          <div className="relative">
-                            <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
-                            <input
-                              id="signup-fullname"
-                              type="text"
-                              placeholder={copy.fullNamePlaceholder}
-                              aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
-                              aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
-                              {...registerSignUp('fullName')}
-                              className={`w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
-                                signUpErrors.fullName
-                                  ? 'border-rose-500'
-                                  : 'border-brand-border focus:border-brand-primary'
-                              }`}
-                            />
-                          </div>
-                          {signUpErrors.fullName && (
-                            <p id="signup-name-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                              {signUpErrors.fullName.message}
-                            </p>
-                          )}
+                  <div className="space-y-2.5">
+                    <form onSubmit={handleSignUpSubmit(onSignUp)} className="space-y-2" noValidate>
+                      <div>
+                        <label
+                          htmlFor="signup-fullname"
+                          className="block text-xs font-semibold text-brand-fg mb-1"
+                        >
+                          {copy.fullNameLabel}
+                        </label>
+                        <div className="relative">
+                          <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                          <input
+                            id="signup-fullname"
+                            type="text"
+                            autoComplete="name"
+                            placeholder={copy.fullNamePlaceholder}
+                            aria-invalid={signUpErrors.fullName ? 'true' : 'false'}
+                            aria-describedby={signUpErrors.fullName ? 'signup-name-error' : undefined}
+                            {...registerSignUp('fullName')}
+                            className={`w-full min-h-[42px] pl-10 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                              signUpErrors.fullName
+                                ? 'border-rose-500'
+                                : 'border-brand-border focus:border-brand-primary'
+                            }`}
+                          />
                         </div>
-
-                        <div>
-                          <label
-                            htmlFor="signup-shopname"
-                            title={`${copy.shopNameLabel} ${copy.shopNameHint}`}
-                            className="block text-xs font-semibold text-brand-fg mb-1 truncate"
-                          >
-                            {copy.shopNameLabel}
-                          </label>
-                          <div className="relative">
-                            <Store className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
-                            <input
-                              id="signup-shopname"
-                              type="text"
-                              placeholder={copy.shopNamePlaceholder}
-                              {...registerSignUp('shopName')}
-                              className="w-full min-h-[44px] pl-10 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border border-brand-border focus:border-brand-primary focus:outline-none"
-                            />
-                          </div>
-                        </div>
+                        {signUpErrors.fullName && (
+                          <p id="signup-name-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.fullName.message}
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -1315,12 +1420,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             id="signup-email"
                             type="email"
                             inputMode="email"
-                            autoComplete="username"
+                            autoComplete="email"
                             placeholder={copy.emailPlaceholder}
                             aria-invalid={signUpErrors.email ? 'true' : 'false'}
                             aria-describedby={signUpErrors.email ? 'signup-email-error' : undefined}
                             {...registerSignUp('email')}
-                            className={`w-full min-h-[44px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                            className={`w-full min-h-[42px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
                               signUpErrors.email
                                 ? 'border-rose-500'
                                 : 'border-brand-border focus:border-brand-primary'
@@ -1334,7 +1439,53 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="signup-phone"
+                          className="block text-xs font-semibold text-brand-fg mb-1"
+                        >
+                          {copy.mobileLabel}{' '}
+                          <span className="font-normal text-brand-muted">{copy.mobileOptionalHint}</span>
+                        </label>
+                        <div className="flex gap-2">
+                          <select
+                            aria-label={copy.countryCodeLabel}
+                            {...registerSignUp('countryCode')}
+                            className="w-[92px] shrink-0 min-h-[42px] px-2 bg-brand-bg rounded-xl text-xs font-semibold text-brand-fg border border-brand-border focus:border-brand-primary focus:outline-none"
+                          >
+                            {COUNTRY_CODES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="relative flex-1 min-w-0">
+                            <Phone className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <input
+                              id="signup-phone"
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel-national"
+                              placeholder={copy.mobilePlaceholder}
+                              aria-invalid={signUpErrors.phone ? 'true' : 'false'}
+                              aria-describedby={signUpErrors.phone ? 'signup-phone-error' : undefined}
+                              {...registerSignUp('phone')}
+                              className={`w-full min-h-[42px] pl-9 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none ${
+                                signUpErrors.phone
+                                  ? 'border-rose-500'
+                                  : 'border-brand-border focus:border-brand-primary'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                        {signUpErrors.phone && (
+                          <p id="signup-phone-error" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.phone.message}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                           <label
                             htmlFor="signup-password"
@@ -1343,7 +1494,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             {copy.passwordLabel}
                           </label>
                           <div className="relative">
-                            <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
                             <input
                               id="signup-password"
                               type={showPassword ? 'text' : 'password'}
@@ -1351,12 +1502,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               placeholder={copy.passwordPlaceholder}
                               aria-invalid={signUpErrors.password ? 'true' : 'false'}
                               aria-describedby={
-                                signUpErrors.password ? 'signup-password-error' : undefined
+                                signUpErrors.password ? 'signup-password-error' : 'signup-password-strength'
                               }
                               {...registerSignUp('password')}
                               onKeyDown={handleKeyModifier}
                               onKeyUp={handleKeyModifier}
-                              className={`w-full min-h-[48px] pl-10 pr-10 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                              className={`w-full min-h-[42px] pl-9 pr-9 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                                 signUpErrors.password
                                   ? 'border-rose-500'
                                   : 'border-brand-border focus:border-brand-primary'
@@ -1367,7 +1518,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               onClick={() => setShowPassword((prev) => !prev)}
                               aria-label={showPassword ? copy.hidePassword : copy.showPassword}
                               aria-pressed={showPassword}
-                              className="absolute inset-y-0 right-1.5 w-8 flex items-center justify-center text-brand-muted hover:text-brand-fg cursor-pointer"
+                              className="absolute inset-y-0 right-1 w-8 flex items-center justify-center text-brand-muted hover:text-brand-fg cursor-pointer"
                             >
                               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
@@ -1387,7 +1538,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             {copy.confirmPasswordLabel}
                           </label>
                           <div className="relative">
-                            <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                            <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
                             <input
                               id="signup-confirm-password"
                               type={showPassword ? 'text' : 'password'}
@@ -1398,7 +1549,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                                 signUpErrors.confirmPassword ? 'signup-confirm-password-error' : undefined
                               }
                               {...registerSignUp('confirmPassword')}
-                              className={`w-full min-h-[48px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
+                              className={`w-full min-h-[42px] pl-9 pr-3 bg-brand-bg rounded-xl text-base text-brand-fg placeholder:text-brand-muted border transition-colors focus:outline-none [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${
                                 signUpErrors.confirmPassword
                                   ? 'border-rose-500'
                                   : 'border-brand-border focus:border-brand-primary'
@@ -1413,17 +1564,69 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         </div>
                       </div>
 
+                      {watchedSignUpPassword.length > 0 && (
+                        <div id="signup-password-strength" className="flex items-center gap-2 pt-0.5">
+                          <div className="flex-1 grid grid-cols-3 gap-1 h-1.5">
+                            {[1, 2, 3].map((step) => (
+                              <span
+                                key={step}
+                                className={`rounded-full transition-colors ${
+                                  passwordStrength.score >= step ? passwordStrength.color : 'bg-brand-border'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-[11px] font-semibold text-brand-muted shrink-0">
+                            {copy.passwordStrengthLabel}: {passwordStrength.label}
+                          </span>
+                        </div>
+                      )}
+
                       {isCapsLockOn && (
                         <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
                           {copy.capsLockWarning}
                         </p>
                       )}
 
+                      <div>
+                        <label className="flex items-start gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            aria-invalid={signUpErrors.termsAccepted ? 'true' : 'false'}
+                            {...registerSignUp('termsAccepted')}
+                            className="w-4 h-4 mt-0.5 rounded border-brand-border bg-brand-bg accent-brand-primary shrink-0"
+                          />
+                          <span className="text-[11px] leading-snug text-brand-muted">
+                            {copy.termsPrefix}{' '}
+                            <button
+                              type="button"
+                              onClick={() => triggerLegalDocModal('terms')}
+                              className="font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                            >
+                              {copy.termsLinkLabel}
+                            </button>{' '}
+                            {copy.termsAndLabel}{' '}
+                            <button
+                              type="button"
+                              onClick={() => triggerLegalDocModal('privacy')}
+                              className="font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                            >
+                              {copy.privacyLinkLabel}
+                            </button>
+                          </span>
+                        </label>
+                        {signUpErrors.termsAccepted && (
+                          <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                            {signUpErrors.termsAccepted.message}
+                          </p>
+                        )}
+                      </div>
+
                       <button
                         type="submit"
                         disabled={isSubmitting}
                         aria-busy={isSubmitting}
-                        className="w-full min-h-[44px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
+                        className="w-full min-h-[42px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
                         style={{
                           backgroundColor: 'var(--brand-btn-bg)',
                           color: 'var(--brand-btn-fg)',
@@ -1441,6 +1644,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           </>
                         )}
                       </button>
+
+                      {isGoogleAuthEnabled && (
+                        <button
+                          type="button"
+                          disabled={isGoogleLoading || isSubmitting}
+                          aria-busy={isGoogleLoading}
+                          onClick={handleGoogleSignIn}
+                          className="w-full min-h-[40px] px-4 rounded-xl bg-brand-bg hover:bg-black/5 dark:hover:bg-white/5 border border-brand-border text-brand-fg font-semibold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 48 48" fill="none" aria-hidden="true" className="shrink-0">
+                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                            <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.08 24.08 0 0 0 0 21.56l7.98-6.19z" />
+                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                          </svg>
+                          <span>{copy.googleBtn}</span>
+                        </button>
+                      )}
                     </form>
 
                     <p className="text-center text-xs text-brand-muted">
@@ -1454,6 +1675,72 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       </button>
                     </p>
                   </div>
+                )}
+
+                {/* 2B. EMAIL OTP SIGN IN (only active when VITE_ENABLE_EMAIL_OTP=true) */}
+                {mode === 'otp' && (
+                  <form onSubmit={handleOtpSubmit} className="space-y-3" noValidate>
+                    <div>
+                      <label htmlFor="otp-email" className="block text-xs font-semibold text-brand-fg mb-1">
+                        {copy.emailLabel}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none" />
+                        <input
+                          id="otp-email"
+                          type="email"
+                          inputMode="email"
+                          disabled={otpSent}
+                          value={otpEmail}
+                          onChange={(e) => setOtpEmail(e.target.value)}
+                          placeholder={copy.emailPlaceholder}
+                          className="w-full min-h-[44px] pl-10 pr-3.5 bg-brand-bg rounded-xl text-base text-brand-fg border border-brand-border focus:border-brand-primary focus:outline-none disabled:opacity-70"
+                        />
+                      </div>
+                    </div>
+
+                    {otpSent && (
+                      <div>
+                        <label htmlFor="otp-code" className="block text-xs font-semibold text-brand-fg mb-1">
+                          {copy.otpCodeLabel}
+                        </label>
+                        <input
+                          id="otp-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="000000"
+                          className="w-full min-h-[44px] px-3.5 bg-brand-bg rounded-xl text-base tracking-[0.35em] text-center font-mono text-brand-fg border border-brand-border focus:border-brand-primary focus:outline-none"
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      aria-busy={isSubmitting}
+                      className="w-full min-h-[44px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-xs disabled:opacity-60 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--brand-btn-bg)',
+                        color: 'var(--brand-btn-fg)',
+                      }}
+                    >
+                      <span>{otpSent ? copy.verifyOtpBtn : copy.sendOtpBtn}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="text-xs font-bold text-brand-fg underline decoration-brand-primary underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        &larr; {copy.backToSignIn}
+                      </button>
+                    </div>
+                  </form>
                 )}
 
                 {/* 3. FORGOT PASSWORD FORM */}

@@ -105,6 +105,14 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     if (reconcileRunRef.current === runKey) return;
     reconcileRunRef.current = runKey;
 
+    // Defer subscription activation until the user actually owns/belongs to a business workspace
+    if (!workerProfile?.storeId) {
+      setSubscription(null);
+      setPendingPayment(null);
+      setIsLoading(false);
+      return;
+    }
+
     let cancelled = false;
 
     const reconcile = async () => {
