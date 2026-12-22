@@ -7,6 +7,8 @@ import {
   Check,
   CheckCircle2,
   Edit3,
+  FileText,
+  Globe,
   Layers,
   LogOut,
   MapPin,
@@ -15,9 +17,11 @@ import {
   Save,
   Search,
   Settings2,
+  ShieldCheck,
   Store,
   Trash2,
   Upload,
+  User,
 } from 'lucide-react';
 import { Logo } from '../brand/Logo';
 import { QLoader } from '../brand/QLoader';
@@ -31,6 +35,7 @@ import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_GROUPS,
   COUNTRIES,
+  COUNTRY_CODES,
   INDIAN_STATES,
   INVENTORY_MODULES,
   OPERATING_MODELS,
@@ -40,6 +45,8 @@ import {
   createEmptyOnboardingPayload,
   generateBusinessCode,
   getBusinessTypeByCode,
+  getCountryCodeByName,
+  suggestStateFromPincode,
 } from '../../config/businessCatalog';
 import { getLoginLanguagePref, getOnboardingCopy } from '../../i18n/onboardingTranslations';
 import type { OnboardingPayload, SelectedCategoryInput, StructureType } from '../../types/workspace';
@@ -48,7 +55,7 @@ export interface BusinessOnboardingWizardProps {
   onExit?: () => void;
 }
 
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 9;
 
 export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> = ({ onExit }) => {
   const { user, signOut } = useAuth();
@@ -57,22 +64,30 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
   const copy = getOnboardingCopy(getLoginLanguagePref());
 
   const initialPayload = useMemo<OnboardingPayload>(() => {
+    const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
     const base = createEmptyOnboardingPayload(
-      typeof user?.user_metadata?.phone === 'string' ? user.user_metadata.phone : '',
-      user?.email || ''
+      typeof meta.phone === 'string' ? meta.phone : '',
+      user?.email || '',
+      typeof meta.full_name === 'string' ? meta.full_name : '',
+      typeof meta.country_code === 'string' ? meta.country_code : '+91'
     );
     if (!draft?.payload) return base;
     return {
       ...base,
       ...draft.payload,
+      owner: { ...base.owner, ...(draft.payload.owner || {}) },
       location: { ...base.location, ...(draft.payload.location || {}) },
       tax: { ...base.tax, ...(draft.payload.tax || {}) },
       billingPreferences: { ...base.billingPreferences, ...(draft.payload.billingPreferences || {}) },
       regionalSettings: { ...base.regionalSettings, ...(draft.payload.regionalSettings || {}) },
       inventoryModules: { ...base.inventoryModules, ...(draft.payload.inventoryModules || {}) },
       businessModules: { ...base.businessModules, ...(draft.payload.businessModules || {}) },
+      activation: { ...base.activation, ...(draft.payload.activation || {}) },
     };
-  }, [draft?.payload, user?.email, user?.user_metadata?.phone]);
+  }, [draft?.payload, user?.email, user?.user_metadata]);
+
+  // PIN-code suggestion banner (India only)
+  const [pinSuggestion, setPinSuggestion] = useState<string | null>(null);
 
   const [form, setForm] = useState<OnboardingPayload>(initialPayload);
   const [currentStep, setCurrentStep] = useState<number>(() =>
@@ -206,6 +221,15 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
     setCustomCatName('');
   };
 
+  const setCategorySubcategory = (key: string, subcategory: string) => {
+    updateForm(
+      'selectedCategories',
+      form.selectedCategories.map((c) =>
+        c.key === key ? { ...c, subcategory: subcategory || null } : c
+      )
+    );
+  };
+
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -223,6 +247,14 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
 
   const validateStep = (step: number): string | null => {
     if (step === 1) {
+      if (form.owner.fullName.trim().length < 2) {
+        return 'Please enter the owner full name (at least 2 characters).';
+      }
+      if (form.owner.mobile.trim().length < 6) {
+        return 'Please enter a valid owner mobile number.';
+      }
+    }
+    if (step === 2) {
       if (form.businessName.trim().length < 2) {
         return 'Please enter your Shop / Business Name (at least 2 characters).';
       }
@@ -230,13 +262,13 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
         return 'Please enter a valid business email address.';
       }
     }
-    if (step === 2 && form.primaryBusinessType === 'custom' && form.customBusinessType.trim().length < 2) {
+    if (step === 3 && form.primaryBusinessType === 'custom' && form.customBusinessType.trim().length < 2) {
       return 'Please name your custom business type.';
     }
-    if (step === 3 && form.selectedCategories.length === 0) {
+    if (step === 4 && form.selectedCategories.length === 0) {
       return 'Select at least one product category for your business.';
     }
-    if (step === 4 && form.location.country === 'India' && form.tax.gstRegistered && form.tax.gstin.trim()) {
+    if (step === 5 && form.location.country === 'India' && form.tax.gstRegistered && form.tax.gstin.trim()) {
       if (!/^[0-9A-Za-z]{15}$/.test(form.tax.gstin.trim())) {
         return 'GSTIN must be exactly 15 alphanumeric characters.';
       }
@@ -283,9 +315,14 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
 
   const handleFinalCreate = async () => {
     if (isSubmitting || submittingRef.current) return;
-    const msg = validateStep(1) || validateStep(2) || validateStep(3) || validateStep(4);
+    const msg =
+      validateStep(1) || validateStep(2) || validateStep(3) || validateStep(4) || validateStep(5);
     if (msg) {
       setError(msg);
+      return;
+    }
+    if (!form.activation.termsAccepted || !form.activation.privacyAccepted) {
+      setError('Please accept the Terms & Conditions and Privacy Policy to create your workspace.');
       return;
     }
     submittingRef.current = true;
@@ -361,7 +398,7 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
           <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--brand-primary)] mb-2 sm:hidden">
             {copy.stepOf.replace('{current}', String(currentStep)).replace('{total}', String(TOTAL_STEPS))}
           </p>
-          <div className="hidden sm:grid grid-cols-7 gap-2">
+          <div className="hidden sm:grid grid-cols-9 gap-1.5">
             {copy.steps.map((label, idx) => {
               const stepNum = idx + 1;
               const isActive = stepNum === currentStep;
@@ -425,8 +462,90 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 1 — BUSINESS PROFILE */}
+            {/* STEP 1 — OWNER INFORMATION */}
             {currentStep === 1 && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Owner Full Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.owner.fullName}
+                      onChange={(e) => updateForm('owner', { ...form.owner, fullName: e.target.value })}
+                      placeholder="e.g. Ramesh Patil"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)] focus:border-[var(--brand-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Owner Email
+                    </label>
+                    <input
+                      type="email"
+                      value={form.owner.email}
+                      onChange={(e) => updateForm('owner', { ...form.owner, email: e.target.value })}
+                      placeholder={user?.email || 'owner@example.com'}
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)] focus:border-[var(--brand-primary)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Mobile Number <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        value={form.owner.mobileCountryCode}
+                        onChange={(e) => updateForm('owner', { ...form.owner, mobileCountryCode: e.target.value })}
+                        className="min-h-[44px] px-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="tel"
+                        value={form.owner.mobile}
+                        onChange={(e) => updateForm('owner', { ...form.owner, mobile: e.target.value.replace(/[^\d]/g, '') })}
+                        placeholder="9876543210"
+                        className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)] focus:border-[var(--brand-primary)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Preferred Language
+                    </label>
+                    <select
+                      value={form.owner.preferredLanguage}
+                      onChange={(e) =>
+                        updateForm('owner', {
+                          ...form.owner,
+                          preferredLanguage: e.target.value as OnboardingPayload['owner']['preferredLanguage'],
+                        })
+                      }
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
+                    >
+                      <option value="en">English</option>
+                      <option value="hi">हिंदी (Hindi)</option>
+                      <option value="mr">मराठी (Marathi)</option>
+                    </select>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[var(--fg-muted)]">
+                  These details identify you as the business owner and are kept private to your account.
+                </p>
+              </div>
+            )}
+
+            {/* STEP 2 — BUSINESS PROFILE */}
+            {currentStep === 2 && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
@@ -568,8 +687,8 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 2 — BUSINESS TYPE */}
-            {currentStep === 2 && (
+            {/* STEP 3 — BUSINESS TYPE */}
+            {currentStep === 3 && (
               <div className="space-y-4">
                 <div className="relative">
                   <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
@@ -648,8 +767,8 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 3 — MULTIPLE PRODUCT CATEGORIES */}
-            {currentStep === 3 && (
+            {/* STEP 4 — MULTIPLE PRODUCT CATEGORIES */}
+            {currentStep === 4 && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
@@ -703,6 +822,42 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                   </div>
                 )}
 
+                {form.selectedCategories.some((c) => {
+                  const def = PRODUCT_CATEGORIES.find((p) => p.key === c.key);
+                  return Boolean(def?.subcategories?.length);
+                }) && (
+                  <div className="space-y-2 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+                    <p className="text-[11px] font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)]">
+                      Refine subcategory (optional)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {form.selectedCategories.map((c) => {
+                        const def = PRODUCT_CATEGORIES.find((p) => p.key === c.key);
+                        if (!def?.subcategories?.length) return null;
+                        return (
+                          <div key={c.key} className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-[var(--fg)] truncate flex-1 min-w-0">
+                              {c.name}
+                            </span>
+                            <select
+                              value={c.subcategory || ''}
+                              onChange={(e) => setCategorySubcategory(c.key, e.target.value)}
+                              className="min-h-[36px] px-2 rounded-lg bg-[var(--surface-1)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                            >
+                              <option value="">All</option>
+                              {def.subcategories.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="max-h-[380px] overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2 pr-1">
                   {filteredCategories.map((cat) => {
                     const selected = form.selectedCategories.some((c) => c.key === cat.key);
@@ -736,21 +891,23 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 4 — LOCATION AND TAX */}
-            {currentStep === 4 && (
+            {/* STEP 5 — LOCATION AND TAX */}
+            {currentStep === 5 && (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Country</label>
                     <select
                       value={form.location.country}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const country = e.target.value;
                         updateForm('location', {
                           ...form.location,
-                          country: e.target.value,
-                          state: e.target.value === 'India' ? 'Maharashtra' : '',
-                        })
-                      }
+                          country,
+                          countryCode: getCountryCodeByName(country),
+                          state: country === 'India' ? 'Maharashtra' : '',
+                        });
+                      }}
                       className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
                     >
                       {COUNTRIES.map((c) => (
@@ -759,6 +916,19 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Country Code</label>
+                    <input
+                      type="text"
+                      value={form.location.countryCode}
+                      onChange={(e) =>
+                        updateForm('location', { ...form.location, countryCode: e.target.value.toUpperCase() })
+                      }
+                      placeholder="e.g. IN"
+                      maxLength={3}
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-mono uppercase text-[var(--fg)]"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[var(--fg)] mb-1">State / Province</label>
@@ -785,12 +955,19 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <input
                     type="text"
                     placeholder="District"
                     value={form.location.district}
                     onChange={(e) => updateForm('location', { ...form.location, district: e.target.value })}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Taluka / Tehsil"
+                    value={form.location.taluka}
+                    onChange={(e) => updateForm('location', { ...form.location, taluka: e.target.value })}
                     className="min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
                   />
                   <input
@@ -802,12 +979,50 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                   />
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     placeholder="Postal / PIN Code"
                     value={form.location.pincode}
-                    onChange={(e) => updateForm('location', { ...form.location, pincode: e.target.value })}
+                    onChange={(e) => {
+                      const pincode = e.target.value.replace(/[^\d]/g, '');
+                      updateForm('location', { ...form.location, pincode });
+                      const hint = suggestStateFromPincode(pincode);
+                      setPinSuggestion(
+                        hint && form.location.country === 'India' && hint.primaryState !== form.location.state
+                          ? hint.primaryState
+                          : null
+                      );
+                    }}
                     className="min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
                   />
                 </div>
+
+                {pinSuggestion && (
+                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[var(--brand-primary)]/50 bg-[var(--surface-2)]">
+                    <span className="text-[11px] text-[var(--fg)]">
+                      PIN code suggests <span className="font-bold">{pinSuggestion}</span>. Apply it?
+                    </span>
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateForm('location', { ...form.location, state: pinSuggestion });
+                          setPinSuggestion(null);
+                        }}
+                        className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border border-[var(--brand-primary)] text-[var(--brand-primary)] cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPinSuggestion(null)}
+                        className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold text-[var(--fg-muted)] cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <input
                   type="text"
@@ -832,6 +1047,35 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                     onChange={(e) => updateForm('location', { ...form.location, landmark: e.target.value })}
                     className="min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--fg)]"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Latitude <span className="font-normal text-[var(--fg-muted)]">(optional GPS)</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={form.location.latitude ?? ''}
+                      onChange={(e) => updateForm('location', { ...form.location, latitude: e.target.value })}
+                      placeholder="e.g. 19.0760"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-mono text-[var(--fg)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                      Longitude <span className="font-normal text-[var(--fg-muted)]">(optional GPS)</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={form.location.longitude ?? ''}
+                      onChange={(e) => updateForm('location', { ...form.location, longitude: e.target.value })}
+                      placeholder="e.g. 72.8777"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm font-mono text-[var(--fg)]"
+                    />
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-[var(--border)] space-y-3">
@@ -905,8 +1149,8 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 5 — INVENTORY & BILLING PREFERENCES */}
-            {currentStep === 5 && (
+            {/* STEP 6 — INVENTORY, BILLING & REGIONAL PREFERENCES */}
+            {currentStep === 6 && (
               <div className="space-y-5 max-h-[520px] overflow-y-auto pr-1">
                 <div>
                   <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)] mb-2">
@@ -1032,11 +1276,109 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                     </select>
                   </div>
                 </div>
+
+                <div className="pt-3 border-t border-[var(--border)] space-y-3">
+                  <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)]">
+                    Invoice & Payments
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Invoice Type</label>
+                      <select
+                        value={form.billingPreferences.invoiceType}
+                        onChange={(e) =>
+                          updateForm('billingPreferences', {
+                            ...form.billingPreferences,
+                            invoiceType: e.target.value as OnboardingPayload['billingPreferences']['invoiceType'],
+                          })
+                        }
+                        className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                      >
+                        <option value="gst">GST Invoice</option>
+                        <option value="non_gst">Non-GST Receipt</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Invoice Language</label>
+                      <select
+                        value={form.billingPreferences.invoiceLanguage}
+                        onChange={(e) =>
+                          updateForm('billingPreferences', {
+                            ...form.billingPreferences,
+                            invoiceLanguage: e.target.value as OnboardingPayload['billingPreferences']['invoiceLanguage'],
+                          })
+                        }
+                        className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                      >
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="mr">Marathi</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--fg)] mb-1">
+                        UPI ID <span className="font-normal text-[var(--fg-muted)]">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={form.billingPreferences.upiId}
+                        onChange={(e) =>
+                          updateForm('billingPreferences', {
+                            ...form.billingPreferences,
+                            upiId: e.target.value.trim(),
+                          })
+                        }
+                        placeholder="shop@upi"
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border)] space-y-3">
+                  <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)]">
+                    Currency & Timezone
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Currency</label>
+                      <select
+                        value={form.regionalSettings.currency}
+                        onChange={(e) =>
+                          updateForm('regionalSettings', { ...form.regionalSettings, currency: e.target.value })
+                        }
+                        className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                      >
+                        <option value="INR">INR — Indian Rupee (₹)</option>
+                        <option value="USD">USD — US Dollar ($)</option>
+                        <option value="EUR">EUR — Euro (€)</option>
+                        <option value="GBP">GBP — Pound Sterling (£)</option>
+                        <option value="AED">AED — UAE Dirham (د.إ)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--fg)] mb-1">Timezone</label>
+                      <select
+                        value={form.regionalSettings.timezone}
+                        onChange={(e) =>
+                          updateForm('regionalSettings', { ...form.regionalSettings, timezone: e.target.value })
+                        }
+                        className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--fg)]"
+                      >
+                        <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                        <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                        <option value="Europe/London">Europe/London (GMT/BST)</option>
+                        <option value="America/New_York">America/New_York (ET)</option>
+                        <option value="UTC">UTC</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* STEP 6 — BRANCH & SUBSCRIPTION */}
-            {currentStep === 6 && (
+            {/* STEP 7 — BRANCH & SUBSCRIPTION */}
+            {currentStep === 7 && (
               <div className="space-y-5">
                 <div className="space-y-2">
                   <label className="block text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)]">
@@ -1212,18 +1554,24 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
-            {/* STEP 7 — REVIEW & CREATE */}
-            {currentStep === 7 && (
+            {/* STEP 8 — REVIEW */}
+            {currentStep === 8 && (
               <div className="space-y-3">
                 {[
                   {
                     step: 1,
+                    title: 'Owner Information',
+                    icon: User,
+                    body: `${form.owner.fullName || 'Owner'} • ${form.owner.mobileCountryCode}${form.owner.mobile || '—'} • ${form.owner.preferredLanguage.toUpperCase()}`,
+                  },
+                  {
+                    step: 2,
                     title: 'Business Profile',
                     icon: Building2,
                     body: `${form.businessName} (${form.businessCode}) • ${form.ownershipType.replace(/_/g, ' ')} • ${form.operatingModel.replace(/_/g, ' ')}`,
                   },
                   {
-                    step: 2,
+                    step: 3,
                     title: 'Primary Business Type',
                     icon: Store,
                     body:
@@ -1232,29 +1580,31 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
                         : selectedBusinessType?.name || form.primaryBusinessType,
                   },
                   {
-                    step: 3,
+                    step: 4,
                     title: 'Product Categories',
                     icon: Layers,
-                    body: form.selectedCategories.map((c) => c.name).join(', '),
+                    body: form.selectedCategories
+                      .map((c) => (c.subcategory ? `${c.name} › ${c.subcategory}` : c.name))
+                      .join(', '),
                   },
                   {
-                    step: 4,
+                    step: 5,
                     title: 'Location & Tax',
                     icon: MapPin,
-                    body: `${[form.location.city, form.location.state, form.location.country].filter(Boolean).join(', ')} • ${
+                    body: `${[form.location.city, form.location.taluka, form.location.district, form.location.state, form.location.country].filter(Boolean).join(', ')} • ${
                       form.tax.gstRegistered ? `GST (${form.tax.gstin || 'pending'})` : 'Non-GST'
                     }`,
                   },
                   {
-                    step: 5,
-                    title: 'Inventory & Billing',
+                    step: 6,
+                    title: 'Inventory & Configuration',
                     icon: Settings2,
                     body: `${Object.values(form.inventoryModules).filter(Boolean).length} inventory modules • ${
                       form.billingPreferences.paperSize
-                    } • Prefix ${form.billingPreferences.invoicePrefix}`,
+                    } • Prefix ${form.billingPreferences.invoicePrefix} • ${form.regionalSettings.currency}`,
                   },
                   {
-                    step: 6,
+                    step: 7,
                     title: 'Branch & Plan',
                     icon: CheckCircle2,
                     body: `${form.structureType.replace(/_/g, ' ')} • ${
@@ -1289,6 +1639,132 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </div>
             )}
 
+            {/* STEP 9 — ACTIVATION & CONSENTS */}
+            {currentStep === 9 && (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)] inline-flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5" />
+                    State Catalogue Preferences
+                  </h3>
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.activation.catalogueEnabled}
+                      onChange={() =>
+                        updateForm('activation', {
+                          ...form.activation,
+                          catalogueEnabled: !form.activation.catalogueEnabled,
+                        })
+                      }
+                      className="mt-0.5 w-4 h-4 accent-brand-primary"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[var(--fg)] block">
+                        Use the state barcode catalogue
+                      </span>
+                      <span className="text-[11px] text-[var(--fg-muted)]">
+                        Look up barcodes shared by authorized businesses in your registered state only. Your
+                        private pricing, stock and customer data are never shared.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-[var(--border)]">
+                  <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)] inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Contribution Consent
+                  </h3>
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.activation.productContributionConsent}
+                      onChange={() =>
+                        updateForm('activation', {
+                          ...form.activation,
+                          productContributionConsent: !form.activation.productContributionConsent,
+                        })
+                      }
+                      className="mt-0.5 w-4 h-4 accent-brand-primary"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[var(--fg)] block">
+                        Share unknown products within your state
+                      </span>
+                      <span className="text-[11px] text-[var(--fg-muted)]">
+                        When you register a barcode we don't know, share only the product metadata (name,
+                        brand, category, unit) with authorized businesses in your state. Businesses in other
+                        states never see it. If you leave this off, the product stays private to your business.
+                      </span>
+                    </div>
+                  </label>
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.activation.regionalContributionConsent}
+                      onChange={() =>
+                        updateForm('activation', {
+                          ...form.activation,
+                          regionalContributionConsent: !form.activation.regionalContributionConsent,
+                        })
+                      }
+                      className="mt-0.5 w-4 h-4 accent-brand-primary"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[var(--fg)] block">
+                        Tag contributions with my region
+                      </span>
+                      <span className="text-[11px] text-[var(--fg-muted)]">
+                        Attach coarse geography (state / district) so nearby businesses in your own state see
+                        relevant results first. Location never grants access to other states. Your exact
+                        address and GPS are never published.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-[var(--border)]">
+                  <h3 className="text-xs font-mono uppercase tracking-widest font-semibold text-[var(--fg-muted)] inline-flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    Terms & Privacy
+                  </h3>
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.activation.termsAccepted}
+                      onChange={() =>
+                        updateForm('activation', { ...form.activation, termsAccepted: !form.activation.termsAccepted })
+                      }
+                      className="mt-0.5 w-4 h-4 accent-brand-primary"
+                    />
+                    <span className="text-xs text-[var(--fg)]">
+                      I accept the <span className="font-bold underline">Terms &amp; Conditions</span>.
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.activation.privacyAccepted}
+                      onChange={() =>
+                        updateForm('activation', { ...form.activation, privacyAccepted: !form.activation.privacyAccepted })
+                      }
+                      className="mt-0.5 w-4 h-4 accent-brand-primary"
+                    />
+                    <span className="text-xs text-[var(--fg)]">
+                      I have read and accept the <span className="font-bold underline">Privacy Policy</span>.
+                    </span>
+                  </label>
+                </div>
+
+                {(!form.activation.termsAccepted || !form.activation.privacyAccepted) && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                    Accept the Terms &amp; Conditions and Privacy Policy to create your workspace.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Navigation Footer */}
             <div className="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
               <button
@@ -1302,7 +1778,7 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
               </button>
 
               <div className="flex items-center gap-2">
-                {(currentStep === 4 || currentStep === 5) && (
+                {(currentStep === 5 || currentStep === 6) && (
                   <button
                     type="button"
                     onClick={goNext}

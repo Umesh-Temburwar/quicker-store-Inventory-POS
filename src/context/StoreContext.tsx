@@ -237,7 +237,7 @@ interface StoreContextType {
   // Actions
   addProduct: (product: Omit<Product, 'id' | 'created_at'>) => Promise<Product>;
   /**
-   * PHASE 105 — Adopt a global catalogue / cross-store product into THIS store's
+   * PHASE 105 / 110 — Adopt a STATE catalogue (own-state) product into THIS store's
    * inventory so it becomes a real stockable tenant product. Idempotent: returns
    * the existing product when this store already owns the barcode.
    */
@@ -250,8 +250,10 @@ interface StoreContextType {
     unit?: string;
   }) => Promise<Product | null>;
   /**
-   * PHASE 106 — Publish a newly registered (previously unknown) product to the
-   * SHARED global catalogue so ALL users can scan/search it. Idempotent.
+   * PHASE 110 — Publish a newly registered (previously unknown) product to the
+   * SHARED STATE catalogue so authorized businesses in the SAME state can
+   * scan/search it. The state is derived server-side from the active business
+   * workspace; nothing is published for other states. Idempotent.
    */
   publishProductToCatalogue: (input: {
     barcode: string;
@@ -535,11 +537,21 @@ interface PendingCataloguePublish {
   ts?: number;
 }
 
-const PENDING_CATALOGUE_KEY = 'ydo_pending_catalogue_publishes';
+/**
+ * PHASE 110 — the pending-publish queue is NAMESPACED PER BUSINESS (store id)
+ * so a barcode queued while Business A (e.g. Maharashtra) is active can never be
+ * published under Business B's state (e.g. Gujarat) after a workspace switch.
+ * The Phase 107 un-namespaced key is removed by clearStateCatalogueCache().
+ */
+const PENDING_CATALOGUE_KEY_PREFIX = 'ydo_pending_catalogue_publishes';
 
-function readPendingPublishes(): PendingCataloguePublish[] {
+function pendingCatalogueKey(storeId?: string | null): string {
+  return `${PENDING_CATALOGUE_KEY_PREFIX}_${storeId || 'anon'}`;
+}
+
+function readPendingPublishes(storeId?: string | null): PendingCataloguePublish[] {
   try {
-    const raw = localStorage.getItem(PENDING_CATALOGUE_KEY);
+    const raw = localStorage.getItem(pendingCatalogueKey(storeId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -548,19 +560,19 @@ function readPendingPublishes(): PendingCataloguePublish[] {
   }
 }
 
-function writePendingPublishes(list: PendingCataloguePublish[]): void {
+function writePendingPublishes(list: PendingCataloguePublish[], storeId?: string | null): void {
   try {
-    localStorage.setItem(PENDING_CATALOGUE_KEY, JSON.stringify(list));
+    localStorage.setItem(pendingCatalogueKey(storeId), JSON.stringify(list));
   } catch {
     /* storage unavailable — ignore */
   }
 }
 
-function enqueuePendingPublish(item: PendingCataloguePublish): void {
-  const queue = readPendingPublishes();
+function enqueuePendingPublish(item: PendingCataloguePublish, storeId?: string | null): void {
+  const queue = readPendingPublishes(storeId);
   if (queue.some((q) => q.barcode === item.barcode)) return;
   queue.push({ ...item, attempts: 0, ts: Date.now() });
-  writePendingPublishes(queue.slice(-100));
+  writePendingPublishes(queue.slice(-100), storeId);
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -1000,9 +1012,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const client = supabase;
     const req = (async () => {
+      const storeId = activeStoreIdRef.current;
+      if (!storeId) {
+        setInStockCount(0);
+        setLowStockCount(0);
+        setOutOfStockCount(0);
+        setTotalCatalogCount(0);
+        setTotalBarcodesCount(0);
+        lastCountsRefreshAtRef.current = Date.now();
+        return;
+      }
+
       try {
-        const { data, error } = await client.rpc('fn_get_inventory_counts');
-        if (!error && data) {
+        const { data, error } = await client.rpc('fn_get_inventory_counts', { p_store_id: storeId });
+        if (!error && data && data.store_id === storeId) {
           if (typeof data.in_stock_count === 'number') setInStockCount(data.in_stock_count);
           if (typeof data.low_stock_count === 'number') setLowStockCount(data.low_stock_count);
           if (typeof data.out_of_stock_count === 'number') setOutOfStockCount(data.out_of_stock_count);
@@ -1017,7 +1040,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       // Fallback: lightweight HEAD count queries ONLY when RPC is unavailable
       try {
-        const storeId = activeStoreIdRef.current;
         let qIn = client.from('products').select('id', { count: 'exact', head: true }).gt('stock_quantity', 0);
         let qOut = client.from('products').select('id', { count: 'exact', head: true }).lte('stock_quantity', 0);
         let qTot = client.from('products').select('id', { count: 'exact', head: true });
@@ -1027,12 +1049,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           .not('barcode', 'is', null)
           .neq('barcode', '');
 
-        if (storeId) {
-          qIn = qIn.eq('store_id', storeId);
-          qOut = qOut.eq('store_id', storeId);
-          qTot = qTot.eq('store_id', storeId);
-          qBar = qBar.eq('store_id', storeId);
-        }
+        qIn = qIn.eq('store_id', storeId);
+        qOut = qOut.eq('store_id', storeId);
+        qTot = qTot.eq('store_id', storeId);
+        qBar = qBar.eq('store_id', storeId);
 
         const [inStockRes, outOfStockRes, totalCatRes, barcodeRes] = await Promise.all([
           qIn,
@@ -2345,10 +2365,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   /**
-   * PHASE 106 — Publish a newly registered (previously unknown) product to the
-   * SHARED global catalogue so ALL users can scan/search it. Auto-publishes
-   * (visible to everyone) per the server-side catalogue_config switch.
-   * Best-effort: never throws, so registration itself is never blocked.
+   * PHASE 110 — Publish a newly registered (previously unknown) product to the
+   * SHARED STATE catalogue so authorized businesses in the SAME state can
+   * scan/search it. The state is resolved server-side from the active business
+   * workspace; the barcode is never exposed to other states. Best-effort: never
+   * throws, so registration itself is never blocked.
    */
   const publishProductToCatalogue = async (input: {
     barcode: string;
@@ -2415,7 +2436,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         console.warn('[PublishCatalogue] contribution record failed:', conErr);
       }
     } else {
-      // PHASE 107 — remember the failure so it can be retried later.
+      // PHASE 110 — remember the failure in THIS business's namespaced queue so
+      // it can only ever be retried under the same business state.
       enqueuePendingPublish({
         barcode: cleanBarcode,
         productName: cleanName,
@@ -2423,7 +2445,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         category: input.category,
         manufacturerGtin: input.manufacturerGtin,
         imageUrl: input.imageUrl
-      });
+      }, activeStoreIdRef.current);
     }
 
     return result;
@@ -2456,7 +2478,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const retryPendingCataloguePublishes = useCallback(async (): Promise<void> => {
     if (!supabase) return;
-    const queue = readPendingPublishes();
+    // PHASE 110 — only retry the ACTIVE business's namespaced queue.
+    const storeId = activeStoreIdRef.current;
+    const queue = readPendingPublishes(storeId);
     if (queue.length === 0) return;
 
     const remaining: PendingCataloguePublish[] = [];
@@ -2491,7 +2515,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         remaining.push({ ...item, attempts: (item.attempts || 0) + 1, ts: Date.now() });
       }
     }
-    writePendingPublishes(remaining.slice(0, 100));
+    writePendingPublishes(remaining.slice(0, 100), storeId);
   }, []);
 
   // PHASE 107 — retry any catalogue publishes that failed earlier (once per store).

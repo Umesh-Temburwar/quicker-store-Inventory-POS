@@ -25,8 +25,13 @@ export interface BarcodeSearchResult {
 }
 
 /**
- * PHASE 107 — a global catalogue search result enriched with non-identifying
- * regional availability metadata (never exposes another store's identity).
+ * PHASE 110 — a STATE catalogue search result enriched with non-identifying
+ * availability metadata. The server NEVER returns another state's products, so
+ * `regionScope` is scoped to the caller's own business state only:
+ *   own_store / same_city / same_district / same_state.
+ * `same_country` / `global` are retained as legacy union members ONLY for
+ * backward compatibility with cached payloads; they are never produced by the
+ * Phase 110 RPCs (world-wide / country-wide fallback removed).
  */
 export interface GlobalCatalogueProduct extends Product {
   regionScope?: 'own_store' | 'same_city' | 'same_district' | 'same_state' | 'same_country' | 'global';
@@ -38,11 +43,11 @@ export interface GlobalCatalogueProduct extends Product {
 }
 
 /**
- * PHASE 107 — client-side mirror of public.fn_is_publishable_barcode():
+ * PHASE 107 / 110 — client-side mirror of public.fn_is_publishable_barcode():
  * only valid GS1 numeric barcodes (EAN-8/UPC-12/EAN-13/GTIN-14 with a correct
  * check digit) or genuine alphanumeric manufacturer codes may be published to the
- * shared global catalogue. Store-generated internal / variable-weight barcodes
- * (GS1 prefix '2') are rejected so they are NEVER globally published.
+ * shared STATE catalogue. Store-generated internal / variable-weight barcodes
+ * (GS1 prefix '2') are rejected so they are NEVER published to the catalogue.
  */
 export function isPublishableBarcode(rawBarcode: string): boolean {
   const code = (rawBarcode || '').trim().toUpperCase();
@@ -102,7 +107,8 @@ export function getBarcodeCandidates(rawBarcode: string): string[] {
 
 /**
  * Lookup product across all barcode tables in Supabase
- * PHASE 102: Prioritizes Global Shared Catalogue for cross-account product discovery
+ * PHASE 102 / 110: Prioritizes the caller's STATE Shared Catalogue (own state) for
+ * in-state product discovery; world-wide / cross-state fallback is removed.
  */
 export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<BarcodeSearchResult> {
   const clean = rawBarcode.trim();
@@ -113,19 +119,22 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
   const candidates = getBarcodeCandidates(clean);
 
   // ============================================================================
-  // PHASE 102 — UNIFIED GLOBAL CATALOGUE LOOKUP (PRIORITY #1)
+  // PHASE 102 / 110 — UNIFIED STATE CATALOGUE LOOKUP (PRIORITY #1)
   // ============================================================================
-  // This RPC function searches BOTH tenant inventory AND global catalogue
-  // in the correct priority order while respecting RLS policies:
+  // This RPC function searches BOTH tenant inventory AND the caller's STATE
+  // catalogue in the correct priority order while respecting RLS policies:
   // 1. Tenant's product_barcodes (own inventory)
   // 2. Tenant's products table (own inventory)
-  // 3. Global catalogue_product_barcodes (shared approved products)
-  // 4. Global catalogue_products (shared approved products)
+  // 3. catalogue_product_barcodes approved for the caller's state
+  // 4. catalogue_products approved for the caller's state
+  //
+  // PHASE 110 — world-wide / country-wide / cross-state fallback is REMOVED.
+  // A state's products are never visible to another state's businesses.
   //
   // Benefits:
   // - Single database round-trip instead of multiple fallback queries
-  // - Automatic RLS enforcement (authenticated users see only approved catalogue)
-  // - Cross-account product discovery (new accounts can find manufacturer barcodes)
+  // - Automatic RLS enforcement (authenticated users see only their state's approved catalogue)
+  // - In-state product discovery (new accounts can find manufacturer barcodes)
   // - Preserves tenant isolation (own inventory checked first)
   // ============================================================================
   try {
@@ -140,7 +149,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     if (!lookupErr && lookupData && lookupData.length > 0) {
       const row = lookupData[0];
       
-      // Determine if result came from tenant inventory or global catalogue
+      // Determine if result came from tenant inventory or the state catalogue
       const isFromCatalogue = row.source === 'catalogue' || row.source === 'catalogue_barcode';
       const isTenantInventory = row.source === 'product_barcodes' || row.source === 'products';
       
@@ -384,11 +393,14 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
 }
 
 /**
- * PHASE 103 — Global product search across own store + global shared catalogue.
- * PHASE 107 — LOCATION-AWARE: uses fn_search_global_products_v2 when available,
- * which ranks results as: own store -> same city/district -> same state ->
- * same country -> other global. Falls back to the Phase 103 RPC if v2 is absent.
- * Server-side pagination via offset. Other stores' business data stays hidden.
+ * PHASE 110 — STATE product search across own store + the SHARED STATE catalogue.
+ * Priority 1: own-store products. Priority 2: approved shared products belonging
+ * to the SAME country + state as the active business workspace. World-wide,
+ * country-wide and cross-state fallback have been REMOVED server-side, and the
+ * authorized state is derived from the authenticated business workspace (never
+ * from client-supplied country/state/store). District / city only influence the
+ * ordering WITHIN the authorized state. Server-side pagination via offset.
+ * Other states' and other stores' business data are never returned.
  */
 export async function searchGlobalProducts(
   query: string,
@@ -516,5 +528,32 @@ export async function reportIncorrectCatalogueProduct(input: {
   } catch (err) {
     console.warn('[BarcodeService] fn_report_incorrect_product error:', err);
     return false;
+  }
+}
+
+/**
+ * PHASE 110 — state catalogue cache namespace.
+ * All client-side state-catalogue artifacts MUST be namespaced so that results
+ * for Business A (e.g. Maharashtra) can never be shown for Business B (e.g.
+ * Gujarat) after a workspace switch. `clearStateCatalogueCache()` is invoked on
+ * every workspace switch (see WorkspaceContext.switchWorkspace) to guarantee no
+ * cross-state leakage through cached search results or offline storage.
+ */
+export const STATE_CATALOGUE_CACHE_PREFIX = 'ydo_state_catalogue_cache';
+/** Phase 107 legacy un-namespaced keys, removed on switch. */
+const LEGACY_STATE_CATALOGUE_KEYS = ['ydo_pending_catalogue_publishes'];
+
+export function clearStateCatalogueCache(): void {
+  try {
+    const toRemove: string[] = [...LEGACY_STATE_CATALOGUE_KEYS];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(STATE_CATALOGUE_CACHE_PREFIX)) {
+        toRemove.push(key);
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* storage unavailable — ignore */
   }
 }

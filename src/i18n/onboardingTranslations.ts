@@ -26,10 +26,10 @@ export interface OnboardingCopy {
   createWorkspaceBtn: string;
   creatingWorkspaceBtn: string;
   editBtn: string;
-  // Step titles
-  steps: [string, string, string, string, string, string, string];
-  stepHeadings: [string, string, string, string, string, string, string];
-  stepSubheadings: [string, string, string, string, string, string, string];
+  // Step titles (Phase 108 — 9 steps)
+  steps: [string, string, string, string, string, string, string, string, string];
+  stepHeadings: [string, string, string, string, string, string, string, string, string];
+  stepSubheadings: [string, string, string, string, string, string, string, string, string];
   // Workspaces page
   workspacesTitle: string;
   workspacesSubtitle: string;
@@ -85,8 +85,9 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
     createWorkspaceBtn: 'Create Business Workspace',
     creatingWorkspaceBtn: 'Creating workspace...',
     editBtn: 'Edit',
-    steps: ['Profile', 'Business Type', 'Categories', 'Location & Tax', 'Preferences', 'Branch & Plan', 'Review'],
+    steps: ['Owner', 'Profile', 'Business Type', 'Categories', 'Location & Tax', 'Preferences', 'Branch & Plan', 'Review', 'Activation'],
     stepHeadings: [
+      'Owner information',
       'Tell us about your business',
       'What type of business do you operate?',
       'What products do you sell?',
@@ -94,15 +95,18 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
       'Customize your inventory and billing',
       'Branch and subscription setup',
       'Review Your Business Workspace',
+      'Activation & consents',
     ],
     stepSubheadings: [
+      'Confirm your owner details. These are used for your account and business records.',
       'Your authenticated owner profile is already linked. Add your shop details below.',
       'Choose one primary business type as a starting preset. You can change this anytime.',
       'Select all product categories available in your business. They coexist in one POS.',
-      'Tax fields appear conditionally for India and remain optional until you are ready.',
-      'Enable only the modules you need. Defaults are suggested from your categories.',
+      'Enter your business location. Your registered state determines which shared state catalogue you can access.',
+      'Enable only the modules you need and set your billing, UPI and regional preferences.',
       'Choose your shop structure and plan. Defaults to Free with no payment required.',
       'Check every section before creating your isolated workspace.',
+      'Review catalogue, contribution and legal consents, then create your workspace.',
     ],
     workspacesTitle: 'Your Businesses',
     workspacesSubtitle: 'Switch between businesses or add a new workspace under the same account.',
@@ -153,8 +157,9 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
     createWorkspaceBtn: 'बिझनेस वर्कस्पेस तयार करा',
     creatingWorkspaceBtn: 'वर्कस्पेस तयार होत आहे...',
     editBtn: 'बदला',
-    steps: ['प्रोफाइल', 'व्यवसाय प्रकार', 'कॅटेगरीज', 'पत्ता व कर', 'सेटिंग्ज', 'शाखा व प्लॅन', 'तपासा'],
+    steps: ['मालक', 'प्रोफाइल', 'व्यवसाय प्रकार', 'कॅटेगरीज', 'पत्ता व कर', 'सेटिंग्ज', 'शाखा व प्लॅन', 'तपासा', 'सक्रियकरण'],
     stepHeadings: [
+      'मालकाची माहिती',
       'तुमच्या व्यवसायाबद्दल सांगा',
       'तुम्ही कोणत्या प्रकारचा व्यवसाय चालवता?',
       'तुम्ही कोणती उत्पादने विकता?',
@@ -162,15 +167,18 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
       'तुमची इन्व्हेंटरी आणि बिलिंग सेट करा',
       'शाखा आणि सबस्क्रिप्शन सेटअप',
       'तुमचे बिझनेस वर्कस्पेस तपासा',
+      'सक्रियकरण आणि संमती',
     ],
     stepSubheadings: [
+      'तुमचे मालक तपशील निश्चित करा. हे खाते व व्यवसाय नोंदींसाठी वापरले जातात.',
       'तुमचे मालक प्रोफाइल आधीच जोडलेले आहे. खाली दुकानाची माहिती भरा.',
       'एक मुख्य व्यवसाय प्रकार निवडा. तुम्ही तो कधीही बदलू शकता.',
       'तुमच्या दुकानातील सर्व उत्पादने एकाच POS मध्ये चालतील.',
-      'कर माहिती फक्त लागू असल्यास भरा.',
-      'गरजेचीच मॉड्यूल्स निवडा.',
+      'तुमचे दुकानाचे स्थान भरा. तुमचे नोंदणीकृत राज्य ठरवते की तुम्ही कोणता सामायिक राज्य कॅटलॉग वापरू शकता.',
+      'गरजेचीच मॉड्यूल्स निवडा आणि बिलिंग, UPI व प्रादेशिक सेटिंग्ज सेट करा.',
       'मोफत प्लॅन डिफॉल्ट आहे; कोणतेही पेमेंट आवश्यक नाही.',
       'सबमिट करण्यापूर्वी सर्व माहिती तपासा.',
+      'कॅटलॉग, योगदान व कायदेशीर संमती तपासा आणि वर्कस्पेस तयार करा.',
     ],
     workspacesTitle: 'तुमचे बिझनेस',
     workspacesSubtitle: 'एकाच खात्यावरून अनेक बिझनेस स्विच करा किंवा नवीन जोडा.',
@@ -221,8 +229,9 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
     createWorkspaceBtn: 'बिज़नेस वर्कस्पेस बनाएं',
     creatingWorkspaceBtn: 'वर्कस्पेस बन रहा है...',
     editBtn: 'बदलें',
-    steps: ['प्रोफ़ाइल', 'बिज़नेस प्रकार', 'कैटेगरीज़', 'पता व टैक्स', 'पसंद', 'ब्रांच व प्लान', 'समीक्षा'],
+    steps: ['ओनर', 'प्रोफ़ाइल', 'बिज़नेस प्रकार', 'कैटेगरीज़', 'पता व टैक्स', 'पसंद', 'ब्रांच व प्लान', 'समीक्षा', 'एक्टिवेशन'],
     stepHeadings: [
+      'ओनर की जानकारी',
       'अपने बिज़नेस के बारे में बताएं',
       'आप किस प्रकार का बिज़नेस चलाते हैं?',
       'आप कौन-से उत्पाद बेचते हैं?',
@@ -230,15 +239,18 @@ export const ONBOARDING_TRANSLATIONS: Record<LoginLanguage, OnboardingCopy> = {
       'इन्वेंटरी और बिलिंग कस्टमाइज़ करें',
       'ब्रांच और सब्सक्रिप्शन सेटअप',
       'अपना बिज़नेस वर्कस्पेस जांचें',
+      'एक्टिवेशन और सहमति',
     ],
     stepSubheadings: [
+      'अपने ओनर विवरण की पुष्टि करें। ये आपके खाते और बिज़नेस रिकॉर्ड के लिए उपयोग होते हैं।',
       'आपकी ओनर प्रोफ़ाइल जुड़ी हुई है। नीचे दुकान का विवरण भरें।',
       'एक मुख्य प्रकार चुनें। इसे आप बाद में कभी भी बदल सकते हैं।',
       'अपनी सभी उत्पाद कैटेगरीज़ चुनें — सब एक ही POS में चलेंगी।',
-      'टैक्स फ़ील्ड लागू होने पर ही दिखेंगे।',
-      'केवल ज़रूरी मॉड्यूल चालू करें।',
-      'फ़्री प्लान डिफ़ॉल्ट है; कोई भुगतान आवश्यक नहीं।',
-      'सबमिट करने से पहले सभी विवरण जांचें।',
+      'अपना बिज़नेस स्थान भरें। आपका पंजीकृत राज्य तय करता है कि आप कौन-सा साझा राज्य कैटलॉग उपयोग कर सकते हैं।',
+      'आवश्यक मॉड्यूल चुनें और बिलिंग, UPI व क्षेत्रीय सेटिंग्स सेट करें।',
+      'मुफ़्त प्लान डिफ़ॉल्ट है; कोई भुगतान आवश्यक नहीं।',
+      'सबमिट करने से पहले हर सेक्शन जांचें।',
+      'कैटलॉग, योगदान व कानूनी सहमति जांचें और वर्कस्पेस बनाएं।',
     ],
     workspacesTitle: 'आपके बिज़नेस',
     workspacesSubtitle: 'एक ही अकाउंट से कई बिज़नेस स्विच करें या नया जोड़ें।',

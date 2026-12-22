@@ -40,7 +40,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
   const [stockQuantity, setStockQuantity] = useState(mode === 'pos' ? '1' : '0');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  /** PHASE 107 — outcome of publishing this barcode to the shared global catalogue. */
+  /** PHASE 110 — outcome of publishing this barcode to the shared STATE catalogue. */
   const [catalogueStatus, setCatalogueStatus] = useState<'idle' | 'published' | 'queued'>('idle');
   const [isVoiceListening, setIsVoiceListening] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
@@ -207,9 +207,10 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
 
       playSuccessChime();
 
-      // 3. PHASE 107 — publish this unknown barcode to the SHARED global catalogue
-      //    so EVERY user can later scan/search it. `publishProductToCatalogue`
-      //    retries automatically and queues failures for later retry (never blocks).
+      // 3. PHASE 107 / 110 — publish this unknown barcode to the SHARED STATE catalogue
+      //    so authorized businesses in the SAME state can later scan/search it.
+      //    `publishProductToCatalogue` retries automatically and queues failures
+      //    for later retry (never blocks).
       try {
         const pubRes = await publishProductToCatalogue({
           barcode: cleanBarcode,
@@ -423,14 +424,14 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
             </div>
           </div>
 
-          {/* PHASE 107 — Global catalogue auto-publish + retry status */}
+          {/* PHASE 110 — State catalogue auto-publish + retry status */}
           <div className="flex items-start gap-2 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 text-[11px] font-semibold">
             <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              {'Available in Global Catalogue'}
+              {'Available in your State Catalogue'}
               {catalogueStatus === 'queued'
                 ? ' — publish is pending; it will retry automatically when you are online.'
-                : ' — this product is auto-published so every user can scan & search it (stock is not affected).'}
+                : ' — this product is shared with authorized businesses in your state so they can scan & search it (stock is not affected).'}
             </span>
           </div>
 

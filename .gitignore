@@ -96,15 +96,28 @@ skills-lock.json
 scratch/
 
 # ==========================================
-# Local SQL Migrations, Dumps & Heavy Datasets
-# (Kept locally — never push to GitHub)
+# Local SQL Dumps & Heavy Datasets
+# (Dumps/scratch kept locally — never push to GitHub.
+#  Supabase schema migrations & rollbacks ARE version-controlled.)
 # ==========================================
 *.sql
-supabase/
 database/
 data/
 exports/
 barcode_database/
 integrations/
+
+# Keep the supabase/ folder ignored EXCEPT the version-controlled schema history.
+# Note: a bare `supabase/` exclusion would make re-inclusion impossible
+# (git cannot re-include a file whose parent directory is excluded), so we
+# exclude only the folder's immediate children and then re-include the two dirs.
+supabase/*
+!supabase/migrations/
+!supabase/rollbacks/
+
+# Re-include the migration & rollback SQL files (rule order matters: must come
+# after the global `*.sql` exclusion above).
+!supabase/migrations/*.sql
+!supabase/rollbacks/*.sql
 
 .astro/

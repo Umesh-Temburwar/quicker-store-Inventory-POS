@@ -59,6 +59,7 @@ import {
 } from './SettingsPrimitives';
 import { CURRENT_APP_VERSION, CURRENT_BUILD_NUMBER } from '../../config/appVersion';
 import { PLATFORM_BRANDING } from '../../config/branding';
+import { INDIAN_STATES } from '../../config/businessCatalog';
 import {
   useActiveStoreProfile,
   hasCustomStoreLogo,
@@ -72,6 +73,7 @@ import { NotificationPreferencesSection } from './NotificationPreferencesSection
 import { BusinessSettingsSection } from './BusinessSettingsSection';
 import { SettingsSectionIndex, useSettingsSectionNav, buildSettingsPanelStyles } from './SettingsSectionIndex';
 import { DataBackupRestore } from './DataBackupRestore';
+import { completeLegacyBusinessLocation } from '../../services/workspaceService';
 import { triggerLegalDocModal, triggerPermissionsManagerModal } from '../Legal/legalModalsBridge';
 import { FileText, Info } from 'lucide-react';
 
@@ -175,6 +177,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [shopPhoneInput, setShopPhoneInput] = useState<string>(() => activeStore.phone || '');
   const [shopAddressInput, setShopAddressInput] = useState<string>(() => activeStore.address || '');
   const [shopCityInput, setShopCityInput] = useState<string>(() => activeStore.city || '');
+  const [shopStateInput, setShopStateInput] = useState<string>(() => activeStore.state || '');
   const [shopPincodeInput, setShopPincodeInput] = useState<string>(() => activeStore.pincode || '');
   const [shopGstInput, setShopGstInput] = useState<string>(() => activeStore.gst_number || '');
   const [shopFssaiInput, setShopFssaiInput] = useState<string>(() => activeStore.fssai_number || '');
@@ -200,6 +203,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setShopPhoneInput(activeStore.phone || '');
     setShopAddressInput(activeStore.address || '');
     setShopCityInput(activeStore.city || '');
+    setShopStateInput(activeStore.state || '');
     setShopPincodeInput(activeStore.pincode || '');
     setShopGstInput(activeStore.gst_number || '');
     setShopFssaiInput(activeStore.fssai_number || '');
@@ -232,6 +236,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleSaveShopBranding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (role !== 'Owner' || isSavingShopBranding) return;
+    if (!activeStore.id) {
+      setShopBrandingStatus({ type: 'error', message: 'No active business selected.' });
+      return;
+    }
+    if (!shopStateInput.trim()) {
+      setShopBrandingStatus({ type: 'error', message: 'Select your registered business state before saving.' });
+      return;
+    }
     setIsSavingShopBranding(true);
     setShopBrandingStatus(null);
     const res = await updateMyStoreBranding({
@@ -241,17 +253,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       phone: shopPhoneInput,
       address: shopAddressInput,
       city: shopCityInput,
+      state: shopStateInput,
       pincode: shopPincodeInput,
       gst_number: shopGstInput,
       fssai_number: shopFssaiInput,
       upi_id: shopUpiInput,
       bill_footer_note: shopFooterInput,
     });
-    setIsSavingShopBranding(false);
     if (res.error) {
+      setIsSavingShopBranding(false);
       setShopBrandingStatus({ type: 'error', message: res.error });
       return;
     }
+    const locationRes = await completeLegacyBusinessLocation({
+      storeId: activeStore.id || '',
+      stateName: shopStateInput,
+      city: shopCityInput,
+      pincode: shopPincodeInput,
+      address: shopAddressInput,
+    });
+    if (!locationRes.success) {
+      setIsSavingShopBranding(false);
+      setShopBrandingStatus({
+        type: 'error',
+        message: `Shop profile saved, but location setup failed: ${locationRes.error || 'Please try again.'}`,
+      });
+      return;
+    }
+    setIsSavingShopBranding(false);
     setShopBrandingStatus({
       type: 'success',
       message: `Saved! Bills & receipts now show "${res.profile?.name}" and your shop logo.`,
@@ -1008,6 +1037,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {/* SECTION: MY SHOP PROFILE, BILL BRANDING & ONLINE STORE (Owner Editable — merged former "Online Store" option) */}
         {isOwner && (
           <SettingSection title="SHOP PROFILE, BRANDING & ONLINE STORE" anchorId="settings-shop-profile" indexLabel="Shop & Online Store">
+              {!activeStore.state?.trim() && (
+                <div role="status" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  Complete your shop location to enable state-based barcode catalogue access.
+                </div>
+              )}
             <form
               onSubmit={(e) => void handleSaveShopBranding(e)}
               className="p-4 bg-white dark:bg-[#131F1B] space-y-4"
@@ -1170,6 +1204,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     placeholder="City"
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
+                    State / Union Territory
+                  </label>
+                  <select
+                    value={shopStateInput}
+                    onChange={(e) => setShopStateInput(e.target.value)}
+                    required
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
+                  >
+                    <option value="">Select state</option>
+                    {INDIAN_STATES.map((state) => (
+                      <option key={state} value={state}>{state}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
