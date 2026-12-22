@@ -30,18 +30,46 @@ export interface SelectedCategoryInput {
   key: string;
   name: string;
   parentKey?: string | null;
+  /** Optional subcategory captured alongside the parent category (Phase 108). */
+  subcategory?: string | null;
   isCustom?: boolean;
 }
 
 export interface BusinessLocationInput {
   country: string;
+  /** Phase 108 — ISO dial code / country code, e.g. '+91' / 'IN'. */
+  countryCode: string;
   state: string;
   district: string;
+  /** Phase 108 — Taluka / Tehsil / Sub-district. */
+  taluka: string;
   city: string;
   pincode: string;
   address: string;
   addressLine2: string;
   landmark: string;
+  /** Phase 108 — Optional GPS coordinates captured from map / device. */
+  latitude: string;
+  longitude: string;
+}
+
+export interface OwnerInfoInput {
+  fullName: string;
+  mobile: string;
+  mobileCountryCode: string;
+  email: string;
+  preferredLanguage: 'en' | 'hi' | 'mr';
+}
+
+export interface ActivationConsentInput {
+  /** PHASE 110 — State catalogue preferences (search visibility toggle). */
+  catalogueEnabled: boolean;
+  /** PHASE 110 — Consent to publish eligible product metadata to the caller's STATE catalogue. */
+  productContributionConsent: boolean;
+  /** Consent to record regional (location) contribution metadata. */
+  regionalContributionConsent: boolean;
+  termsAccepted: boolean;
+  privacyAccepted: boolean;
 }
 
 export interface TaxConfigInput {
@@ -56,6 +84,8 @@ export interface BillingPreferencesInput {
   paperSize: 'thermal_58mm' | 'thermal_80mm' | 'a4';
   invoicePrefix: string;
   invoiceLanguage: 'en' | 'hi' | 'mr';
+  /** Phase 108 — UPI ID used for QR / payment collection. */
+  upiId: string;
   showLogoOnReceipt: boolean;
   paymentModes: string[];
   pricingModes: string[];
@@ -76,6 +106,7 @@ export interface StaffInviteDraft {
 }
 
 export interface OnboardingPayload {
+  owner: OwnerInfoInput;
   businessName: string;
   legalBusinessName: string;
   businessCode: string;
@@ -99,6 +130,7 @@ export interface OnboardingPayload {
   counters: string[];
   staffInvites: StaffInviteDraft[];
   planId: 'free' | 'pro' | 'business';
+  activation: ActivationConsentInput;
 }
 
 export interface WorkspaceBranch {
@@ -106,6 +138,7 @@ export interface WorkspaceBranch {
   branch_code: string;
   name: string;
   branch_type: 'main' | 'branch' | 'warehouse' | 'dark_store';
+  address?: string | null;
   city?: string | null;
   state?: string | null;
   is_default: boolean;

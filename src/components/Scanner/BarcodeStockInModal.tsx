@@ -114,7 +114,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const [newProdUnit, setNewProdUnit] = useState<ProductUnit>('Piece');
   const [newProdPackSize, setNewProdPackSize] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
-  /** PHASE 107 — outcome of publishing this barcode to the shared global catalogue. */
+  /** PHASE 110 — outcome of publishing this barcode to the shared STATE catalogue. */
   const [cataloguePublishStatus, setCataloguePublishStatus] = useState<'idle' | 'published' | 'queued'>('idle');
 
   const handleNewProdNameChange = (val: string) => {
@@ -824,9 +824,10 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         }
       }
 
-      // 2.5 PHASE 107 — publish this unknown barcode to the SHARED global catalogue
-      //     so EVERY user can later scan/search it. `publishProductToCatalogue`
-      //     retries automatically and queues failures for later retry (never blocks).
+      // 2.5 PHASE 107 / 110 — publish this unknown barcode to the SHARED STATE catalogue
+      //     so authorized businesses in the SAME state can later scan/search it.
+      //     `publishProductToCatalogue` retries automatically and queues failures
+      //     for later retry (never blocks).
       try {
         const pubRes = await publishProductToCatalogue({
           barcode: cleanBc,
@@ -1418,7 +1419,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                 <div>{tr('Barcode:', 'बारकोड:', 'बारकोड:')} <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{lastStockInResult.barcode}</strong></div>
               </div>
 
-              {/* PHASE 107 — global catalogue publish status */}
+              {/* PHASE 107 / 110 — state catalogue publish status */}
               <div
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold ${
                   cataloguePublishStatus === 'queued'
@@ -1430,14 +1431,14 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                 <span>
                   {cataloguePublishStatus === 'queued'
                     ? tr(
-                        'Available in Global Catalogue (publish will retry automatically)',
-                        'ग्लोबल कैटलॉग में उपलब्ध (प्रकाशन स्वतः पुनः प्रयास करेगा)',
-                        'ग्लोबल कॅटलॉगमध्ये उपलब्ध (प्रकाशन स्वयंचलितपणे पुन्हा प्रयत्न करेल)'
+                        'Available in your State Catalogue (publish will retry automatically)',
+                        'आपके राज्य कैटलॉग में उपलब्ध (प्रकाशन स्वतः पुनः प्रयास करेगा)',
+                        'तुमच्या राज्य कॅटलॉगमध्ये उपलब्ध (प्रकाशन स्वयंचलितपणे पुन्हा प्रयत्न करेल)'
                       )
                     : tr(
-                        'Available in Global Catalogue',
-                        'ग्लोबल कैटलॉग में उपलब्ध',
-                        'ग्लोबल कॅटलॉगमध्ये उपलब्ध'
+                        'Available in your State Catalogue',
+                        'आपके राज्य कैटलॉग में उपलब्ध',
+                        'तुमच्या राज्य कॅटलॉगमध्ये उपलब्ध'
                       )}
                 </span>
               </div>

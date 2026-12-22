@@ -1,8 +1,10 @@
 import type {
+  ActivationConsentInput,
   BillingPreferencesInput,
   BusinessSupportLevel,
   OnboardingPayload,
   OperatingModel,
+  OwnerInfoInput,
   OwnershipType,
   RegionalSettingsInput,
 } from '../types/workspace';
@@ -251,7 +253,7 @@ export const PRODUCT_CATEGORIES: ProductCategoryDefinition[] = [
 ];
 
 export const INVENTORY_MODULES: ModuleDefinition[] = [
-  { key: 'product_catalogue', label: 'Product Catalogue', description: 'Global & store-specific product listing', implemented: true, defaultEnabled: true },
+  { key: 'product_catalogue', label: 'Product Catalogue', description: 'State & store-specific product listing', implemented: true, defaultEnabled: true },
   { key: 'barcode_scanner', label: 'Barcode Scanner', description: 'Camera and USB barcode lookup', implemented: true, defaultEnabled: true },
   { key: 'custom_sku', label: 'Custom SKU', description: 'Store-defined item codes', implemented: true, defaultEnabled: true },
   { key: 'stock_in', label: 'Stock In', description: 'Inward stock & purchase entry', implemented: true, defaultEnabled: true },
@@ -333,6 +335,59 @@ export const COUNTRY_CODES = [
   { code: '+880', label: 'BD +880' },
 ];
 
+/** Default country code per country name (mirrors COUNTRIES list). */
+export const COUNTRY_CODE_BY_NAME: Record<string, string> = {
+  India: '+91',
+  'United Arab Emirates': '+971',
+  'United States': '+1',
+  'United Kingdom': '+44',
+  Singapore: '+65',
+  Nepal: '+977',
+  Bangladesh: '+880',
+  Other: '',
+};
+
+export const getCountryCodeByName = (country: string): string =>
+  COUNTRY_CODE_BY_NAME[country] ?? '';
+
+/**
+ * Phase 108 — lightweight, factual PIN-code region suggestions for India.
+ * The first digit of an Indian PIN identifies the postal region; this is used
+ * only to *suggest* a state. Users can always override with manual entry.
+ */
+export const PIN_REGION_SUGGESTIONS: Record<string, string[]> = {
+  '1': [
+    'Delhi', 'Haryana', 'Punjab', 'Himachal Pradesh', 'Jammu and Kashmir',
+    'Ladakh', 'Chandigarh',
+  ],
+  '2': ['Uttar Pradesh', 'Uttarakhand'],
+  '3': ['Rajasthan', 'Gujarat', 'Dadra and Nagar Haveli and Daman and Diu'],
+  '4': ['Maharashtra', 'Goa', 'Madhya Pradesh', 'Chhattisgarh'],
+  '5': ['Telangana', 'Andhra Pradesh', 'Karnataka'],
+  '6': ['Tamil Nadu', 'Kerala', 'Puducherry', 'Lakshadweep'],
+  '7': [
+    'West Bengal', 'Odisha', 'Assam', 'Sikkim', 'Arunachal Pradesh',
+    'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Meghalaya',
+    'Andaman and Nicobar Islands',
+  ],
+  '8': ['Bihar', 'Jharkhand'],
+};
+
+/**
+ * Suggest a state from an Indian PIN code's first digit. Returns the primary
+ * (first) state suggestion and the full candidate list, or null when the PIN is
+ * not a valid Indian 6-digit PIN.
+ */
+export const suggestStateFromPincode = (
+  pincode: string
+): { primaryState: string; candidateStates: string[] } | null => {
+  const clean = pincode.trim();
+  if (!/^[1-9]\d{5}$/.test(clean)) return null;
+  const candidates = PIN_REGION_SUGGESTIONS[clean[0]];
+  if (!candidates || candidates.length === 0) return null;
+  return { primaryState: candidates[0], candidateStates: candidates };
+};
+
 export const generateBusinessCode = (name: string): string => {
   const prefix =
     name
@@ -387,6 +442,7 @@ export const DEFAULT_BILLING_PREFERENCES: BillingPreferencesInput = {
   paperSize: 'thermal_80mm',
   invoicePrefix: 'INV',
   invoiceLanguage: 'en',
+  upiId: '',
   showLogoOnReceipt: true,
   paymentModes: ['cash', 'upi', 'card', 'credit'],
   pricingModes: ['retail'],
@@ -401,15 +457,39 @@ export const DEFAULT_REGIONAL_SETTINGS: RegionalSettingsInput = {
   measurementUnits: ['kg', 'g', 'l', 'ml', 'piece', 'packet'],
 };
 
+export const DEFAULT_ACTIVATION_CONSENT: ActivationConsentInput = {
+  catalogueEnabled: true,
+  productContributionConsent: false,
+  regionalContributionConsent: false,
+  termsAccepted: false,
+  privacyAccepted: false,
+};
+
+export const createEmptyOwnerInfo = (
+  fullName = '',
+  mobile = '',
+  email = '',
+  mobileCountryCode = '+91'
+): OwnerInfoInput => ({
+  fullName,
+  mobile,
+  mobileCountryCode,
+  email,
+  preferredLanguage: 'en',
+});
+
 export const createEmptyOnboardingPayload = (
   ownerPhone = '',
-  ownerEmail = ''
+  ownerEmail = '',
+  ownerFullName = '',
+  mobileCountryCode = '+91'
 ): OnboardingPayload => {
   const { inventoryModules, businessModules } = buildDefaultModules('kirana_store', [
     'grocery_staples',
     'dairy',
   ]);
   return {
+    owner: createEmptyOwnerInfo(ownerFullName, ownerPhone, ownerEmail, mobileCountryCode),
     businessName: '',
     legalBusinessName: '',
     businessCode: generateBusinessCode(''),
@@ -427,13 +507,17 @@ export const createEmptyOnboardingPayload = (
     ],
     location: {
       country: 'India',
+      countryCode: '+91',
       state: 'Maharashtra',
       district: '',
+      taluka: '',
       city: '',
       pincode: '',
       address: '',
       addressLine2: '',
       landmark: '',
+      latitude: '',
+      longitude: '',
     },
     tax: {
       gstRegistered: false,
@@ -450,5 +534,6 @@ export const createEmptyOnboardingPayload = (
     counters: ['Counter 1'],
     staffInvites: [],
     planId: 'free',
+    activation: { ...DEFAULT_ACTIVATION_CONSENT },
   };
 };

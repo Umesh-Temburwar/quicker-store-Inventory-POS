@@ -49,9 +49,10 @@ import { ProductImagePreviewModal } from '../Common/ProductImagePreviewModal';
 import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
-import { searchProductByBarcodeOnline, searchGlobalProducts, GlobalCatalogueProduct } from '../../lib/barcodeService';
+import { GlobalCatalogueProduct } from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { supabase } from '../../lib/supabase';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 
@@ -103,7 +104,10 @@ export const ProductList: React.FC<ProductListProps> = ({
     outOfStockCount: storeOutOfStockCount,
     setIsBarcodeScannerOpen
   } = useStore();
-  const { t, language } = useLanguage();
+  const { t, language, tr } = useLanguage();
+  // PHASE 110 — active business state drives the state catalogue label.
+  const activeStore = useActiveStoreProfile();
+  const activeStateName = (activeStore?.state || '').trim();
 
   // Primary Filter State (Default = In Stock so 19k master catalog does not bury real inventory)
   const [activeTab, setActiveTab] = useState<InventoryFilterTab>('IN_STOCK');
@@ -147,7 +151,6 @@ export const ProductList: React.FC<ProductListProps> = ({
   // Online Search State (300ms debounced)
   const [onlineSearchedProduct, setOnlineSearchedProduct] = useState<Product | null>(null);
   const [onlineSearchResults, setOnlineSearchResults] = useState<Product[]>([]);
-  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
 
   // Server-side Paginated State (50/page via Supabase .range() for ALL & OUT_OF_STOCK tabs)
   const [pagedItems, setPagedItems] = useState<Product[]>([]);
@@ -180,64 +183,24 @@ export const ProductList: React.FC<ProductListProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Live online search from Supabase (barcodes & product names, 300ms debounced)
+  // Shared-catalogue results are cleared on search changes; discovery happens through the scanner.
   useEffect(() => {
-    const q = debouncedQuery;
-    if (!q || q.length < 2) {
-      setOnlineSearchedProduct(null);
-      setOnlineSearchResults([]);
-      setIsSearchingOnline(false);
-      return;
-    }
+    setOnlineSearchedProduct(null);
+    setOnlineSearchResults([]);
+  }, [debouncedQuery]);
 
-    const isBarcodeLike = /^\d{5,}$/.test(q);
-    const controller = new AbortController();
-    let cancelled = false;
-    setIsSearchingOnline(true);
+  const isServerPagedTab = activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
 
-    const runSearch = async () => {
-      try {
-        if (isBarcodeLike) {
-          const res = await searchProductByBarcodeOnline(q);
-          if (!cancelled) {
-            if (res.found && res.product) {
-              setOnlineSearchedProduct(res.product);
-              setOnlineSearchResults([res.product]);
-            } else {
-              setOnlineSearchedProduct(null);
-              setOnlineSearchResults([]);
-            }
-          }
-        } else if (supabase) {
-          const globalResults = await searchGlobalProducts(q, workerProfile?.storeId || undefined);
-          if (!cancelled) {
-            setOnlineSearchResults(globalResults);
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          setOnlineSearchedProduct(null);
-          setOnlineSearchResults([]);
-        }
-      } finally {
-        if (!cancelled) setIsSearchingOnline(false);
-      }
-    };
-
-    runSearch();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [debouncedQuery, workerProfile?.storeId]);
-
-  const isServerPagedTab =
-    activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
-
-  // Fetch initial page (50 items) when ALL or OUT_OF_STOCK tab is active
   useEffect(() => {
     const client = supabase;
     if (!isServerPagedTab || !client) return;
+    if (!workerProfile?.storeId) {
+      setPagedItems([]);
+      setPagedOffset(0);
+      setHasMorePaged(false);
+      setIsLoadingPaged(false);
+      return;
+    }
     let cancelled = false;
 
     const fetchFirstPage = async () => {
@@ -255,9 +218,7 @@ export const ProductList: React.FC<ProductListProps> = ({
           .order('id', { ascending: true })
           .range(0, PAGE_SIZE - 1);
 
-        if (workerProfile?.storeId) {
-          query = query.eq('store_id', workerProfile.storeId);
-        }
+        query = query.eq('store_id', workerProfile.storeId);
         if (activeTab === 'OUT_OF_STOCK') {
           query = query.lte('stock_quantity', 0);
         }
@@ -289,7 +250,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   }, [isServerPagedTab, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId]);
 
   const handleLoadMorePaged = useCallback(async () => {
-    if (!supabase || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
+    if (!supabase || !workerProfile?.storeId || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
     setIsLoadingPaged(true);
     try {
       let query = supabase
@@ -300,9 +261,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         .order('id', { ascending: true })
         .range(pagedOffset, pagedOffset + PAGE_SIZE - 1);
 
-      if (workerProfile?.storeId) {
-        query = query.eq('store_id', workerProfile.storeId);
-      }
+      query = query.eq('store_id', workerProfile.storeId);
 
       if (activeTab === 'OUT_OF_STOCK') {
         query = query.lte('stock_quantity', 0);
@@ -332,7 +291,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     } finally {
       setIsLoadingPaged(false);
     }
-  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, activeTab, selectedCategory, selectedBrand]);
+  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId]);
 
   // Reset local window when filters change
   useEffect(() => {
@@ -666,7 +625,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   /**
    * PHASE 105 — Open the Stock-In modal for any product, whether it is an
    * existing shop product or a database/catalogue item discovered via barcode
-   * scan or global search. Catalogue items are first ADOPTED into this store's
+   * scan or state catalogue search. Catalogue items are first ADOPTED into this store's
    * inventory (real products.id) so the normal stock-in flow works.
    */
   const openStockInForProduct = useCallback(
@@ -711,26 +670,28 @@ export const ProductList: React.FC<ProductListProps> = ({
   }, [onlineSearchResults]);
 
   /**
-   * PHASE 107 — build the regional / global availability label for catalogue
-   * items discovered via search or barcode scan. Own-store products have none.
-   * Location is aggregated to a non-identifying scope (never a store address).
+   * PHASE 110 — build the STATE catalogue availability label for catalogue items
+   * discovered via search or barcode scan. Own-store products have none. The
+   * server only returns products from the business's own state, so district /
+   * city never broaden or narrow access — they are non-identifying ordering hints.
    */
   const getRegionBadge = useCallback(
     (prod: Product): string | undefined => {
       if (products.some((p) => p.id === prod.id)) return undefined;
       const scope = catalogueRegionScopeById.get(prod.id);
       if (!scope || scope === 'own_store') return undefined;
-      if (
-        scope === 'same_city' ||
-        scope === 'same_district' ||
-        scope === 'same_state' ||
-        scope === 'same_country'
-      ) {
-        return 'Available in your region';
+      const stateLabel = activeStateName || tr('your State', 'आपका राज्य', 'तुमचे राज्य');
+      if (scope === 'same_city' || scope === 'same_district' || scope === 'same_state') {
+        return tr(
+          `Available in ${stateLabel} State Catalogue`,
+          `${stateLabel} राज्य कैटलॉग में उपलब्ध`,
+          `${stateLabel} राज्य कॅटलॉगमध्ये उपलब्ध`
+        );
       }
-      return 'Available in Global Catalogue';
+      // Legacy 'same_country' / 'global' are never produced by the Phase 110 RPCs.
+      return undefined;
     },
-    [products, catalogueRegionScopeById]
+    [products, catalogueRegionScopeById, activeStateName, tr]
   );
 
   /** PHASE 107 — report an incorrect catalogue product for moderation. */
@@ -1153,6 +1114,18 @@ export const ProductList: React.FC<ProductListProps> = ({
           </button>
         </div>
 
+        {/* Shared catalogue discovery is limited to barcode scanning. */}
+        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 dark:text-[#8FA69C]">
+          <Layers className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {tr(
+              'Shared catalogue products appear after a barcode scan.',
+              'साझा कैटलॉग के उत्पाद बारकोड स्कैन करने के बाद दिखेंगे।',
+              'सामायिक कॅटलॉगमधील उत्पादने बारकोड स्कॅन केल्यानंतर दिसतील.'
+            )}
+          </span>
+        </div>
+
         {/* Status Filters ChipRow: In Stock, Low (amber-tinted), Expiring, Out of Stock, All */}
         <ChipRow aria-label="Status filters">
           {filterChips.map((chip) => {
@@ -1267,7 +1240,7 @@ export const ProductList: React.FC<ProductListProps> = ({
             {'Try clearing your search or filters, or add a new product to your shop inventory.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && !isSearchingOnline && (
+            {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && (
               <button
                 type="button"
                 onClick={() => {

@@ -229,7 +229,7 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
           <p className="text-xs text-slate-500 dark:text-[#8FA69C] truncate leading-tight mt-0.5">
             {product.category}
           </p>
-          {/* PHASE 107 — non-identifying regional / global catalogue availability label */}
+          {/* PHASE 110 — non-identifying STATE catalogue availability label */}
           {regionBadge && (
             <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[9px] font-bold leading-tight">
               <Flag className="w-2.5 h-2.5 shrink-0" />
@@ -384,7 +384,7 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
           <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">
             {product.category}
           </p>
-          {/* PHASE 107 — non-identifying regional / global catalogue availability label */}
+          {/* PHASE 110 — non-identifying STATE catalogue availability label */}
           {regionBadge && (
             <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[9px] font-bold leading-tight">
               <Flag className="w-2.5 h-2.5 shrink-0" />

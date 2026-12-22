@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { getApiBaseUrl } from '../lib/apiBase';
+import { clearStateCatalogueCache } from '../lib/barcodeService';
 import {
   getBusinessTypeByCode,
   INVENTORY_MODULES,
@@ -703,6 +704,31 @@ export const updateBusinessSettings = async (
     return { success: true };
   }
   return { success: false, error: apiRes.error || 'Could not update business settings.' };
+};
+
+export const completeLegacyBusinessLocation = async (input: {
+  storeId: string;
+  stateName: string;
+  city?: string;
+  pincode?: string;
+  address?: string;
+}): Promise<{ success: boolean; error?: string }> => {
+  if (!supabase) return { success: false, error: 'Cloud database is not connected.' };
+  if (!input.storeId) return { success: false, error: 'No active business selected.' };
+
+  const { error } = await supabase.rpc('fn_complete_legacy_business_location', {
+    p_store_id: input.storeId,
+    p_country_code: 'IN',
+    p_state_name: input.stateName,
+    p_city: input.city?.trim() || null,
+    p_pincode: input.pincode?.trim() || null,
+    p_address: input.address?.trim() || null,
+  });
+
+  if (error) return { success: false, error: error.message };
+  invalidateWorkspaceCache();
+  clearStateCatalogueCache();
+  return { success: true };
 };
 
 export const addBusinessCategory = async (
