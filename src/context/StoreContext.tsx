@@ -28,6 +28,11 @@ import {
   ADMIN_AUDIT_SELECT_COLS
 } from '../lib/supabaseColumns';
 import { realtimeManager } from '../services/realtime/realtimeManager';
+import {
+  isPublishableBarcode,
+  recordCatalogueContribution as recordCatalogueContributionRpc,
+  reportIncorrectCatalogueProduct
+} from '../lib/barcodeService';
 import { useAuth } from './AuthContext';
 import { playNewOrderChime, startBlinkitOrderAlarm, stopBlinkitOrderAlarm } from '../utils/audioChime';
 import { showOrderNotification } from '../services/notificationService';
@@ -231,6 +236,52 @@ interface StoreContextType {
 
   // Actions
   addProduct: (product: Omit<Product, 'id' | 'created_at'>) => Promise<Product>;
+  /**
+   * PHASE 105 — Adopt a global catalogue / cross-store product into THIS store's
+   * inventory so it becomes a real stockable tenant product. Idempotent: returns
+   * the existing product when this store already owns the barcode.
+   */
+  adoptCatalogueProduct: (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    product?: Product;
+    sellingPrice?: number;
+    purchasePrice?: number;
+    unit?: string;
+  }) => Promise<Product | null>;
+  /**
+   * PHASE 106 — Publish a newly registered (previously unknown) product to the
+   * SHARED global catalogue so ALL users can scan/search it. Idempotent.
+   */
+  publishProductToCatalogue: (input: {
+    barcode: string;
+    productName: string;
+    brand?: string;
+    category?: string;
+    manufacturerGtin?: string;
+    imageUrl?: string;
+  }) => Promise<{ catalogueProductId: string | null; published: boolean }>;
+  /**
+   * PHASE 107 — record THIS store's registered business location against a
+   * catalogue product (server-side location). Idempotent; reuses catalogue id.
+   */
+  recordCatalogueContribution: (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    unit?: string;
+    packSize?: string;
+    subcategory?: string;
+    barcodeType?: string;
+  }) => Promise<{ recorded: boolean; regionScope?: string; contributionCount?: number } | null>;
+  /** PHASE 107 — report an incorrect catalogue product for moderation. */
+  reportCatalogueProduct: (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    reason: string;
+    details?: string;
+  }) => Promise<boolean>;
+  /** PHASE 107 — retry any catalogue publishes that previously failed. */
+  retryPendingCataloguePublishes: () => Promise<void>;
   updateProduct: (id: string, updates: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   adjustStock: (
@@ -467,6 +518,50 @@ const getInitialAppView = (): AppView => {
   }
   return 'dashboard';
 };
+
+/**
+ * PHASE 107 — pending catalogue publish queue.
+ * Failed auto-publishes are persisted locally and retried later so a slow /
+ * offline network never silently loses a contribution.
+ */
+interface PendingCataloguePublish {
+  barcode: string;
+  productName: string;
+  brand?: string;
+  category?: string;
+  manufacturerGtin?: string;
+  imageUrl?: string;
+  attempts?: number;
+  ts?: number;
+}
+
+const PENDING_CATALOGUE_KEY = 'ydo_pending_catalogue_publishes';
+
+function readPendingPublishes(): PendingCataloguePublish[] {
+  try {
+    const raw = localStorage.getItem(PENDING_CATALOGUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingPublishes(list: PendingCataloguePublish[]): void {
+  try {
+    localStorage.setItem(PENDING_CATALOGUE_KEY, JSON.stringify(list));
+  } catch {
+    /* storage unavailable — ignore */
+  }
+}
+
+function enqueuePendingPublish(item: PendingCataloguePublish): void {
+  const queue = readPendingPublishes();
+  if (queue.some((q) => q.barcode === item.barcode)) return;
+  queue.push({ ...item, attempts: 0, ts: Date.now() });
+  writePendingPublishes(queue.slice(-100));
+}
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
@@ -2163,6 +2258,248 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return newProduct;
   };
+
+  /**
+   * PHASE 105 — Adopt a catalogue / cross-store product into THIS store.
+   * Calls public.fn_adopt_catalogue_product_into_store() which validates the
+   * caller's store, creates a real tenant `products` row (if not already owned)
+   * and returns the REAL products.id so the normal stock-in flow can run.
+   * Falls back to addProduct() when the RPC is unavailable (Phase 105 not run).
+   */
+  const adoptCatalogueProduct = async (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    product?: Product;
+    sellingPrice?: number;
+    purchasePrice?: number;
+    unit?: string;
+  }): Promise<Product | null> => {
+    const cleanBarcode = input.barcode?.trim() || input.product?.barcode?.trim() || undefined;
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('fn_adopt_catalogue_product_into_store', {
+          p_catalogue_product_id: input.catalogueProductId || null,
+          p_barcode: cleanBarcode || null,
+          p_selling_price: input.sellingPrice ?? input.product?.selling_price ?? null,
+          p_purchase_price: input.purchasePrice ?? input.product?.purchase_price ?? null,
+          p_initial_qty: 0,
+          p_unit: input.unit || input.product?.unit || null,
+          p_name: input.product?.name || null,
+          p_category: input.product?.category || null
+        });
+
+        if (!error && data) {
+          const row = (Array.isArray(data) ? data[0] : data) as { product_id?: string } | null;
+          const newId = row?.product_id;
+          if (newId) {
+            const { data: pRow } = await supabase
+              .from('products')
+              .select(PRODUCT_SELECT_COLS)
+              .eq('id', newId)
+              .maybeSingle();
+            if (pRow) {
+              const adopted = pRow as unknown as Product;
+              setProducts((prev) => (prev.some((p) => p.id === adopted.id) ? prev : [adopted, ...prev]));
+              broadcastMutation('products', 'insert');
+              // PHASE 107 — record this store's regional availability contribution.
+              try {
+                await recordCatalogueContributionRpc({
+                  catalogueProductId: input.catalogueProductId,
+                  barcode: cleanBarcode,
+                  unit: input.unit || input.product?.unit
+                });
+              } catch (conErr) {
+                console.warn('[AdoptCatalogue] contribution record failed:', conErr);
+              }
+              return adopted;
+            }
+          }
+        } else if (error) {
+          console.warn('[AdoptCatalogue] RPC failed, falling back to addProduct:', error.message);
+        }
+      } catch (err) {
+        console.warn('[AdoptCatalogue] unexpected error:', err);
+      }
+    }
+
+    // Fallback: create a plain tenant product from the catalogue metadata
+    if (input.product) {
+      return await addProduct({
+        name: input.product.name,
+        category: input.product.category,
+        unit: input.product.unit,
+        brand: input.product.brand,
+        purchase_price: input.purchasePrice ?? input.product.purchase_price ?? 0,
+        selling_price: input.sellingPrice ?? input.product.selling_price ?? 0,
+        stock_quantity: 0,
+        min_stock_alert: input.product.min_stock_alert || 5,
+        shelf_life_days: input.product.shelf_life_days || 7,
+        barcode: cleanBarcode,
+        image_url: input.product.image_url,
+        is_active: true
+      });
+    }
+
+    return null;
+  };
+
+  /**
+   * PHASE 106 — Publish a newly registered (previously unknown) product to the
+   * SHARED global catalogue so ALL users can scan/search it. Auto-publishes
+   * (visible to everyone) per the server-side catalogue_config switch.
+   * Best-effort: never throws, so registration itself is never blocked.
+   */
+  const publishProductToCatalogue = async (input: {
+    barcode: string;
+    productName: string;
+    brand?: string;
+    category?: string;
+    manufacturerGtin?: string;
+    imageUrl?: string;
+  }): Promise<{ catalogueProductId: string | null; published: boolean }> => {
+    const cleanBarcode = input.barcode?.trim();
+    const cleanName = input.productName?.trim();
+    if (!supabase || !cleanBarcode || !cleanName) {
+      return { catalogueProductId: null, published: false };
+    }
+
+    // PHASE 107 — never publish store-generated internal / variable-weight barcodes.
+    if (!isPublishableBarcode(cleanBarcode)) {
+      return { catalogueProductId: null, published: false };
+    }
+
+    // PHASE 107 — retry handling: up to 3 attempts with backoff.
+    let result: { catalogueProductId: string | null; published: boolean } = {
+      catalogueProductId: null,
+      published: false
+    };
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const { data, error } = await supabase.rpc('fn_publish_product_to_catalogue', {
+          p_barcode: cleanBarcode,
+          p_product_name: cleanName,
+          p_brand: input.brand?.trim() || null,
+          p_category: input.category || null,
+          p_manufacturer_gtin: input.manufacturerGtin?.trim() || cleanBarcode,
+          p_image_url: input.imageUrl || null,
+          p_source: 'user_contribution'
+        });
+
+        if (!error) {
+          const row = (Array.isArray(data) ? data[0] : data) as
+            | { catalogue_product_id?: string; visible_to_all_users?: boolean }
+            | null;
+          result = {
+            catalogueProductId: row?.catalogue_product_id || null,
+            published: !!row?.visible_to_all_users
+          };
+          break;
+        }
+        console.warn(`[PublishCatalogue] attempt ${attempt} failed:`, error.message);
+      } catch (err) {
+        console.warn(`[PublishCatalogue] attempt ${attempt} error:`, err);
+      }
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+    }
+
+    // PHASE 107 — auto-record this store's (server-side) contribution location.
+    if (result.catalogueProductId) {
+      try {
+        await recordCatalogueContributionRpc({
+          catalogueProductId: result.catalogueProductId,
+          barcode: cleanBarcode,
+          barcodeType: cleanBarcode.length === 8 ? 'EAN-8' : cleanBarcode.length === 12 ? 'UPC-12' : cleanBarcode.length === 13 ? 'EAN-13' : 'CODE-128'
+        });
+      } catch (conErr) {
+        console.warn('[PublishCatalogue] contribution record failed:', conErr);
+      }
+    } else {
+      // PHASE 107 — remember the failure so it can be retried later.
+      enqueuePendingPublish({
+        barcode: cleanBarcode,
+        productName: cleanName,
+        brand: input.brand,
+        category: input.category,
+        manufacturerGtin: input.manufacturerGtin,
+        imageUrl: input.imageUrl
+      });
+    }
+
+    return result;
+  };
+
+  /**
+   * PHASE 107 — record THIS store's registered business location for a catalogue
+   * product (server resolves location; no client location/identity is trusted).
+   */
+  const recordCatalogueContribution = async (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    unit?: string;
+    packSize?: string;
+    subcategory?: string;
+    barcodeType?: string;
+  }): Promise<{ recorded: boolean; regionScope?: string; contributionCount?: number } | null> => {
+    return recordCatalogueContributionRpc(input);
+  };
+
+  /** PHASE 107 — report an incorrect catalogue product for moderation. */
+  const reportCatalogueProduct = async (input: {
+    catalogueProductId?: string;
+    barcode?: string;
+    reason: string;
+    details?: string;
+  }): Promise<boolean> => {
+    return reportIncorrectCatalogueProduct(input);
+  };
+
+  const retryPendingCataloguePublishes = useCallback(async (): Promise<void> => {
+    if (!supabase) return;
+    const queue = readPendingPublishes();
+    if (queue.length === 0) return;
+
+    const remaining: PendingCataloguePublish[] = [];
+    for (const item of queue) {
+      if (!isPublishableBarcode(item.barcode)) continue; // drop invalid/internal
+      try {
+        const { data, error } = await supabase.rpc('fn_publish_product_to_catalogue', {
+          p_barcode: item.barcode,
+          p_product_name: item.productName,
+          p_brand: item.brand?.trim() || null,
+          p_category: item.category || null,
+          p_manufacturer_gtin: item.manufacturerGtin?.trim() || item.barcode,
+          p_image_url: item.imageUrl || null,
+          p_source: 'user_contribution'
+        });
+        if (error) {
+          remaining.push({ ...item, attempts: (item.attempts || 0) + 1, ts: Date.now() });
+          continue;
+        }
+        const row = (Array.isArray(data) ? data[0] : data) as { catalogue_product_id?: string } | null;
+        if (row?.catalogue_product_id) {
+          try {
+            await recordCatalogueContributionRpc({
+              catalogueProductId: row.catalogue_product_id,
+              barcode: item.barcode
+            });
+          } catch {
+            /* best-effort */
+          }
+        }
+      } catch {
+        remaining.push({ ...item, attempts: (item.attempts || 0) + 1, ts: Date.now() });
+      }
+    }
+    writePendingPublishes(remaining.slice(0, 100));
+  }, []);
+
+  // PHASE 107 — retry any catalogue publishes that failed earlier (once per store).
+  useEffect(() => {
+    if (workerProfile?.storeId) {
+      void retryPendingCataloguePublishes();
+    }
+  }, [workerProfile?.storeId, retryPendingCataloguePublishes]);
 
   const updateProduct = async (id: string, updates: Partial<Product>) => {
     let existingProd = products.find(p => p.id === id);
@@ -4621,6 +4958,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       currentReceipt,
       setCurrentReceipt,
       addProduct,
+      adoptCatalogueProduct,
+      publishProductToCatalogue,
+      recordCatalogueContribution,
+      reportCatalogueProduct,
+      retryPendingCataloguePublishes,
       updateProduct,
       deleteProduct,
       adjustStock,
