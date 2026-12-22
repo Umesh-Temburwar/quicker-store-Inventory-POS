@@ -49,7 +49,11 @@ import { ProductImagePreviewModal } from '../Common/ProductImagePreviewModal';
 import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
-import { GlobalCatalogueProduct } from '../../lib/barcodeService';
+import {
+  GlobalCatalogueProduct,
+  getMaharashtraOutOfStockCatalogueCount,
+  listMaharashtraOutOfStockCatalogueProducts
+} from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { useActiveStoreProfile } from '../../services/storeProfileService';
@@ -157,6 +161,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   const [pagedOffset, setPagedOffset] = useState(0);
   const [isLoadingPaged, setIsLoadingPaged] = useState(false);
   const [hasMorePaged, setHasMorePaged] = useState(true);
+  const [sharedCatalogueOutOfStockCount, setSharedCatalogueOutOfStockCount] = useState(0);
 
   // Client windowing for in-memory tabs (renders 50 at a time, expands on scroll)
   const [localDisplayLimit, setLocalDisplayLimit] = useState(PAGE_SIZE);
@@ -192,13 +197,28 @@ export const ProductList: React.FC<ProductListProps> = ({
   const isServerPagedTab = activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
 
   useEffect(() => {
+    let cancelled = false;
+    if (!workerProfile?.storeId) {
+      setSharedCatalogueOutOfStockCount(0);
+      return;
+    }
+    void getMaharashtraOutOfStockCatalogueCount().then((count) => {
+      if (!cancelled) setSharedCatalogueOutOfStockCount(count);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workerProfile?.storeId]);
+
+  useEffect(() => {
     const client = supabase;
     if (!isServerPagedTab || !client) return;
-    if (!workerProfile?.storeId) {
+      if (!workerProfile?.storeId) {
       setPagedItems([]);
       setPagedOffset(0);
       setHasMorePaged(false);
       setIsLoadingPaged(false);
+        setSharedCatalogueOutOfStockCount(0);
       return;
     }
     let cancelled = false;
@@ -229,12 +249,23 @@ export const ProductList: React.FC<ProductListProps> = ({
           query = query.eq('category', selectedCategory);
         }
 
-        const { data, error } = await query;
-        if (!cancelled && !error && data) {
-          const rows = data as Product[];
-          setPagedItems(rows);
-          setPagedOffset(rows.length);
-          setHasMorePaged(rows.length === PAGE_SIZE);
+        const [inventoryResult, sharedResult] = await Promise.all([
+          query,
+          listMaharashtraOutOfStockCatalogueProducts({
+            limit: PAGE_SIZE,
+            offset: 0,
+            category: selectedCategory,
+            brand: selectedBrand
+          })
+        ]);
+        if (!cancelled) {
+          const inventoryRows = !inventoryResult.error && inventoryResult.data
+            ? inventoryResult.data as Product[]
+            : [];
+          setPagedItems([...inventoryRows, ...sharedResult.products]);
+          setSharedCatalogueOutOfStockCount(sharedResult.totalCount);
+          setPagedOffset(PAGE_SIZE);
+          setHasMorePaged(inventoryRows.length === PAGE_SIZE || sharedResult.products.length === PAGE_SIZE);
         }
       } catch (err: unknown) {
         console.warn('Paged inventory query error:', err);
@@ -273,16 +304,28 @@ export const ProductList: React.FC<ProductListProps> = ({
         query = query.eq('category', selectedCategory);
       }
 
-      const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        const rows = data as Product[];
+      const [inventoryResult, sharedResult] = await Promise.all([
+        query,
+        listMaharashtraOutOfStockCatalogueProducts({
+          limit: PAGE_SIZE,
+          offset: pagedOffset,
+          category: selectedCategory,
+          brand: selectedBrand
+        })
+      ]);
+      const inventoryRows = !inventoryResult.error && inventoryResult.data
+        ? inventoryResult.data as Product[]
+        : [];
+      const rows = [...inventoryRows, ...sharedResult.products];
+      setSharedCatalogueOutOfStockCount(sharedResult.totalCount);
+      if (rows.length > 0) {
         setPagedItems((prev) => {
           const seen = new Set(prev.map((p) => p.id));
           const unique = rows.filter((r) => !seen.has(r.id));
           return [...prev, ...unique];
         });
-        setPagedOffset((prev) => prev + rows.length);
-        setHasMorePaged(rows.length === PAGE_SIZE);
+        setPagedOffset((prev) => prev + PAGE_SIZE);
+        setHasMorePaged(inventoryRows.length === PAGE_SIZE || sharedResult.products.length === PAGE_SIZE);
       } else {
         setHasMorePaged(false);
       }
@@ -515,7 +558,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   const inStockCount = storeInStockCount ?? localInStockCount;
   const lowStockCount = storeLowStockCount ?? localLowStockCount;
   const totalCatalogueCount = Math.max(totalCatalogCount || 0, products.length);
-  const outOfStockCount = storeOutOfStockCount ?? localOutOfStockCount;
+  const outOfStockCount = (storeOutOfStockCount ?? localOutOfStockCount) + sharedCatalogueOutOfStockCount;
   const expiringSoonCount = expiringProductIds.size;
 
   const {
@@ -1119,9 +1162,9 @@ export const ProductList: React.FC<ProductListProps> = ({
           <Layers className="w-3 h-3 shrink-0" />
           <span className="truncate">
             {tr(
-              'Shared catalogue products appear after a barcode scan.',
-              'साझा कैटलॉग के उत्पाद बारकोड स्कैन करने के बाद दिखेंगे।',
-              'सामायिक कॅटलॉगमधील उत्पादने बारकोड स्कॅन केल्यानंतर दिसतील.'
+                  'Approved Maharashtra catalogue products appear here as out of stock until added to your store.',
+                  'महाराष्ट्र कैटलॉग के स्वीकृत उत्पाद यहाँ तब तक आउट ऑफ स्टॉक दिखेंगे, जब तक आप उन्हें अपने स्टोर में नहीं जोड़ते।',
+                  'महाराष्ट्र कॅटलॉगमधील मंजूर उत्पादने स्टोअरमध्ये जोडेपर्यंत येथे आउट ऑफ स्टॉक दिसतील.'
             )}
           </span>
         </div>

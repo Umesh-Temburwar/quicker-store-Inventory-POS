@@ -465,6 +465,67 @@ export async function searchGlobalProducts(
   }
 }
 
+export async function listMaharashtraOutOfStockCatalogueProducts(input: {
+  limit?: number;
+  offset?: number;
+  category?: string;
+  brand?: string;
+} = {}): Promise<{ products: GlobalCatalogueProduct[]; totalCount: number }> {
+  if (!supabase) return { products: [], totalCount: 0 };
+
+  try {
+    const { data, error } = await supabase.rpc('fn_list_maharashtra_catalogue_out_of_stock', {
+      p_limit: input.limit ?? 50,
+      p_offset: input.offset ?? 0,
+      p_category: input.category && input.category !== 'All' ? input.category : null,
+      p_brand: input.brand && input.brand !== 'All' ? input.brand : null
+    });
+    if (error || !data) {
+      if (error) console.warn('[BarcodeService] Maharashtra catalogue list failed:', error.message);
+      return { products: [], totalCount: 0 };
+    }
+
+    const rows = data as Array<Record<string, unknown>>;
+    return {
+      products: rows.map((row) => ({
+        id: String(row.product_id),
+        name: String(row.product_name),
+        category: (row.category as ProductCategory) || 'Bakery & Extras',
+        unit: (row.unit as ProductUnit) || 'Piece',
+        brand: (row.brand as string) || undefined,
+        purchase_price: 0,
+        selling_price: 0,
+        stock_quantity: 0,
+        min_stock_alert: 5,
+        shelf_life_days: 7,
+        barcode: (row.barcode as string) || undefined,
+        image_url: (row.image_url as string) || undefined,
+        is_active: true,
+        created_at: (row.created_at as string) || new Date().toISOString()
+      })),
+      totalCount: Number(rows[0]?.total_count || 0)
+    };
+  } catch (err) {
+    console.warn('[BarcodeService] Maharashtra catalogue list error:', err);
+    return { products: [], totalCount: 0 };
+  }
+}
+
+export async function getMaharashtraOutOfStockCatalogueCount(): Promise<number> {
+  if (!supabase) return 0;
+  try {
+    const { data, error } = await supabase.rpc('fn_get_maharashtra_catalogue_out_of_stock_count');
+    if (error) {
+      console.warn('[BarcodeService] Maharashtra catalogue count failed:', error.message);
+      return 0;
+    }
+    return Number(data || 0);
+  } catch (err) {
+    console.warn('[BarcodeService] Maharashtra catalogue count error:', err);
+    return 0;
+  }
+}
+
 /**
  * PHASE 107 — record the authenticated store's registered business location
  * against a catalogue product (server resolves the store & its location; no
