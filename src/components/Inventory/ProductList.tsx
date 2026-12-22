@@ -49,9 +49,10 @@ import { ProductImagePreviewModal } from '../Common/ProductImagePreviewModal';
 import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
-import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
+import { GlobalCatalogueProduct } from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { supabase } from '../../lib/supabase';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 
@@ -95,13 +96,18 @@ export const ProductList: React.FC<ProductListProps> = ({
     metrics,
     deleteProduct,
     adjustStock,
+    adoptCatalogueProduct,
+    reportCatalogueProduct,
     totalCatalogCount = 0,
     inStockCount: storeInStockCount,
     lowStockCount: storeLowStockCount,
     outOfStockCount: storeOutOfStockCount,
     setIsBarcodeScannerOpen
   } = useStore();
-  const { t, language } = useLanguage();
+  const { t, language, tr } = useLanguage();
+  // PHASE 110 — active business state drives the state catalogue label.
+  const activeStore = useActiveStoreProfile();
+  const activeStateName = (activeStore?.state || '').trim();
 
   // Primary Filter State (Default = In Stock so 19k master catalog does not bury real inventory)
   const [activeTab, setActiveTab] = useState<InventoryFilterTab>('IN_STOCK');
@@ -145,7 +151,6 @@ export const ProductList: React.FC<ProductListProps> = ({
   // Online Search State (300ms debounced)
   const [onlineSearchedProduct, setOnlineSearchedProduct] = useState<Product | null>(null);
   const [onlineSearchResults, setOnlineSearchResults] = useState<Product[]>([]);
-  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
 
   // Server-side Paginated State (50/page via Supabase .range() for ALL & OUT_OF_STOCK tabs)
   const [pagedItems, setPagedItems] = useState<Product[]>([]);
@@ -178,78 +183,24 @@ export const ProductList: React.FC<ProductListProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Live online search from Supabase (barcodes & product names, 300ms debounced)
+  // Shared-catalogue results are cleared on search changes; discovery happens through the scanner.
   useEffect(() => {
-    const q = debouncedQuery;
-    if (!q || q.length < 2) {
-      setOnlineSearchedProduct(null);
-      setOnlineSearchResults([]);
-      setIsSearchingOnline(false);
-      return;
-    }
+    setOnlineSearchedProduct(null);
+    setOnlineSearchResults([]);
+  }, [debouncedQuery]);
 
-    const isBarcodeLike = /^\d{5,}$/.test(q);
-    const controller = new AbortController();
-    let cancelled = false;
-    setIsSearchingOnline(true);
+  const isServerPagedTab = activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
 
-    const runSearch = async () => {
-      try {
-        if (isBarcodeLike) {
-          const res = await searchProductByBarcodeOnline(q);
-          if (!cancelled) {
-            if (res.found && res.product) {
-              setOnlineSearchedProduct(res.product);
-              setOnlineSearchResults([res.product]);
-            } else {
-              setOnlineSearchedProduct(null);
-              setOnlineSearchResults([]);
-            }
-          }
-        } else if (supabase) {
-          const safeQ = q.replace(/[%_]/g, '');
-          let searchQ = supabase
-            .from('products')
-            .select(PRODUCT_SELECT_COLS)
-            .or(`name.ilike.%${safeQ}%,brand.ilike.%${safeQ}%`)
-            .limit(PAGE_SIZE);
-          if (workerProfile?.storeId) {
-            searchQ = searchQ.eq('store_id', workerProfile.storeId);
-          }
-          const { data, error } = await searchQ.abortSignal(controller.signal);
-
-          if (!cancelled) {
-            if (!error && data) {
-              setOnlineSearchResults(data as Product[]);
-            } else {
-              setOnlineSearchResults([]);
-            }
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          setOnlineSearchedProduct(null);
-          setOnlineSearchResults([]);
-        }
-      } finally {
-        if (!cancelled) setIsSearchingOnline(false);
-      }
-    };
-
-    runSearch();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [debouncedQuery, workerProfile?.storeId]);
-
-  const isServerPagedTab =
-    (activeTab === 'ALL' || activeTab === 'OUT_OF_STOCK') && debouncedQuery.length === 0;
-
-  // Fetch initial page (50 items) when ALL or OUT_OF_STOCK tab is active
   useEffect(() => {
     const client = supabase;
     if (!isServerPagedTab || !client) return;
+    if (!workerProfile?.storeId) {
+      setPagedItems([]);
+      setPagedOffset(0);
+      setHasMorePaged(false);
+      setIsLoadingPaged(false);
+      return;
+    }
     let cancelled = false;
 
     const fetchFirstPage = async () => {
@@ -267,9 +218,7 @@ export const ProductList: React.FC<ProductListProps> = ({
           .order('id', { ascending: true })
           .range(0, PAGE_SIZE - 1);
 
-        if (workerProfile?.storeId) {
-          query = query.eq('store_id', workerProfile.storeId);
-        }
+        query = query.eq('store_id', workerProfile.storeId);
         if (activeTab === 'OUT_OF_STOCK') {
           query = query.lte('stock_quantity', 0);
         }
@@ -301,7 +250,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   }, [isServerPagedTab, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId]);
 
   const handleLoadMorePaged = useCallback(async () => {
-    if (!supabase || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
+    if (!supabase || !workerProfile?.storeId || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
     setIsLoadingPaged(true);
     try {
       let query = supabase
@@ -312,9 +261,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         .order('id', { ascending: true })
         .range(pagedOffset, pagedOffset + PAGE_SIZE - 1);
 
-      if (workerProfile?.storeId) {
-        query = query.eq('store_id', workerProfile.storeId);
-      }
+      query = query.eq('store_id', workerProfile.storeId);
 
       if (activeTab === 'OUT_OF_STOCK') {
         query = query.lte('stock_quantity', 0);
@@ -344,7 +291,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     } finally {
       setIsLoadingPaged(false);
     }
-  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, activeTab, selectedCategory, selectedBrand]);
+  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId]);
 
   // Reset local window when filters change
   useEffect(() => {
@@ -622,18 +569,32 @@ export const ProductList: React.FC<ProductListProps> = ({
   );
 
   const handleConfirmStockAdjust = useCallback(
-    (prod: Product, delta: number, batchInfo?: StockBatchInput) => {
-      adjustStock(prod.id, delta, undefined, batchInfo, prod);
+    async (prod: Product, delta: number, batchInfo?: StockBatchInput) => {
+      let target = prod;
+      // PHASE 105 — catalogue/DB item not yet in this store: adopt it first
+      if (!products.some((p) => p.id === prod.id)) {
+        try {
+          const adopted = await adoptCatalogueProduct({
+            catalogueProductId: prod.id,
+            barcode: prod.barcode,
+            product: prod
+          });
+          if (adopted) target = adopted;
+        } catch (err) {
+          console.warn('[ProductList] adopt before stock adjust failed:', err);
+        }
+      }
+      adjustStock(target.id, delta, undefined, batchInfo, target);
       setPagedItems((prev) =>
         prev.map((item) =>
-          item.id === prod.id
+          item.id === target.id
             ? { ...item, stock_quantity: Math.max(0, Number((item.stock_quantity + delta).toFixed(2))) }
             : item
         )
       );
-      triggerStockFlashAndToast(prod, delta, false);
+      triggerStockFlashAndToast(target, delta, false);
     },
-    [adjustStock, triggerStockFlashAndToast]
+    [adjustStock, triggerStockFlashAndToast, products, adoptCatalogueProduct]
   );
 
   const handleUndoToast = () => {
@@ -661,12 +622,104 @@ export const ProductList: React.FC<ProductListProps> = ({
     setDetailSheetState({ product: prod, initialMode });
   }, []);
 
+  /**
+   * PHASE 105 — Open the Stock-In modal for any product, whether it is an
+   * existing shop product or a database/catalogue item discovered via barcode
+   * scan or state catalogue search. Catalogue items are first ADOPTED into this store's
+   * inventory (real products.id) so the normal stock-in flow works.
+   */
+  const openStockInForProduct = useCallback(
+    async (prod: Product) => {
+      // Already a real product of this store -> open directly
+      if (products.some((p) => p.id === prod.id)) {
+        setSelectedProductForStockIn(prod);
+        return;
+      }
+      // Catalogue / cross-store product -> adopt into this store first
+      try {
+        const adopted = await adoptCatalogueProduct({
+          catalogueProductId: prod.id,
+          barcode: prod.barcode,
+          product: prod
+        });
+        setSelectedProductForStockIn(adopted || prod);
+      } catch (err) {
+        console.warn('[ProductList] adopt for stock-in failed:', err);
+        setSelectedProductForStockIn(prod);
+      }
+    },
+    [products, adoptCatalogueProduct]
+  );
+
   const handleDeleteProduct = useCallback(
     (prod: Product) => {
       deleteProduct(prod.id);
       setPagedItems((prev) => prev.filter((item) => item.id !== prod.id));
     },
     [deleteProduct]
+  );
+
+  // PHASE 107 — non-identifying region scope of catalogue search results
+  const catalogueRegionScopeById = useMemo(() => {
+    const map = new Map<string, GlobalCatalogueProduct['regionScope']>();
+    for (const item of onlineSearchResults) {
+      const scope = (item as GlobalCatalogueProduct).regionScope;
+      if (scope) map.set(item.id, scope);
+    }
+    return map;
+  }, [onlineSearchResults]);
+
+  /**
+   * PHASE 110 — build the STATE catalogue availability label for catalogue items
+   * discovered via search or barcode scan. Own-store products have none. The
+   * server only returns products from the business's own state, so district /
+   * city never broaden or narrow access — they are non-identifying ordering hints.
+   */
+  const getRegionBadge = useCallback(
+    (prod: Product): string | undefined => {
+      if (products.some((p) => p.id === prod.id)) return undefined;
+      const scope = catalogueRegionScopeById.get(prod.id);
+      if (!scope || scope === 'own_store') return undefined;
+      const stateLabel = activeStateName || tr('your State', 'आपका राज्य', 'तुमचे राज्य');
+      if (scope === 'same_city' || scope === 'same_district' || scope === 'same_state') {
+        return tr(
+          `Available in ${stateLabel} State Catalogue`,
+          `${stateLabel} राज्य कैटलॉग में उपलब्ध`,
+          `${stateLabel} राज्य कॅटलॉगमध्ये उपलब्ध`
+        );
+      }
+      // Legacy 'same_country' / 'global' are never produced by the Phase 110 RPCs.
+      return undefined;
+    },
+    [products, catalogueRegionScopeById, activeStateName, tr]
+  );
+
+  /** PHASE 107 — report an incorrect catalogue product for moderation. */
+  const handleReportProduct = useCallback(
+    async (prod: Product) => {
+      const reason = window.prompt(
+        `Report "${getProductDisplayName(prod)}" as incorrect?\n\nEnter a reason (e.g. wrong name, wrong image, duplicate barcode):`,
+        'Incorrect product details'
+      );
+      if (reason === null) return;
+      const trimmed = reason.trim();
+      if (!trimmed) return;
+      try {
+        const ok = await reportCatalogueProduct({
+          catalogueProductId: prod.id,
+          barcode: prod.barcode,
+          reason: trimmed
+        });
+        window.alert(
+          ok
+            ? 'Thank you. Your report has been sent for moderation.'
+            : 'Could not submit the report right now. Please try again later.'
+        );
+      } catch {
+        window.alert('Could not submit the report right now. Please try again later.');
+      }
+    },
+    [getProductDisplayName, reportCatalogueProduct]
   );
 
   // Dynamic Official A4 PDF / Print / CSV Report Payload (adapts to active tab, category & search filters without changing valuation math)
@@ -927,11 +980,6 @@ export const ProductList: React.FC<ProductListProps> = ({
       id: 'OUT_OF_STOCK',
       label: 'Out of Stock',
       count: outOfStockCount
-    },
-    {
-      id: 'ALL',
-      label: 'All',
-      count: totalCatalogueCount
     }
   ];
 
@@ -1066,6 +1114,18 @@ export const ProductList: React.FC<ProductListProps> = ({
           </button>
         </div>
 
+        {/* Shared catalogue discovery is limited to barcode scanning. */}
+        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 dark:text-[#8FA69C]">
+          <Layers className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {tr(
+              'Shared catalogue products appear after a barcode scan.',
+              'साझा कैटलॉग के उत्पाद बारकोड स्कैन करने के बाद दिखेंगे।',
+              'सामायिक कॅटलॉगमधील उत्पादने बारकोड स्कॅन केल्यानंतर दिसतील.'
+            )}
+          </span>
+        </div>
+
         {/* Status Filters ChipRow: In Stock, Low (amber-tinted), Expiring, Out of Stock, All */}
         <ChipRow aria-label="Status filters">
           {filterChips.map((chip) => {
@@ -1180,7 +1240,7 @@ export const ProductList: React.FC<ProductListProps> = ({
             {'Try clearing your search or filters, or add a new product to your shop inventory.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && !isSearchingOnline && (
+            {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && (
               <button
                 type="button"
                 onClick={() => {
@@ -1219,39 +1279,49 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       ) : viewMode === 'cards' ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3 pt-0.5">
-          {visibleProducts.map((prod) => (
-            <InventoryProductCard
-              key={prod.id}
-              product={prod}
-              displayName={getProductDisplayName(prod)}
-              sellingPrice={getEffectiveSellingPrice(prod)}
-              hasExpiringSoon={expiringProductIds.has(prod.id)}
-              isFlashing={flashingProductId === prod.id}
-              onOpenDetail={handleOpenDetail}
-              onPreviewImage={setPreviewImageProduct}
-              onEditProduct={canEditStock ? onEditProduct : undefined}
-              onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
-              canEditStock={canEditStock}
-            />
-          ))}
+          {visibleProducts.map((prod) => {
+            const isOwnProduct = products.some((p) => p.id === prod.id);
+            return (
+              <InventoryProductCard
+                key={prod.id}
+                product={prod}
+                displayName={getProductDisplayName(prod)}
+                sellingPrice={getEffectiveSellingPrice(prod)}
+                hasExpiringSoon={expiringProductIds.has(prod.id)}
+                isFlashing={flashingProductId === prod.id}
+                onOpenDetail={handleOpenDetail}
+                onPreviewImage={setPreviewImageProduct}
+                onEditProduct={canEditStock ? onEditProduct : undefined}
+                onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+                canEditStock={canEditStock}
+                regionBadge={getRegionBadge(prod)}
+                onReportProduct={isOwnProduct ? undefined : handleReportProduct}
+              />
+            );
+          })}
         </div>
       ) : viewMode === 'list' ? (
         <div className="space-y-2 pt-0.5">
-          {visibleProducts.map((prod) => (
-            <InventoryListRow
-              key={prod.id}
-              product={prod}
-              displayName={getProductDisplayName(prod)}
-              sellingPrice={getEffectiveSellingPrice(prod)}
-              hasExpiringSoon={expiringProductIds.has(prod.id)}
-              isFlashing={flashingProductId === prod.id}
-              onOpenDetail={handleOpenDetail}
-              onPreviewImage={setPreviewImageProduct}
-              onEditProduct={canEditStock ? onEditProduct : undefined}
-              onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
-              canEditStock={canEditStock}
-            />
-          ))}
+          {visibleProducts.map((prod) => {
+            const isOwnProduct = products.some((p) => p.id === prod.id);
+            return (
+              <InventoryListRow
+                key={prod.id}
+                product={prod}
+                displayName={getProductDisplayName(prod)}
+                sellingPrice={getEffectiveSellingPrice(prod)}
+                hasExpiringSoon={expiringProductIds.has(prod.id)}
+                isFlashing={flashingProductId === prod.id}
+                onOpenDetail={handleOpenDetail}
+                onPreviewImage={setPreviewImageProduct}
+                onEditProduct={canEditStock ? onEditProduct : undefined}
+                onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+                canEditStock={canEditStock}
+                regionBadge={getRegionBadge(prod)}
+                onReportProduct={isOwnProduct ? undefined : handleReportProduct}
+              />
+            );
+          })}
         </div>
       ) : (
         <div className="bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/90 dark:border-[#24352F] shadow-2xs overflow-hidden">
@@ -1467,7 +1537,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         language={language}
         onClose={() => setDetailSheetState(null)}
         onConfirmAdjust={handleConfirmStockAdjust}
-        onOpenFullStockIn={(prod) => setSelectedProductForStockIn(prod)}
+        onOpenFullStockIn={(prod) => { void openStockInForProduct(prod); }}
         onOpenBatches={(prod) => setSelectedProductForBatches(prod)}
         onEdit={canEditStock ? onEditProduct : undefined}
         onDelete={canEditStock ? handleDeleteProduct : undefined}
@@ -1549,7 +1619,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         isOpen={showBarcodeScanner}
         onClose={() => setShowBarcodeScanner(false)}
         mode="lookup"
-        onProductSelected={(prod) => setSelectedProductForStockIn(prod)}
+        onProductSelected={(prod) => { void openStockInForProduct(prod); }}
         onBarcodeScanned={(code) => setSearchQuery(code)}
         onBarcodeNotFound={(code) => {
           setSearchQuery(code);

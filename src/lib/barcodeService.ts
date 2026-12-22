@@ -25,6 +25,60 @@ export interface BarcodeSearchResult {
 }
 
 /**
+ * PHASE 110 — a STATE catalogue search result enriched with non-identifying
+ * availability metadata. The server NEVER returns another state's products, so
+ * `regionScope` is scoped to the caller's own business state only:
+ *   own_store / same_city / same_district / same_state.
+ * `same_country` / `global` are retained as legacy union members ONLY for
+ * backward compatibility with cached payloads; they are never produced by the
+ * Phase 110 RPCs (world-wide / country-wide fallback removed).
+ */
+export interface GlobalCatalogueProduct extends Product {
+  regionScope?: 'own_store' | 'same_city' | 'same_district' | 'same_state' | 'same_country' | 'global';
+  matchRank?: number;
+  contributionCount?: number;
+  contributionCountry?: string;
+  contributionState?: string;
+  contributionCity?: string;
+}
+
+/**
+ * PHASE 107 / 110 — client-side mirror of public.fn_is_publishable_barcode():
+ * only valid GS1 numeric barcodes (EAN-8/UPC-12/EAN-13/GTIN-14 with a correct
+ * check digit) or genuine alphanumeric manufacturer codes may be published to the
+ * shared STATE catalogue. Store-generated internal / variable-weight barcodes
+ * (GS1 prefix '2') are rejected so they are NEVER published to the catalogue.
+ */
+export function isPublishableBarcode(rawBarcode: string): boolean {
+  const code = (rawBarcode || '').trim().toUpperCase();
+  if (!code) return false;
+
+  if (/^\d+$/.test(code)) {
+    if (![8, 12, 13, 14].includes(code.length)) return false;
+    // GS1 restricted-distribution / variable-weight / internal prefixes
+    if (code.startsWith('2') || code.startsWith('02') || code.startsWith('20') || code.startsWith('22')) {
+      return false;
+    }
+    let sum = 0;
+    const len = code.length;
+    for (let i = 0; i < len - 1; i++) {
+      const digit = parseInt(code[i], 10);
+      const dist = len - (i + 1); // distance from the check digit
+      sum += dist % 2 === 1 ? digit * 3 : digit * 1;
+    }
+    const check = (10 - (sum % 10)) % 10;
+    return check === parseInt(code[len - 1], 10);
+  }
+
+  if (/^[A-Z0-9\-_]{6,32}$/.test(code)) {
+    if (/^(INT|STORE|LOCAL|SKU|POS|TEMP|TEST)[-_]?\d+$/.test(code)) return false;
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Generate variations of a barcode to handle leading zero differences
  * e.g., '890610501822' -> ['890610501822', '0890610501822']
  */
@@ -53,7 +107,8 @@ export function getBarcodeCandidates(rawBarcode: string): string[] {
 
 /**
  * Lookup product across all barcode tables in Supabase
- * PHASE 102: Prioritizes Global Shared Catalogue for cross-account product discovery
+ * PHASE 102 / 110: Prioritizes the caller's STATE Shared Catalogue (own state) for
+ * in-state product discovery; world-wide / cross-state fallback is removed.
  */
 export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<BarcodeSearchResult> {
   const clean = rawBarcode.trim();
@@ -64,19 +119,22 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
   const candidates = getBarcodeCandidates(clean);
 
   // ============================================================================
-  // PHASE 102 — UNIFIED GLOBAL CATALOGUE LOOKUP (PRIORITY #1)
+  // PHASE 102 / 110 — UNIFIED STATE CATALOGUE LOOKUP (PRIORITY #1)
   // ============================================================================
-  // This RPC function searches BOTH tenant inventory AND global catalogue
-  // in the correct priority order while respecting RLS policies:
+  // This RPC function searches BOTH tenant inventory AND the caller's STATE
+  // catalogue in the correct priority order while respecting RLS policies:
   // 1. Tenant's product_barcodes (own inventory)
   // 2. Tenant's products table (own inventory)
-  // 3. Global catalogue_product_barcodes (shared approved products)
-  // 4. Global catalogue_products (shared approved products)
+  // 3. catalogue_product_barcodes approved for the caller's state
+  // 4. catalogue_products approved for the caller's state
+  //
+  // PHASE 110 — world-wide / country-wide / cross-state fallback is REMOVED.
+  // A state's products are never visible to another state's businesses.
   //
   // Benefits:
   // - Single database round-trip instead of multiple fallback queries
-  // - Automatic RLS enforcement (authenticated users see only approved catalogue)
-  // - Cross-account product discovery (new accounts can find manufacturer barcodes)
+  // - Automatic RLS enforcement (authenticated users see only their state's approved catalogue)
+  // - In-state product discovery (new accounts can find manufacturer barcodes)
   // - Preserves tenant isolation (own inventory checked first)
   // ============================================================================
   try {
@@ -91,7 +149,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     if (!lookupErr && lookupData && lookupData.length > 0) {
       const row = lookupData[0];
       
-      // Determine if result came from tenant inventory or global catalogue
+      // Determine if result came from tenant inventory or the state catalogue
       const isFromCatalogue = row.source === 'catalogue' || row.source === 'catalogue_barcode';
       const isTenantInventory = row.source === 'product_barcodes' || row.source === 'products';
       
@@ -332,4 +390,170 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     source: 'local',
     validation: validateBarcode(clean)
   };
+}
+
+/**
+ * PHASE 110 — STATE product search across own store + the SHARED STATE catalogue.
+ * Priority 1: own-store products. Priority 2: approved shared products belonging
+ * to the SAME country + state as the active business workspace. World-wide,
+ * country-wide and cross-state fallback have been REMOVED server-side, and the
+ * authorized state is derived from the authenticated business workspace (never
+ * from client-supplied country/state/store). District / city only influence the
+ * ordering WITHIN the authorized state. Server-side pagination via offset.
+ * Other states' and other stores' business data are never returned.
+ */
+export async function searchGlobalProducts(
+  query: string,
+  storeId?: string,
+  limit = 30,
+  offset = 0
+): Promise<GlobalCatalogueProduct[]> {
+  const q = query.trim();
+  if (!supabase || q.length < 2) return [];
+
+  const mapRows = (rows: Array<Record<string, unknown>>): GlobalCatalogueProduct[] =>
+    rows.map((row) => ({
+      id: String(row.product_id),
+      name: String(row.product_name),
+      category: (row.category as ProductCategory) || 'Bakery & Extras',
+      unit: (row.unit as ProductUnit) || 'Piece',
+      brand: (row.brand as string) || undefined,
+      purchase_price: Number(row.purchase_price || 0),
+      selling_price: Number(row.selling_price || 0),
+      stock_quantity: Number(row.stock_quantity || 0),
+      min_stock_alert: Number(row.min_stock_alert || 5),
+      shelf_life_days: Number(row.shelf_life_days || 7),
+      barcode: (row.barcode as string) || undefined,
+      image_url: (row.image_url as string) || undefined,
+      is_active: (row.is_active as boolean) ?? true,
+      created_at: (row.created_at as string) || new Date().toISOString(),
+      regionScope: (row.region_scope as GlobalCatalogueProduct['regionScope']) || undefined,
+      matchRank: row.match_rank != null ? Number(row.match_rank) : undefined,
+      contributionCount: row.contribution_count != null ? Number(row.contribution_count) : undefined,
+      contributionCountry: (row.contribution_country as string) || undefined,
+      contributionState: (row.contribution_state as string) || undefined,
+      contributionCity: (row.contribution_city as string) || undefined
+    }));
+
+  // PHASE 107 — location-aware search (server-side ranked + paginated)
+  try {
+    const { data, error } = await supabase.rpc('fn_search_global_products_v2', {
+      p_query: q,
+      p_store_id: storeId ?? null,
+      p_limit: limit,
+      p_offset: offset
+    });
+    if (!error && data) {
+      return mapRows(data as Array<Record<string, unknown>>);
+    }
+  } catch (err) {
+    console.warn('[BarcodeService] fn_search_global_products_v2 error, falling back:', err);
+  }
+
+  // Fallback — Phase 103/104 RPC (no region metadata)
+  try {
+    const { data, error } = await supabase.rpc('fn_search_global_products', {
+      p_query: q,
+      p_store_id: storeId ?? null,
+      p_limit: limit
+    });
+    if (error || !data) return [];
+    return mapRows(data as Array<Record<string, unknown>>);
+  } catch (err) {
+    console.warn('[BarcodeService] fn_search_global_products error:', err);
+    return [];
+  }
+}
+
+/**
+ * PHASE 107 — record the authenticated store's registered business location
+ * against a catalogue product (server resolves the store & its location; no
+ * client location/identity is trusted). Idempotent; reuses the same catalogue id.
+ * Best-effort: returns null on failure and never throws.
+ */
+export async function recordCatalogueContribution(input: {
+  catalogueProductId?: string;
+  barcode?: string;
+  unit?: string;
+  packSize?: string;
+  subcategory?: string;
+  barcodeType?: string;
+}): Promise<{ recorded: boolean; regionScope?: string; contributionCount?: number } | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('fn_record_catalogue_contribution', {
+      p_catalogue_product_id: input.catalogueProductId || null,
+      p_barcode: input.barcode?.trim() || null,
+      p_unit: input.unit || null,
+      p_pack_size: input.packSize || null,
+      p_subcategory: input.subcategory || null,
+      p_barcode_type: input.barcodeType || null
+    });
+    if (error || !data) return null;
+    const row = (Array.isArray(data) ? data[0] : data) as {
+      recorded?: boolean;
+      region_scope?: string;
+      contribution_count?: number;
+    } | null;
+    return {
+      recorded: !!row?.recorded,
+      regionScope: row?.region_scope,
+      contributionCount: row?.contribution_count != null ? Number(row.contribution_count) : undefined
+    };
+  } catch (err) {
+    console.warn('[BarcodeService] fn_record_catalogue_contribution error:', err);
+    return null;
+  }
+}
+
+/**
+ * PHASE 107 — "Report Incorrect Product". Records a report for super-admin
+ * moderation. Best-effort: returns false on failure and never throws.
+ */
+export async function reportIncorrectCatalogueProduct(input: {
+  catalogueProductId?: string;
+  barcode?: string;
+  reason: string;
+  details?: string;
+}): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.rpc('fn_report_incorrect_product', {
+      p_catalogue_product_id: input.catalogueProductId || null,
+      p_barcode: input.barcode?.trim() || null,
+      p_reason: input.reason || null,
+      p_details: input.details?.trim() || null
+    });
+    return !error;
+  } catch (err) {
+    console.warn('[BarcodeService] fn_report_incorrect_product error:', err);
+    return false;
+  }
+}
+
+/**
+ * PHASE 110 — state catalogue cache namespace.
+ * All client-side state-catalogue artifacts MUST be namespaced so that results
+ * for Business A (e.g. Maharashtra) can never be shown for Business B (e.g.
+ * Gujarat) after a workspace switch. `clearStateCatalogueCache()` is invoked on
+ * every workspace switch (see WorkspaceContext.switchWorkspace) to guarantee no
+ * cross-state leakage through cached search results or offline storage.
+ */
+export const STATE_CATALOGUE_CACHE_PREFIX = 'ydo_state_catalogue_cache';
+/** Phase 107 legacy un-namespaced keys, removed on switch. */
+const LEGACY_STATE_CATALOGUE_KEYS = ['ydo_pending_catalogue_publishes'];
+
+export function clearStateCatalogueCache(): void {
+  try {
+    const toRemove: string[] = [...LEGACY_STATE_CATALOGUE_KEYS];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(STATE_CATALOGUE_CACHE_PREFIX)) {
+        toRemove.push(key);
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* storage unavailable — ignore */
+  }
 }

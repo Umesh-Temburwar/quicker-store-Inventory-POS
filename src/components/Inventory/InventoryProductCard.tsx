@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Minus, Pencil, Trash2, MoreVertical, Layers } from 'lucide-react';
+import { Plus, Minus, Pencil, Trash2, MoreVertical, Layers, Flag } from 'lucide-react';
 import { Product } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
 import { ProductImage } from '../Common/ProductImage';
@@ -16,6 +16,10 @@ export interface InventoryCardItemProps {
   onEditProduct?: (product: Product) => void;
   onDeleteProduct?: (product: Product) => void;
   canEditStock?: boolean;
+  /** PHASE 107 — non-identifying regional availability label for catalogue items. */
+  regionBadge?: string;
+  /** PHASE 107 — report an incorrect catalogue product. */
+  onReportProduct?: (product: Product) => void;
 }
 
 const getStockStatus = (product: Product): 'out' | 'low' | 'in' => {
@@ -48,7 +52,9 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
     onPreviewImage,
     onEditProduct,
     onDeleteProduct,
-    canEditStock = true
+    canEditStock = true,
+    regionBadge,
+    onReportProduct
   }) => {
     const { tr } = useLanguage();
     const status = getStockStatus(product);
@@ -106,7 +112,7 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
             />
 
             {/* Menu Popover Container */}
-            {(canEditStock || onEditProduct || onDeleteProduct) && (
+            {(canEditStock || onEditProduct || onDeleteProduct || onReportProduct) && (
             <div className="relative" ref={menuRef} onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
@@ -162,6 +168,19 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
                       <span>Delete</span>
                     </button>
                   )}
+                  {onReportProduct && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMenu(false);
+                        onReportProduct(product);
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-amber-700 dark:text-amber-400 font-medium cursor-pointer border-t border-slate-100 dark:border-[#24352F]"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      <span>Report Incorrect Product</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -210,6 +229,13 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
           <p className="text-xs text-slate-500 dark:text-[#8FA69C] truncate leading-tight mt-0.5">
             {product.category}
           </p>
+          {/* PHASE 110 — non-identifying STATE catalogue availability label */}
+          {regionBadge && (
+            <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[9px] font-bold leading-tight">
+              <Flag className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate">{regionBadge}</span>
+            </span>
+          )}
         </div>
 
         {/* Row: Stock on Left (bold, colored by status) and Price on Right */}
@@ -297,7 +323,9 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
     onPreviewImage,
     onEditProduct,
     onDeleteProduct,
-    canEditStock = true
+    canEditStock = true,
+    regionBadge,
+    onReportProduct
   }) => {
     const status = getStockStatus(product);
     const isOut = status === 'out';
@@ -356,6 +384,13 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
           <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">
             {product.category}
           </p>
+          {/* PHASE 110 — non-identifying STATE catalogue availability label */}
+          {regionBadge && (
+            <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[9px] font-bold leading-tight">
+              <Flag className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate">{regionBadge}</span>
+            </span>
+          )}
           <div className="mt-0.5 flex items-baseline gap-2.5">
             <span
               className={`text-[15px] font-bold tabular-nums ${
@@ -407,6 +442,21 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
               className="w-10 h-11 rounded-xl border border-slate-200 dark:border-[#2C4139] bg-slate-50 dark:bg-[#1A2A25] text-slate-600 dark:text-[#C4D6CE] hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 active:scale-[0.97] flex items-center justify-center transition cursor-pointer"
             >
               <Pencil className="w-4 h-4" />
+            </button>
+          )}
+          {/* PHASE 107 — report an incorrect catalogue product for moderation */}
+          {onReportProduct && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReportProduct(product);
+              }}
+              aria-label={`Report incorrect product ${displayName}`}
+              title="Report Incorrect Product"
+              className="w-10 h-11 rounded-xl border border-slate-200 dark:border-[#2C4139] bg-slate-50 dark:bg-[#1A2A25] text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:border-amber-300 active:scale-[0.97] flex items-center justify-center transition cursor-pointer"
+            >
+              <Flag className="w-4 h-4" />
             </button>
           )}
           {canEditStock && (

@@ -66,7 +66,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   initialProduct,
   forceRegisterNew = false,
 }) => {
-  const { products, addProduct, addBatch } = useStore();
+  const { products, addProduct, addBatch, publishProductToCatalogue } = useStore();
   const { language, tr, getProductDisplayName } = useLanguage();
 
   // Step 1: Scan | Step 2: Register New (if not found) | Step 3: Enter Stock Details | Step 4: Confirm Summary | Step 5: Success
@@ -114,6 +114,8 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const [newProdUnit, setNewProdUnit] = useState<ProductUnit>('Piece');
   const [newProdPackSize, setNewProdPackSize] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
+  /** PHASE 110 — outcome of publishing this barcode to the shared STATE catalogue. */
+  const [cataloguePublishStatus, setCataloguePublishStatus] = useState<'idle' | 'published' | 'queued'>('idle');
 
   const handleNewProdNameChange = (val: string) => {
     setNewProdName(val);
@@ -272,6 +274,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setCameraError(null);
     setIsSubmitting(false);
     setIsRegistering(false);
+    setCataloguePublishStatus('idle');
   };
 
   const stopCamera = () => {
@@ -819,6 +822,23 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         } catch (bcErr) {
           console.warn('[BarcodeStockIn] product_barcodes upsert:', bcErr);
         }
+      }
+
+      // 2.5 PHASE 107 / 110 — publish this unknown barcode to the SHARED STATE catalogue
+      //     so authorized businesses in the SAME state can later scan/search it.
+      //     `publishProductToCatalogue` retries automatically and queues failures
+      //     for later retry (never blocks).
+      try {
+        const pubRes = await publishProductToCatalogue({
+          barcode: cleanBc,
+          productName: cleanName,
+          brand: newProdBrand.trim() || undefined,
+          category: newProdCategory || undefined
+        });
+        setCataloguePublishStatus(pubRes.published ? 'published' : 'queued');
+      } catch (pubErr) {
+        console.warn('[BarcodeStockIn] publish to catalogue failed:', pubErr);
+        setCataloguePublishStatus('queued');
       }
 
       // 3. If quantity > 0, create batch
@@ -1397,6 +1417,30 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
               <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-block text-left text-xs space-y-1 font-mono">
                 <div>{tr('Product:', 'उत्पाद:', 'उत्पादन:')} <strong className="text-slate-900 dark:text-white text-sm">{lastStockInResult.productName}</strong></div>
                 <div>{tr('Barcode:', 'बारकोड:', 'बारकोड:')} <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{lastStockInResult.barcode}</strong></div>
+              </div>
+
+              {/* PHASE 107 / 110 — state catalogue publish status */}
+              <div
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold ${
+                  cataloguePublishStatus === 'queued'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                    : 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {cataloguePublishStatus === 'queued'
+                    ? tr(
+                        'Available in your State Catalogue (publish will retry automatically)',
+                        'आपके राज्य कैटलॉग में उपलब्ध (प्रकाशन स्वतः पुनः प्रयास करेगा)',
+                        'तुमच्या राज्य कॅटलॉगमध्ये उपलब्ध (प्रकाशन स्वयंचलितपणे पुन्हा प्रयत्न करेल)'
+                      )
+                    : tr(
+                        'Available in your State Catalogue',
+                        'आपके राज्य कैटलॉग में उपलब्ध',
+                        'तुमच्या राज्य कॅटलॉगमध्ये उपलब्ध'
+                      )}
+                </span>
               </div>
 
               <div className="flex justify-center gap-3 pt-3">

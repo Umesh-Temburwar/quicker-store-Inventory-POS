@@ -26,6 +26,7 @@ import {
 import { fetchActiveStoreProfile, clearCachedActiveStoreProfile } from '../services/storeProfileService';
 import { clearCategoriesCache } from '../services/categoryService';
 import { clearBannersCache } from '../services/bannerService';
+import { clearStateCatalogueCache } from '../lib/barcodeService';
 import type {
   OnboardingDraftRecord,
   OnboardingPayload,
@@ -236,6 +237,9 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         clearCachedActiveStoreProfile();
         clearCategoriesCache();
         clearBannersCache();
+        // PHASE 110 — drop any state-catalogue cache so no cross-state results
+        // can survive a switch from e.g. Maharashtra to Gujarat.
+        clearStateCatalogueCache();
         try {
           [
             'yd_products',

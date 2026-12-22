@@ -42,6 +42,7 @@ export const getEffectiveUserAccess = (
         pos: true,
         inventory_view: true,
         inventory_edit: true,
+        online_orders: true,
         khata: true,
         expenses: true,
         reports: true,

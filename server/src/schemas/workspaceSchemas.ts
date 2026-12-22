@@ -31,18 +31,39 @@ export const selectedCategorySchema = z.object({
   key: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(120),
   parentKey: z.string().trim().max(80).optional().nullable(),
+  subcategory: z.string().trim().max(120).optional().nullable(),
   isCustom: z.boolean().optional().default(false),
 });
 
 export const businessLocationSchema = z.object({
   country: z.string().trim().min(1).max(80).default('India'),
+  countryCode: z.string().trim().max(8).optional().default(''),
   state: z.string().trim().max(100).optional().default(''),
   district: z.string().trim().max(100).optional().default(''),
+  taluka: z.string().trim().max(100).optional().default(''),
   city: z.string().trim().max(100).optional().default(''),
   pincode: z.string().trim().max(20).optional().default(''),
   address: z.string().trim().max(400).optional().default(''),
   addressLine2: z.string().trim().max(240).optional().default(''),
   landmark: z.string().trim().max(180).optional().default(''),
+  latitude: z.string().trim().max(24).optional().default(''),
+  longitude: z.string().trim().max(24).optional().default(''),
+});
+
+export const ownerInfoSchema = z.object({
+  fullName: z.string().trim().min(2, 'Owner full name must be at least 2 characters').max(160),
+  mobile: z.string().trim().min(6, 'Valid owner mobile required').max(20),
+  mobileCountryCode: z.string().trim().max(8).optional().default('+91'),
+  email: z.string().trim().email('Invalid owner email').or(z.literal('')).optional().default(''),
+  preferredLanguage: z.enum(['en', 'hi', 'mr']).default('en'),
+});
+
+export const activationConsentSchema = z.object({
+  catalogueEnabled: z.boolean().default(true),
+  productContributionConsent: z.boolean().default(false),
+  regionalContributionConsent: z.boolean().default(false),
+  termsAccepted: z.boolean().default(false),
+  privacyAccepted: z.boolean().default(false),
 });
 
 export const taxConfigSchema = z
@@ -64,6 +85,7 @@ export const createWorkspaceSchema = z.object({
   idempotencyKey: z.string().trim().min(6).max(160),
   draftId: z.string().uuid().optional().nullable(),
   payload: z.object({
+    owner: ownerInfoSchema.optional(),
     businessName: z.string().trim().min(2, 'Business name must be at least 2 characters').max(200),
     legalBusinessName: z.string().trim().max(220).optional().default(''),
     businessCode: z.string().trim().max(40).optional().default(''),
@@ -82,7 +104,20 @@ export const createWorkspaceSchema = z.object({
     primaryBusinessTypeLabel: z.string().trim().max(120).optional().default(''),
     customBusinessType: z.string().trim().max(120).optional().default(''),
     selectedCategories: z.array(selectedCategorySchema).min(1, 'Select at least one product category').max(120),
-    location: businessLocationSchema.default({ country: 'India', state: '', district: '', city: '', pincode: '', address: '', addressLine2: '', landmark: '' }),
+    location: businessLocationSchema.default({
+      country: 'India',
+      countryCode: '',
+      state: '',
+      district: '',
+      taluka: '',
+      city: '',
+      pincode: '',
+      address: '',
+      addressLine2: '',
+      landmark: '',
+      latitude: '',
+      longitude: '',
+    }),
     tax: taxConfigSchema.default({ gstRegistered: false, gstin: '', registeredBusinessName: '', pricingMode: 'inclusive' }),
     inventoryModules: z.record(z.boolean()).optional().default({}),
     businessModules: z.record(z.boolean()).optional().default({}),
@@ -92,6 +127,7 @@ export const createWorkspaceSchema = z.object({
     defaultBranchName: z.string().trim().max(150).optional().default(''),
     counters: z.array(z.string().trim().min(1).max(100)).max(20).optional().default([]),
     planId: z.string().trim().max(40).optional().default('free'),
+    activation: activationConsentSchema.optional(),
   }),
 });
 
@@ -102,8 +138,8 @@ export const switchWorkspaceSchema = z.object({
 
 export const saveDraftSchema = z.object({
   draftId: z.string().uuid().optional().nullable(),
-  currentStep: z.number().int().min(1).max(7),
-  completedSteps: z.array(z.number().int().min(1).max(7)).max(7).default([]),
+  currentStep: z.number().int().min(1).max(9),
+  completedSteps: z.array(z.number().int().min(1).max(9)).max(9).default([]),
   idempotencyKey: z.string().trim().max(160).optional().nullable(),
   payload: z.record(z.unknown()).default({}),
 });

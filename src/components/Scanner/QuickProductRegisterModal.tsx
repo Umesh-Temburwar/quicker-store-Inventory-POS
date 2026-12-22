@@ -28,7 +28,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
   mode = 'pos',
   onProductCreated
 }) => {
-  const { addProduct } = useStore();
+  const { addProduct, publishProductToCatalogue } = useStore();
   const { language, tr } = useLanguage();
 
   const [name, setName] = useState('');
@@ -40,6 +40,8 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
   const [stockQuantity, setStockQuantity] = useState(mode === 'pos' ? '1' : '0');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  /** PHASE 110 — outcome of publishing this barcode to the shared STATE catalogue. */
+  const [catalogueStatus, setCatalogueStatus] = useState<'idle' | 'published' | 'queued'>('idle');
   const [isVoiceListening, setIsVoiceListening] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
       setPurchasePrice('');
       setStockQuantity(mode === 'pos' ? '1' : '0');
       setErrorMsg(null);
+      setCatalogueStatus('idle');
       setVoiceTranscript('');
       setVoiceError(null);
       setIsVoiceListening(false);
@@ -203,6 +206,22 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
       }
 
       playSuccessChime();
+
+      // 3. PHASE 107 / 110 — publish this unknown barcode to the SHARED STATE catalogue
+      //    so authorized businesses in the SAME state can later scan/search it.
+      //    `publishProductToCatalogue` retries automatically and queues failures
+      //    for later retry (never blocks).
+      try {
+        const pubRes = await publishProductToCatalogue({
+          barcode: cleanBarcode,
+          productName: trimmedName,
+          category
+        });
+        setCatalogueStatus(pubRes.published ? 'published' : 'queued');
+      } catch (pubErr) {
+        console.warn('[QuickRegister] publish to catalogue failed:', pubErr);
+        setCatalogueStatus('queued');
+      }
 
       if (onProductCreated) {
         onProductCreated(createdProd);
@@ -403,6 +422,17 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
                 className="w-full h-9 px-2 text-center rounded-lg border border-slate-300 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
+          </div>
+
+          {/* PHASE 110 — State catalogue auto-publish + retry status */}
+          <div className="flex items-start gap-2 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 text-[11px] font-semibold">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              {'Available in your State Catalogue'}
+              {catalogueStatus === 'queued'
+                ? ' — publish is pending; it will retry automatically when you are online.'
+                : ' — this product is shared with authorized businesses in your state so they can scan & search it (stock is not affected).'}
+            </span>
           </div>
 
           {/* Footer Submit */}
