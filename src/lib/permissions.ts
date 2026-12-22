@@ -30,12 +30,30 @@ export const getEffectiveUserAccess = (
   role: UserRole,
   workerProfile: WorkerSessionProfile | null
 ): EffectiveUserAccess => {
-  const isOwnerAccount =
-    workerProfile !== null ? workerProfile.isStoreOwner : role === 'Owner';
+  const isPendingOwnerAccount = Boolean(
+    workerProfile &&
+    role === 'Owner' &&
+    !workerProfile.isStoreOwner &&
+    !workerProfile.storeId &&
+    workerProfile.staffRole.trim().toLowerCase() === 'owner'
+  );
+  const isOwnerAccount = workerProfile
+    ? workerProfile.isStoreOwner || isPendingOwnerAccount
+    : role === 'Owner';
   const isWorkerAccount = !isOwnerAccount;
-  const hasOwnerUiAccess = isOwnerAccount && role === 'Owner';
+  const hasOwnerUiAccess = role === 'Owner' && (!workerProfile || workerProfile.isStoreOwner);
 
-  const permissions: WorkerPermissions = workerProfile
+  const permissions: WorkerPermissions = isPendingOwnerAccount
+    ? {
+        pos: false,
+        inventory_view: false,
+        inventory_edit: false,
+        online_orders: false,
+        khata: false,
+        expenses: false,
+        reports: false,
+      }
+    : workerProfile
     ? workerProfile.permissions
     : isOwnerAccount
     ? {

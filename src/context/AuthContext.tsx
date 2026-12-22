@@ -194,15 +194,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let resolvedDbRole = isLegacyAdmin ? 'Admin' : metaRole || 'Owner';
     let isOwner =
       !isLegacyAdmin &&
-      (resolvedDbRole.toLowerCase() === 'owner' ||
-        resolvedDbRole.toLowerCase() === 'store_admin' ||
-        !metaStoreId);
+      Boolean(metaStoreId) &&
+      ['owner', 'store_admin'].includes(resolvedDbRole.trim().toLowerCase());
     let resolvedStoreId: string | null = metaStoreId;
     let resolvedUsername = typeof meta.username === 'string' ? meta.username : null;
     let resolvedWorkerCode = typeof meta.worker_code === 'string' ? meta.worker_code : null;
     let resolvedCounterName: string | null = null;
     let resolvedSlot: 1 | 2 | null = isOwner ? null : 1;
     let resolvedPermissions = normalizePermissions(undefined, resolvedDbRole);
+    let isPendingOwnerAccount = false;
 
     if (supabase) {
       try {
@@ -271,8 +271,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           );
         }
 
+        isPendingOwnerAccount =
+          !isOwner &&
+          !isLegacyAdmin &&
+          !resolvedStoreId &&
+          resolvedDbRole.trim().toLowerCase() === 'owner';
+
         // Authoritative store_workers lookup for non-owner workers (counter_name, role, live permissions)
-        if (!isOwner) {
+        if (!isOwner && !isPendingOwnerAccount) {
           const { data: workerRow } = await supabase
             .from('store_workers')
             .select('store_id, worker_code, username, role, counter_name, permissions, is_active')
@@ -301,7 +307,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     }
 
-    const uiRole: UserRole = isOwner ? 'Owner' : 'Admin';
+    isPendingOwnerAccount =
+      !isOwner &&
+      !isLegacyAdmin &&
+      !resolvedStoreId &&
+      resolvedDbRole.trim().toLowerCase() === 'owner';
+
+    const uiRole: UserRole = isOwner || isPendingOwnerAccount ? 'Owner' : 'Admin';
     const nextSlot: 1 | 2 | null = uiRole === 'Admin' ? (resolvedSlot || 1) : null;
 
     setRoleState(uiRole);

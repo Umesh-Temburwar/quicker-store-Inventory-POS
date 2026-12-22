@@ -609,7 +609,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     ID: {workerProfile.workerCode}
                   </span>
                 )}
-                {workerProfile?.username ? (
+                {role !== 'Owner' && workerProfile?.username ? (
                   <span className="text-xs font-mono text-slate-500 dark:text-[#8FA69C] truncate">
                     @{workerProfile.username}
                   </span>
