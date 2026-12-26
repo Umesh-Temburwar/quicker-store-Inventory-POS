@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crosshair, RefreshCw } from 'lucide-react';
+import { Crosshair, RefreshCw, Sparkles } from 'lucide-react';
 import type { CameraZoomState } from '../../utils/cameraFocusUtils';
 
 interface TapFocusPoint {
@@ -16,6 +16,7 @@ interface CameraFocusOverlayControlsProps {
   onRefocus: () => void;
   onSelectZoom: (nextZoom: number) => void;
   onCycleRearLens?: () => void;
+  onNativeMlkitScan?: () => void;
 }
 
 /**
@@ -30,6 +31,7 @@ export const CameraFocusOverlayControls: React.FC<CameraFocusOverlayControlsProp
   onRefocus,
   onSelectZoom,
   onCycleRearLens,
+  onNativeMlkitScan,
 }) => {
   if (!isActive) return null;
 
@@ -78,6 +80,19 @@ export const CameraFocusOverlayControls: React.FC<CameraFocusOverlayControlsProp
             >
               <RefreshCw className="w-3 h-3 text-sky-400" />
               <span>Lens</span>
+            </button>
+          )}
+
+          {onNativeMlkitScan && (
+            <button
+              type="button"
+              onClick={onNativeMlkitScan}
+              aria-label="Launch native Google HD auto-zoom scanner"
+              title="Native Google Auto-Zoom Scanner (Best for tiny/blurry barcodes)"
+              className="h-7 px-2 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-300/40 text-[10px] font-extrabold inline-flex items-center gap-1 shadow-md cursor-pointer active:scale-95 transition"
+            >
+              <Sparkles className="w-3 h-3 text-amber-200" />
+              <span>HD Scan</span>
             </button>
           )}
         </div>

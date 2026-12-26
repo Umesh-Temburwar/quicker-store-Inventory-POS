@@ -46,7 +46,11 @@ import {
 } from '../../utils/posScannerUtils';
 import { playBeepSound, playWarningBeep, unlockAudioFeedback } from '../../utils/audioUtils';
 import { triggerHaptic } from '../../services/hapticService';
-import { requestNativeCameraPermission } from '../../services/capacitorService';
+import {
+  isNativePlatform,
+  requestNativeCameraPermission,
+  scanBarcodeWithNativeMlkit,
+} from '../../services/capacitorService';
 import type { Product, ProductBatch, SaleItem } from '../../types';
 import type { BusinessSettingsData } from '../../types/workspace';
 import { ProductImage } from '../Common/ProductImage';
@@ -735,6 +739,25 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     }
   }, [rearCameras, selectedRearDeviceId]);
 
+  const handleNativeMlkitScan = useCallback(async () => {
+    if (!isNativePlatform() || isTransitioningRef.current) return;
+    unlockAudioFeedback();
+    stopCamera('paused');
+    const result = await scanBarcodeWithNativeMlkit();
+    if (result.ok && result.barcode) {
+      await processScannedBarcode(result.barcode, { bypassReArm: true });
+    } else if (result.error && !result.cancelled) {
+      emitScanFeedback({
+        kind: 'error',
+        barcode: '',
+        message: result.error,
+      });
+    }
+    if (scanSessionActiveRef.current && !isTransitioningRef.current) {
+      void startCamera();
+    }
+  }, [emitScanFeedback, processScannedBarcode, startCamera, stopCamera]);
+
   // Scroll most recently scanned item into view cleanly
   useEffect(() => {
     if (!lastScannedProductId) return;
@@ -983,6 +1006,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
               onRefocus={handleManualRefocus}
               onSelectZoom={(z) => void handleSelectZoom(z)}
               onCycleRearLens={handleCycleRearLens}
+              onNativeMlkitScan={isNativePlatform() ? () => void handleNativeMlkitScan() : undefined}
             />
 
             {/* Top Floating Viewfinder Controls */}

@@ -22,7 +22,11 @@ import {
 } from '../../lib/barcodeService';
 import { ProductImage } from '../Common/ProductImage';
 import { QuickProductRegisterModal } from './QuickProductRegisterModal';
-import { requestNativeCameraPermission } from '../../services/capacitorService';
+import {
+  isNativePlatform,
+  requestNativeCameraPermission,
+  scanBarcodeWithNativeMlkit,
+} from '../../services/capacitorService';
 import { CameraFocusOverlayControls } from './CameraFocusOverlayControls';
 import {
   acquireBarcodeCameraStream,
@@ -414,6 +418,22 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     if (nextCam) setSelectedRearDeviceId(nextCam.deviceId);
   };
 
+  const handleNativeMlkitScan = async () => {
+    if (!isNativePlatform()) return;
+    unlockAudioFeedback();
+    stopCamera();
+    const res = await scanBarcodeWithNativeMlkit();
+    if (res.ok && res.barcode) {
+      await handleBarcodeDetected(res.barcode);
+      return;
+    }
+    if (res.error && !res.cancelled) {
+      setCameraError(res.error);
+    } else if (isOpen) {
+      void startCamera();
+    }
+  };
+
   // Trigger AI OCR Fallback for damaged/scratched barcodes
   const handleTriggerOcr = async () => {
     unlockAudioFeedback();
@@ -644,6 +664,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             onRefocus={handleManualRefocus}
             onSelectZoom={(z) => void handleSelectZoom(z)}
             onCycleRearLens={handleCycleRearLens}
+            onNativeMlkitScan={isNativePlatform() ? () => void handleNativeMlkitScan() : undefined}
           />
 
           {/* Floating Camera Controls: Torch & Camera Switch Only */}

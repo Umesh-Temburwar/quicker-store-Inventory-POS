@@ -7,6 +7,7 @@ import { Network } from '@capacitor/network';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Camera } from '@capacitor/camera';
+import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 
 export const isNativePlatform = (): boolean => {
   return Capacitor.isNativePlatform();
@@ -57,6 +58,91 @@ export const requestNativeCameraPermission = async (): Promise<boolean> => {
   } catch (err) {
     console.warn('Native camera permission request failed:', err);
     return true; // Fallback to web permissions
+  }
+};
+
+export interface NativeMlkitScanOutcome {
+  ok: boolean;
+  barcode?: string;
+  cancelled?: boolean;
+  error?: string;
+}
+
+const RETAIL_MLKIT_FORMATS: BarcodeFormat[] = [
+  BarcodeFormat.Ean13,
+  BarcodeFormat.Ean8,
+  BarcodeFormat.UpcA,
+  BarcodeFormat.UpcE,
+  BarcodeFormat.Code128,
+  BarcodeFormat.Code39,
+  BarcodeFormat.Code93,
+  BarcodeFormat.Itf,
+  BarcodeFormat.Codabar,
+  BarcodeFormat.QrCode,
+  BarcodeFormat.DataMatrix,
+];
+
+/**
+ * Checks whether Google Play Services MLKit native barcode scanning is supported
+ * on the current Capacitor native device.
+ */
+export const isNativeMlkitAvailable = async (): Promise<boolean> => {
+  if (!isNativePlatform()) return false;
+  try {
+    const res = await BarcodeScanner.isSupported();
+    return Boolean(res?.supported);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Launches the native Play-Store-grade CameraX + MLKit Code Scanner with Auto-Zoom
+ * and Auto-Focus enabled (`autoZoom: true`). Falls back cleanly if cancelled or unsupported.
+ */
+export const scanBarcodeWithNativeMlkit = async (): Promise<NativeMlkitScanOutcome> => {
+  if (!isNativePlatform()) {
+    return { ok: false, error: 'Native MLKit scanner is only available on Android/iOS builds.' };
+  }
+
+  try {
+    const supportedRes = await BarcodeScanner.isSupported();
+    if (!supportedRes?.supported) {
+      return { ok: false, error: 'Hardware camera barcode scanning is unavailable on this device.' };
+    }
+
+    if (Capacitor.getPlatform() === 'android') {
+      try {
+        const modRes = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+        if (!modRes?.available) {
+          await BarcodeScanner.installGoogleBarcodeScannerModule();
+          return {
+            ok: false,
+            error: 'Downloading Google Barcode Scanner module. Please retry in a few seconds.',
+          };
+        }
+      } catch {
+        // Proceed cleanly to scan() if availability check isn't supported
+      }
+    }
+
+    const res = await BarcodeScanner.scan({
+      formats: RETAIL_MLKIT_FORMATS,
+      autoZoom: true,
+    });
+
+    const first = res?.barcodes?.[0];
+    const value = (first?.rawValue || first?.displayValue || '').trim();
+    if (!value) {
+      return { ok: false, cancelled: true };
+    }
+    return { ok: true, barcode: value };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err || 'Native scan failed');
+    if (/cancel/i.test(msg)) {
+      return { ok: false, cancelled: true };
+    }
+    return { ok: false, error: msg };
   }
 };
 
