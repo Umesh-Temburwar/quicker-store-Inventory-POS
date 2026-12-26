@@ -539,10 +539,25 @@ export const createBusinessWorkspace = async (
   error?: string;
 }> => {
   const uuidDraftId = draftId && !draftId.startsWith('local-') ? draftId : null;
+  const rawCountry = (payload.location?.country || '').trim();
+  const rawCc = (payload.location?.countryCode || '').trim().toUpperCase();
+  const normalizedCountryCode =
+    rawCc === '+91' || rawCc === '91' || rawCc === '0091' || rawCc === 'IND' || rawCc === 'INDIA' ||
+    (!rawCc && rawCountry.toLowerCase() === 'india')
+      ? 'IN'
+      : rawCc || 'IN';
+  const normalizedPayload: OnboardingPayload = {
+    ...payload,
+    location: {
+      ...payload.location,
+      country: rawCountry || 'India',
+      countryCode: normalizedCountryCode,
+    },
+  };
 
   if (supabase) {
     const { data, error } = await supabase.rpc('fn_create_business_workspace', {
-      p_payload: payload,
+      p_payload: normalizedPayload,
       p_idempotency_key: idempotencyKey,
       p_draft_id: uuidDraftId,
     });
@@ -571,7 +586,7 @@ export const createBusinessWorkspace = async (
   const apiRes = await callWorkspaceApi<Record<string, any>>('/', 'POST', {
     idempotencyKey,
     draftId: uuidDraftId,
-    payload,
+    payload: normalizedPayload,
   });
 
   if (apiRes.ok && apiRes.data) {
