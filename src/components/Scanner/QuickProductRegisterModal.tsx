@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useUserCategories } from '../../utils/userCategories';
 import { Product, ProductCategory, ProductUnit } from '../../types';
 import { translateProductNameSync } from '../../lib/productTranslator';
 import { validateBarcode } from '../../utils/barcodeChecksum';
@@ -30,10 +31,11 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
 }) => {
   const { addProduct, publishProductToCatalogue } = useStore();
   const { language, tr } = useLanguage();
+  const { categories: userCategories, defaultCategory, ensureCategoryIncluded } = useUserCategories();
 
   const [name, setName] = useState('');
   const [marathiName, setMarathiName] = useState('');
-  const [category, setCategory] = useState<ProductCategory>('Bakery & Extras');
+  const [category, setCategory] = useState<ProductCategory>(defaultCategory);
   const [unit, setUnit] = useState<ProductUnit>('Piece');
   const [sellingPrice, setSellingPrice] = useState('');
   const [purchasePrice, setPurchasePrice] = useState('');
@@ -55,7 +57,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
     if (isOpen) {
       setName('');
       setMarathiName('');
-      setCategory('Bakery & Extras');
+      setCategory(defaultCategory);
       setUnit('Piece');
       setSellingPrice('');
       setPurchasePrice('');
@@ -102,7 +104,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
         if (processed.englishName) {
           setName(processed.englishName);
           if (processed.marathiName) setMarathiName(processed.marathiName);
-          if (processed.detectedCategory) setCategory(processed.detectedCategory);
+          if (processed.detectedCategory) { const matched = userCategories.find((c) => c.id.toLowerCase() === processed.detectedCategory.toLowerCase()); if (matched) setCategory(matched.id); }
           if (processed.detectedUnit) setUnit(processed.detectedUnit);
         }
       },
@@ -111,7 +113,7 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
         if (processed.englishName) {
           setName(processed.englishName);
           if (processed.marathiName) setMarathiName(processed.marathiName);
-          if (processed.detectedCategory) setCategory(processed.detectedCategory);
+          if (processed.detectedCategory) { const matched = userCategories.find((c) => c.id.toLowerCase() === processed.detectedCategory.toLowerCase()); if (matched) setCategory(matched.id); }
           if (processed.detectedUnit) setUnit(processed.detectedUnit);
         }
         playSuccessChime();
@@ -331,12 +333,9 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
                 onChange={(e) => setCategory(e.target.value as ProductCategory)}
                 className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-[#24352F] bg-white dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
-                <option value="Bakery & Extras">{'Bakery & Extras'}</option>
-                <option value="Milk">{'Milk'}</option>
-                <option value="Curd & Chaas">{'Curd & Chaas'}</option>
-                <option value="Paneer & Butter">{'Paneer & Butter'}</option>
-                <option value="Ghee">{'Ghee'}</option>
-                <option value="Sweets/Mithai">{'Sweets / Mithai'}</option>
+                {ensureCategoryIncluded(category).map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
               </select>
             </div>
 
