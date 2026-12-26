@@ -4,6 +4,7 @@ import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useUnsavedChangesContext } from './Settings/hooks/useUnsavedChanges';
 import { useRealtimeStatus } from '../hooks/useRealtimeStatus';
 import { useStore } from '../context/StoreContext';
 import { canAccessView, getDefaultAllowedView, getEffectiveUserAccess, getWorkerDisplayRole } from '../lib/permissions';
@@ -54,6 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { brandTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
+  const { guardNavigation } = useUnsavedChangesContext();
   const activeStore = useActiveStoreProfile();
   const userAccess = getEffectiveUserAccess(role, workerProfile);
   const canViewOnlineOrders = canAccessView('ecommerce-orders', userAccess);
@@ -102,9 +104,17 @@ export const Navbar: React.FC<NavbarProps> = ({
       : 'Store Worker';
 
   const handleGoHome = () => {
-    setActiveView(getDefaultAllowedView(userAccess));
-    setIsProfileMenuOpen(false);
-    document.getElementById(MAIN_SCROLL_CONTAINER_ID)?.scrollTo({ top: 0, behavior: 'smooth' });
+    const target = getDefaultAllowedView(userAccess);
+    const go = () => {
+      setActiveView(target);
+      setIsProfileMenuOpen(false);
+      document.getElementById(MAIN_SCROLL_CONTAINER_ID)?.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    if (target !== activeView) {
+      guardNavigation(go);
+    } else {
+      go();
+    }
   };
 
   return (
@@ -319,8 +329,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 setIsProfileMenuOpen(false);
                                 return;
                               }
-                              void switchWorkspace(ws.store_id).then(() => {
-                                setIsProfileMenuOpen(false);
+                              guardNavigation(() => {
+                                void switchWorkspace(ws.store_id).then(() => {
+                                  setIsProfileMenuOpen(false);
+                                });
                               });
                             }}
                             className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition cursor-pointer disabled:opacity-50 ${
@@ -359,7 +371,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           role="menuitem"
                           onClick={() => {
                             setIsProfileMenuOpen(false);
-                            openWorkspacesPage();
+                            guardNavigation(() => openWorkspacesPage());
                           }}
                           className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#24352F] text-[10px] font-bold text-slate-600 dark:text-[#B3C8BF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] cursor-pointer"
                         >
@@ -428,7 +440,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     role="menuitem"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
-                      signOut();
+                      guardNavigation(() => void signOut());
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                   >

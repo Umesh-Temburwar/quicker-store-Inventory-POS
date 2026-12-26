@@ -62,7 +62,6 @@ export const ShopOnlineStoreSection: React.FC = () => {
   const [shopCityInput, setShopCityInput] = useState<string>(() => activeStore.city || '');
   const [shopStateInput, setShopStateInput] = useState<string>(() => activeStore.state || '');
   const [shopPincodeInput, setShopPincodeInput] = useState<string>(() => activeStore.pincode || '');
-  const [shopGstInput, setShopGstInput] = useState<string>(() => activeStore.gst_number || '');
   const [shopFssaiInput, setShopFssaiInput] = useState<string>(() => activeStore.fssai_number || '');
   const [shopUpiInput, setShopUpiInput] = useState<string>(() => activeStore.upi_id || '');
   const [shopFooterInput, setShopFooterInput] = useState<string>(() => activeStore.bill_footer_note || '');
@@ -82,7 +81,6 @@ export const ShopOnlineStoreSection: React.FC = () => {
     setShopCityInput(activeStore.city || '');
     setShopStateInput(activeStore.state || '');
     setShopPincodeInput(activeStore.pincode || '');
-    setShopGstInput(activeStore.gst_number || '');
     setShopFssaiInput(activeStore.fssai_number || '');
     setShopUpiInput(activeStore.upi_id || '');
     setShopFooterInput(activeStore.bill_footer_note || '');

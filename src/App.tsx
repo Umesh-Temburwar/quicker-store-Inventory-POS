@@ -8,6 +8,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { UnsavedChangesProvider, useUnsavedChangesContext } from './components/Settings/hooks/useUnsavedChanges';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
 import { LoginPage } from './components/Auth/LoginPage';
 import { BrandPreviewPage } from './components/brand/BrandPreviewPage';
@@ -68,7 +69,6 @@ const ProfitReport = React.lazy(() => import('./components/Analytics/ProfitRepor
 const DailySalesTracker = React.lazy(() => import('./components/Sales/DailySalesTracker').then(m => ({ default: m.DailySalesTracker })));
 const ReturnsTracker = React.lazy(() => import('./components/Returns/ReturnsTracker').then(m => ({ default: m.ReturnsTracker })));
 const ReturnProductModal = React.lazy(() => import('./components/Returns/ReturnProductModal').then(m => ({ default: m.ReturnProductModal })));
-const SupabaseConfigModal = React.lazy(() => import('./components/Settings/SupabaseConfigModal').then(m => ({ default: m.SupabaseConfigModal })));
 const SettingsPage = React.lazy(() => import('./components/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ChangeMasterPasscodeModal = React.lazy(() => import('./components/Settings/ChangeMasterPasscodeModal').then(m => ({ default: m.ChangeMasterPasscodeModal })));
 const ProductImageManagerModal = React.lazy(() => import('./components/Admin/ProductImageManagerModal').then(m => ({ default: m.ProductImageManagerModal })));
@@ -98,11 +98,11 @@ type WorkspaceScreen =
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
   const { role, workerProfile } = useAuth();
+  const { guardNavigation } = useUnsavedChangesContext();
   const userAccess = getEffectiveUserAccess(role, workerProfile);
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isChangePasscodeOpen, setIsChangePasscodeOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnPrefill, setReturnPrefill] = useState<{ productId?: string; invoiceNo?: string; customerName?: string; customerPhone?: string }>({});
@@ -176,13 +176,12 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
 
   // Handle hardware / browser Back button when modals or mobile drawers are open
   useEffect(() => {
-    const isAnyModalOpen = isAddProductOpen || isSettingsOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isWorkerManagerOpen || isShortcutsOpen || isUpdateModalOpen;
+    const isAnyModalOpen = isAddProductOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isWorkerManagerOpen || isShortcutsOpen || isUpdateModalOpen;
     if (isAnyModalOpen) {
       window.history.pushState({ modalOpen: true }, '');
       const handleModalPop = () => {
         if (isMobileSidebarOpen) setIsMobileSidebarOpen(false);
         if (isAddProductOpen) { setIsAddProductOpen(false); setProductToEdit(null); }
-        if (isSettingsOpen) setIsSettingsOpen(false);
         if (isChangePasscodeOpen) setIsChangePasscodeOpen(false);
         if (isReturnModalOpen) setIsReturnModalOpen(false);
         if (isAppDownloadOpen) setIsAppDownloadOpen(false);
@@ -196,7 +195,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         window.removeEventListener('popstate', handleModalPop);
       };
     }
-  }, [isAddProductOpen, isSettingsOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isWorkerManagerOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
+  }, [isAddProductOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isWorkerManagerOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
 
   // Capacitor Android Hardware Back-Button Management & Accidental Exit Prevention
   const lastBackPressTimeRef = useRef<number>(0);
@@ -298,10 +297,6 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         setIsWorkerManagerOpen(false);
         return;
       }
-      if (isSettingsOpen) {
-        setIsSettingsOpen(false);
-        return;
-      }
       if (isChangePasscodeOpen) {
         setIsChangePasscodeOpen(false);
         return;
@@ -330,7 +325,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
       // 4. If on any secondary view, navigate back to the user's default allowed view
       const defaultView = getDefaultAllowedView(userAccess);
       if (activeView !== defaultView) {
-        setActiveView(defaultView);
+        guardNavigation(() => setActiveView(defaultView));
         return;
       }
 
@@ -358,11 +353,11 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
     isReturnModalOpen,
     isPhotoDatabaseOpen,
     isWorkerManagerOpen,
-    isSettingsOpen,
     isChangePasscodeOpen,
     isAppDownloadOpen,
     isShortcutsOpen,
     userAccess,
+    guardNavigation,
   ]);
 
   const handleEditProduct = (prod: Product) => {
@@ -570,16 +565,6 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         }}
         productToEdit={productToEdit}
       />
-
-      <Suspense fallback={null}>
-        {isSettingsOpen && (
-          <SupabaseConfigModal
-            isOpen={isSettingsOpen}
-            onClose={() => setIsSettingsOpen(false)}
-            onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
-          />
-        )}
-      </Suspense>
 
       <Suspense fallback={null}>
         {isChangePasscodeOpen && (
@@ -954,7 +939,9 @@ export function App() {
           <SubscriptionProvider>
             <WorkspaceProvider>
               <StoreProvider>
-                <AppRoot />
+                <UnsavedChangesProvider>
+                  <AppRoot />
+                </UnsavedChangesProvider>
               </StoreProvider>
             </WorkspaceProvider>
           </SubscriptionProvider>

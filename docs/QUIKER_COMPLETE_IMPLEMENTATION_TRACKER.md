@@ -1,0 +1,29 @@
+# Quiker ERP — Complete Implementation Tracker (Phases 1–15)
+
+Branch: `feat/quiker-multi-business-onboarding`  
+Pre-Run Checkpoint: `d147a57` (`checkpoint: before Phases 6-15 autonomous run (Phase 5 complete)`)
+
+| Phase | Scope | Status | Verification | Notes |
+|---|---|---|---|---|
+| Phase 1 | Architecture audit, mismatches, parity table, folder plan | Completed | Verified against live code | Read-only |
+| Phase 2 | Split `SettingsPage.tsx` without behaviour change | Completed | `typecheck:0`, `build:0` | Checkpoint `852d3c6` |
+| Phase 3 | 7-group Settings shell, search, Option C i18n scaffold | Completed | `typecheck:0`, `build:0`, `server:test:76/76` | Checkpoint `f653907` |
+| Phase 4 | Duplicate removal, hide 2 unsaved toggles, deep links, SQL 119 audit | Completed | `typecheck:0`, `build:0`, `server:test:76/76` | Checkpoint `030cfb2` |
+| Phase 5 | Profile editor, Device Lock relocation, Tax & Invoice UI, Join Workspace, Scope Badges, Sticky Save Bar, Backup hardening, SQL 120 | Completed | `typecheck:0`, `build:0`, `server:test:76/76`, `frontend:18/18` | Checkpoint `d147a57` |
+| Phase 6 | Global `UnsavedChangesProvider` lifted to `App.tsx`, guarded `Sidebar`/`Navbar`/workspace switch/logout, removed dead `shopGstInput` & unreachable `isSettingsOpen`/`SupabaseConfigModal` render from `App.tsx` | Completed | `typecheck:0`, `build:0` | `SupabaseConfigModal.tsx` kept on disk pending final removal decision |
+| Phase 7 | Multi-line GST engine (`calculateInvoiceTotals`), XSS-safe 58mm/80mm/A4 HTML renderer (`invoiceRenderer.ts`), Print Preview in `TaxInvoiceSection`, immutable snapshot + atomic `invoice_sequences` RPCs in SQL 121 | Completed (live POS checkout hook-up deferred pending SQL 121) | `taxInvoiceEngine.test.ts: 4/4`, `SQL121 dd=20 BEGIN=1 COMMIT=1` | Historical invoices preserved untouched; statutory GST compliance requires accountant review |
+| Phase 8 | Lazy-loaded 10-locale i18n engine (`en` full; `hi`, `mr`, `gu`, `ta`, `te`, `kn`, `bn`, `pa`, `ml` honest Beta packs with English fallback), `Intl` formatters, live Language Selector | Completed (regional packs partial/Beta) | `i18n.test.ts: 4/4`; lazy chunks built (`hi` 4.41 kB, `mr` 4.47 kB, `regional` 3.36 kB) | Requires native speaker & legal review before removing Beta label |
+| Phase 9 | `DeviceManagementCard` (`fn_list_my_devices` / `fn_revoke_my_device`), optimistic concurrency helper (`settingsSync.ts`), SQL 121 versioned settings RPC | Completed (cloud list activates after SQL 121) | `securityAndSync.test.ts: 2/2` | Zero tokens/hashes exposed |
+| Phase 10 | Workspace switch guarded by `UnsavedChangesProvider` in `Sidebar` & `Navbar`; worker invite joining preserved on `WorkspacesPage` | Completed | `server:test:76/76` (`workspace_onboarding.test.ts`) | SQL 120 hardens server-side invitation acceptance |
+| Phase 11 | Sanitized settings audit logger (`settingsSyncAudit.ts` + SQL 121 `fn_record_settings_audit_event`), zero secrets/passcodes/tokens logged | Completed | `securityAndSync.test.ts: 2/2`, `SECRET_CHECK=CLEAN` | SQL 121 enforces server-side stripping |
+| Phase 12 | GS1 Mod-10 GTIN-8/12/13/14 check-digit validator (`barcodeValidation.ts` + SQL 121 `fn_is_valid_gtin`), variable-weight & SKU isolation, `docs/database/QUIKER_DATABASE_SETUP_GUIDE.md` | Completed | `barcodeValidation.test.ts: 3/3` | Do NOT execute SQL 118 alone without SQL 119 |
+| Phase 13 | Fixed Vite `__dirname` warning (`import.meta.dirname`), verified lazy chunks & bundle build | Completed | `vite build: 0` in 2.62s | Existing 800 kB main chunk warning remains (non-blocking) |
+| Phase 14 | 5 frontend Vitest suites (31 tests) + 7 server suites (76 tests) = **107/107 passing**, typecheck, frontend/server builds, registry & secret audit | Completed (E2E blocked: Playwright not installed) | `107/107 passed` | Manual browser & live Supabase tests pending |
+| Phase 15 | Safe cross-platform `scripts/setup.ps1` & `scripts/setup.sh`, `docs/database/QUIKER_DATABASE_SETUP_GUIDE.md`, final report, local checkpoint | Completed | Verified `.env.example` files clean | Zero push / zero deploy / zero APK build |
+
+## Actions Requiring Explicit Production Approval
+- Execute SQL migrations in order (`116 → 117 → 119 → 120 → 121`) in Supabase SQL Editor after backup & preflight checks (**do not run 118 alone**).
+- Push local branch to GitHub (`git push`).
+- Deploy backend (Render) and frontend (Vercel).
+- Build Android APK (Capacitor).
+- Professional native-speaker / legal / statutory GST review.

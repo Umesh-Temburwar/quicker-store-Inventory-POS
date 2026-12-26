@@ -240,6 +240,155 @@ export const calculateTaxBreakdown = (input: TaxCalculationInput): TaxBreakdown 
   };
 };
 
+export interface InvoiceCalcLineInput {
+  id?: string;
+  name: string;
+  quantity: number;
+  unit?: string;
+  unitPrice: number;
+  discount?: number;
+  /** Optional product-level GST rate (0–28%). Falls back to business default only when undefined. */
+  gstRate?: number | null;
+  hsnSac?: string | null;
+}
+
+export interface InvoiceCalcLineResult extends InvoiceCalcLineInput {
+  grossLineAmount: number;
+  effectiveDiscount: number;
+  appliedGstRate: number;
+  taxableValue: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalTax: number;
+  lineTotal: number;
+}
+
+export interface InvoiceCalculationResult {
+  lines: InvoiceCalcLineResult[];
+  subtotal: number;
+  discountTotal: number;
+  taxableValueTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  totalTax: number;
+  roundOff: number;
+  grandTotal: number;
+  isInterState: boolean;
+}
+
+/**
+ * Authoritative multi-line invoice tax calculator used by POS checkout,
+ * sample invoice preview, thermal 58mm/80mm receipts, and A4 PDF rendering.
+ * Determines intra- vs inter-state strictly from business vs place-of-supply
+ * GST state codes (never from customer phone or device GPS).
+ */
+export const calculateInvoiceTotals = (options: {
+  items: InvoiceCalcLineInput[];
+  invoiceDiscount?: number;
+  isGstRegistered: boolean;
+  defaultGstRatePercent?: number;
+  pricingMode: PricingMode;
+  businessStateCode?: string;
+  placeOfSupplyStateCode?: string;
+  rounding: TaxRoundingMode;
+}): InvoiceCalculationResult => {
+  const bCode = (options.businessStateCode || '').trim();
+  const posCode = (options.placeOfSupplyStateCode || bCode).trim();
+  const isInterState = Boolean(bCode && posCode && bCode !== posCode);
+  const fallbackRate =
+    typeof options.defaultGstRatePercent === 'number' && options.defaultGstRatePercent >= 0
+      ? Math.min(28, options.defaultGstRatePercent)
+      : 0;
+
+  const preLines = options.items.map((item) => {
+    const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 0;
+    const price = Number.isFinite(item.unitPrice) && item.unitPrice >= 0 ? item.unitPrice : 0;
+    const gross = round2(qty * price);
+    const lineDisc = Math.min(
+      gross,
+      Number.isFinite(item.discount) && (item.discount || 0) > 0 ? Number(item.discount) : 0
+    );
+    return { item, gross, lineDisc, afterLineDisc: round2(gross - lineDisc) };
+  });
+
+  const subtotal = round2(preLines.reduce((acc, l) => acc + l.gross, 0));
+  const afterAllLineDisc = round2(preLines.reduce((acc, l) => acc + l.afterLineDisc, 0));
+  const rawInvDisc =
+    Number.isFinite(options.invoiceDiscount) && (options.invoiceDiscount || 0) > 0
+      ? Number(options.invoiceDiscount)
+      : 0;
+  const invDisc = Math.min(afterAllLineDisc, rawInvDisc);
+
+  let remainingInvDisc = invDisc;
+  const lines: InvoiceCalcLineResult[] = preLines.map((pl, idx) => {
+    const isLast = idx === preLines.length - 1;
+    const shareDisc =
+      invDisc > 0 && afterAllLineDisc > 0
+        ? isLast
+          ? round2(remainingInvDisc)
+          : round2((pl.afterLineDisc / afterAllLineDisc) * invDisc)
+        : 0;
+    remainingInvDisc = round2(remainingInvDisc - shareDisc);
+
+    const netBeforeTaxRule = Math.max(0, round2(pl.afterLineDisc - shareDisc));
+    const appliedGstRate =
+      options.isGstRegistered
+        ? typeof pl.item.gstRate === 'number' && Number.isFinite(pl.item.gstRate)
+          ? Math.max(0, Math.min(28, pl.item.gstRate))
+          : fallbackRate
+        : 0;
+
+    const tb = calculateTaxBreakdown({
+      amount: netBeforeTaxRule,
+      gstRatePercent: appliedGstRate,
+      pricingMode: options.pricingMode,
+      isGstRegistered: options.isGstRegistered,
+      isInterState,
+      rounding: 'none',
+    });
+
+    return {
+      ...pl.item,
+      grossLineAmount: pl.gross,
+      effectiveDiscount: round2(pl.lineDisc + shareDisc),
+      appliedGstRate,
+      taxableValue: tb.taxableValue,
+      cgstAmount: tb.cgst,
+      sgstAmount: tb.sgst,
+      igstAmount: tb.igst,
+      totalTax: tb.totalTax,
+      lineTotal: tb.grandTotal,
+    };
+  });
+
+  const discountTotal = round2(lines.reduce((acc, l) => acc + l.effectiveDiscount, 0));
+  const taxableValueTotal = round2(lines.reduce((acc, l) => acc + l.taxableValue, 0));
+  const cgstTotal = round2(lines.reduce((acc, l) => acc + l.cgstAmount, 0));
+  const sgstTotal = round2(lines.reduce((acc, l) => acc + l.sgstAmount, 0));
+  const igstTotal = round2(lines.reduce((acc, l) => acc + l.igstAmount, 0));
+  const totalTax = round2(cgstTotal + sgstTotal + igstTotal);
+  const unroundedGrand = round2(taxableValueTotal + totalTax);
+  const grandTotal =
+    options.rounding === 'nearest_rupee' ? Math.round(unroundedGrand) : unroundedGrand;
+  const roundOff = round2(grandTotal - unroundedGrand);
+
+  return {
+    lines,
+    subtotal,
+    discountTotal,
+    taxableValueTotal,
+    cgstTotal,
+    sgstTotal,
+    igstTotal,
+    totalTax,
+    roundOff,
+    grandTotal,
+    isInterState,
+  };
+};
+
 export const formatInvoiceNumber = (options: {
   prefix: string;
   financialYear?: 'april_march' | 'january_december';
