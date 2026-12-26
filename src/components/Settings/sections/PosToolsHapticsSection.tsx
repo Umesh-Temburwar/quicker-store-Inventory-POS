@@ -5,6 +5,7 @@ import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { isMobileDevice, requestMotionPermission } from '../../../hooks/useShakeDetector';
 import { getHapticSettings, saveHapticSettings, triggerHaptic, HapticMode } from '../../../services/hapticService';
 import { SettingSection, SettingRow, ToggleSwitch } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 interface PosToolsHapticsSectionProps {
   isOwner: boolean;
@@ -64,6 +65,12 @@ export const PosToolsHapticsSection: React.FC<PosToolsHapticsSectionProps> = ({ 
 
   return (
     <SettingSection title="POS TOOLS & HAPTICS" anchorId="settings-pos-tools" indexLabel="POS Tools & Haptics">
+      <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-[#131F1B]">
+        <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C]">
+          Scanner motion &amp; vibration preferences for this device
+        </span>
+        <SettingsScopeBadge scope="this_device" />
+      </div>
       <SettingRow
         icon={<ScanLine className="w-5 h-5" />}
         tone="emerald"

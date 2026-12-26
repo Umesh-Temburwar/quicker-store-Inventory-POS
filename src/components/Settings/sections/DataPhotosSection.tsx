@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Image as ImageIcon, Layers, Tag, HeartPulse } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
 import { SettingSection, SettingRow } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 import { DataBackupRestore } from '../DataBackupRestore';
 
 interface DataPhotosSectionProps {
@@ -30,6 +31,12 @@ export const DataPhotosSection: React.FC<DataPhotosSectionProps> = ({
 
   return (
     <SettingSection title="DATA & PHOTOS" anchorId="settings-data" indexLabel="Data & Photos">
+      <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-[#131F1B]">
+        <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C]">
+          Cloud catalogue media assets for this store (Backup below is device-only)
+        </span>
+        <SettingsScopeBadge scope="whole_store" />
+      </div>
       <SettingRow
         icon={<ImageIcon className="w-5 h-5" />}
         tone="emerald"

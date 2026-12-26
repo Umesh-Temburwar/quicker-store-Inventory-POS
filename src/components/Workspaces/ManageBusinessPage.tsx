@@ -69,9 +69,9 @@ const BUSINESS_SECTION_CARDS: readonly BusinessSectionCard[] = [
   {
     id: 'billing',
     title: 'Tax & Billing Settings',
-    description: 'GSTIN, FSSAI & bill footer configuration',
+    description: 'GST, invoice prefix, numbering & sample preview',
     icon: Receipt,
-    target: { kind: 'settings-anchor', anchor: 'settings-shop-profile' },
+    target: { kind: 'settings-anchor', anchor: 'settings-tax-invoice' },
   },
   {
     id: 'regional',
@@ -90,7 +90,7 @@ const BUSINESS_SECTION_CARDS: readonly BusinessSectionCard[] = [
   {
     id: 'security',
     title: 'Security & Permissions',
-    description: 'Device lock, workers & audit stream',
+    description: 'Workers, invites & audit stream (device lock in Profile)',
     icon: Shield,
     target: { kind: 'settings-anchor', anchor: 'settings-security' },
   },

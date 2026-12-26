@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { SettingRow, SettingSection, ToggleSwitch } from './SettingsPrimitives';
+import { SettingsScopeBadge } from './components/SettingsScopeBadge';
 import { QLoader } from '../brand/QLoader';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -156,9 +157,12 @@ export const NotificationPreferencesSection: React.FC = () => {
 
   return (
     <SettingSection title="NOTIFICATIONS & REMINDERS">
-      <div className="px-4 pt-3 flex items-center gap-2 text-xs text-slate-400 dark:text-[#6B847A]">
-        <Bell className="w-3.5 h-3.5" />
-        Choose what Quiker notifies you about. Workers inherit nothing here — these are owner alerts.
+      <div className="px-4 pt-3 flex items-center justify-between gap-2 text-xs text-slate-400 dark:text-[#6B847A]">
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <Bell className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Choose what Quiker notifies you about (owner alerts).</span>
+        </span>
+        <SettingsScopeBadge scope="whole_store" />
       </div>
 
       {isLoading ? (

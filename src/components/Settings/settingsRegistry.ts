@@ -77,14 +77,14 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
     id: 'security',
     title: 'Security & Access',
     shortTitle: 'Security',
-    description: 'Device lock, passcode, workers & audit log',
+    description: 'Workers, team access & audit stream',
     icon: ShieldCheck,
     ownerOnly: true,
     sections: [
       {
         sectionId: 'settings-security',
         anchorId: 'settings-security',
-        label: 'Security',
+        label: 'Team & Security',
         ownerOnly: true,
       },
     ],
@@ -93,7 +93,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
     id: 'business',
     title: 'Business & Workspace',
     shortTitle: 'Business',
-    description: 'Workspaces, shop branding, online store & alerts',
+    description: 'Workspaces, shop branding, tax, invoice & alerts',
     icon: Building2,
     ownerOnly: true,
     sections: [
@@ -107,6 +107,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
         sectionId: 'settings-shop-profile',
         anchorId: 'settings-shop-profile',
         label: 'Shop & Online Store',
+        ownerOnly: true,
+      },
+      {
+        sectionId: 'settings-tax-invoice',
+        anchorId: 'settings-tax-invoice',
+        label: 'Tax & Invoice',
         ownerOnly: true,
       },
       {
@@ -210,15 +216,70 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ownerOnly: false,
   },
   {
+    id: 'profile-edit',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-profile',
+    title: 'Edit Profile (Full Name)',
+    description: 'Update your display name saved via your Quiker ERP account profile',
+    keywords: ['edit', 'profile', 'full name', 'name', 'display name', 'account'],
+    aliases: ['naam', 'update profile', 'my name', 'rename account', 'नाम', 'नाव'],
+    ownerOnly: false,
+  },
+  {
+    id: 'profile-mobile',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-profile',
+    title: 'Mobile Number & Country Code',
+    description: 'Edit your profile contact number (+91 India & international codes)',
+    keywords: ['mobile', 'phone', 'number', 'country code', 'contact', '+91', 'whatsapp'],
+    aliases: ['mob', 'phone number', 'mobile number', 'मोबाइल', 'फोन', 'नंबर'],
+    ownerOnly: false,
+  },
+  {
     id: 'profile-identity',
     groupId: 'account',
     sectionId: 'profile',
     anchorId: 'settings-profile',
     title: 'Account Identity & Role',
-    description: 'View your name, role, worker ID, username or email',
-    keywords: ['name', 'email', 'role', 'worker', 'code', 'id', 'username', 'account'],
+    description: 'View your email, verification status, creation date, worker ID & active workspace',
+    keywords: ['name', 'email', 'role', 'worker', 'code', 'id', 'username', 'account', 'verified'],
     aliases: ['whoami', 'my profile', 'login id'],
     ownerOnly: false,
+  },
+  {
+    id: 'profile-device-lock',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-device-lock',
+    title: 'Device Lock / Master Password Lock',
+    description: 'Turn lock ON/OFF for this device (synced per device without affecting others)',
+    keywords: ['master', 'password', 'lock', 'device', 'security', 'pin'],
+    aliases: ['screen lock', 'app lock', 'device lock', 'taala', 'ताला', 'कुलूप'],
+    ownerOnly: true,
+  },
+  {
+    id: 'profile-unlock-method',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-device-lock',
+    title: 'Unlock Method (Password / Fingerprint / Both)',
+    description: 'Choose biometric fingerprint or master password unlock per device',
+    keywords: ['fingerprint', 'biometric', 'unlock', 'face', 'password', 'both'],
+    aliases: ['touch id', 'sensor'],
+    ownerOnly: true,
+  },
+  {
+    id: 'profile-change-passcode',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-device-lock',
+    title: 'Change Master Passcode',
+    description: 'Update your numeric master passcode (account-wide PIN hash)',
+    keywords: ['passcode', 'pin', 'change', 'password', 'reset', 'digits'],
+    aliases: ['master pin', 'change pin', 'change password', 'पासकोड', 'पिन'],
+    ownerOnly: true,
   },
   {
     id: 'profile-lock-counter',
@@ -254,40 +315,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ownerOnly: false,
   },
 
-  // 2. Security & Access (Owner)
-  {
-    id: 'security-master-lock',
-    groupId: 'security',
-    sectionId: 'settings-security',
-    anchorId: 'settings-security',
-    title: 'Master Password Lock (Per Device)',
-    description: 'Turn lock ON/OFF for this device without affecting other devices',
-    keywords: ['master', 'password', 'lock', 'device', 'security', 'pin'],
-    aliases: ['screen lock', 'app lock', 'device lock'],
-    ownerOnly: true,
-  },
-  {
-    id: 'security-unlock-method',
-    groupId: 'security',
-    sectionId: 'settings-security',
-    anchorId: 'settings-security',
-    title: 'Unlock Method (Password / Fingerprint / Both)',
-    description: 'Choose biometric fingerprint or master password unlock',
-    keywords: ['fingerprint', 'biometric', 'unlock', 'face', 'password', 'both'],
-    aliases: ['touch id', 'sensor'],
-    ownerOnly: true,
-  },
-  {
-    id: 'security-change-passcode',
-    groupId: 'security',
-    sectionId: 'settings-security',
-    anchorId: 'settings-security',
-    title: 'Change Master Passcode',
-    description: 'Update your numeric master passcode (any length)',
-    keywords: ['passcode', 'pin', 'change', 'password', 'reset', 'digits'],
-    aliases: ['master pin', 'change pin', 'change password'],
-    ownerOnly: true,
-  },
+  // 2. Security & Access (Owner — Device Lock & Passcode moved to Account & Profile)
   {
     id: 'security-workers',
     groupId: 'security',
@@ -414,15 +442,59 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ownerOnly: true,
   },
   {
+    id: 'biz-join-workspace',
+    groupId: 'business',
+    sectionId: 'settings-business-workspace',
+    anchorId: 'settings-join-workspace',
+    title: 'Join Workspace by Invite Token',
+    description: 'Accept a one-time invitation token to join another active business workspace',
+    keywords: ['join', 'workspace', 'invite', 'token', 'business', 'accept'],
+    aliases: ['join business', 'invite code', 'shamil', 'आमंत्रण', 'सामील'],
+    ownerOnly: true,
+  },
+  {
+    id: 'tax-gst-settings',
+    groupId: 'business',
+    sectionId: 'settings-tax-invoice',
+    anchorId: 'settings-tax-invoice',
+    title: 'GST & Tax Settings (GSTIN, Pricing, Rounding, HSN/SAC)',
+    description: 'GST registration, GSTIN format check, state code, inclusive/exclusive pricing & rounding',
+    keywords: ['gst', 'gstin', 'tax', 'cgst', 'sgst', 'igst', 'hsn', 'sac', 'rounding', 'inclusive', 'exclusive'],
+    aliases: ['tax settings', 'gst number', 'kar', 'जीएसटी', 'कर'],
+    ownerOnly: true,
+  },
+  {
+    id: 'tax-invoice-settings',
+    groupId: 'business',
+    sectionId: 'settings-tax-invoice',
+    anchorId: 'settings-tax-invoice',
+    title: 'Invoice Settings (Prefix, Format, Paper Size, Terms)',
+    description: 'Invoice prefix, numbering format, financial year, 58mm/80mm/A4 & display toggles',
+    keywords: ['invoice', 'prefix', 'numbering', 'sequence', 'paper size', 'thermal', 'a4', 'terms', 'financial year'],
+    aliases: ['bill format', 'pavti', 'bil', 'पावती', 'बिल'],
+    ownerOnly: true,
+  },
+  {
+    id: 'tax-invoice-preview',
+    groupId: 'business',
+    sectionId: 'settings-tax-invoice',
+    anchorId: 'settings-tax-invoice',
+    title: 'Invoice Preview (Thermal & A4)',
+    description: 'Live sample preview with CGST+SGST or IGST breakdown (not a tax invoice)',
+    keywords: ['invoice', 'preview', 'sample', 'thermal', 'a4', 'receipt', 'upi', 'qr'],
+    aliases: ['bill preview', 'sample bill'],
+    ownerOnly: true,
+  },
+  {
     id: 'shop-branding-profile',
     groupId: 'business',
     sectionId: 'settings-shop-profile',
     anchorId: 'settings-shop-profile',
     title: 'Shop Profile, Logo & Bill Branding',
-    description: 'Logo, shop name, tagline, phone, UPI ID, address, state, PIN, GSTIN, FSSAI & bill footer',
+    description: 'Logo, shop name, tagline, phone, UPI ID, address, state, PIN, FSSAI & bill footer',
     keywords: [
       'shop', 'logo', 'branding', 'bill', 'receipt', 'tagline', 'phone', 'upi', 'qr',
-      'address', 'city', 'state', 'pincode', 'pin', 'gst', 'gstin', 'fssai', 'license', 'footer',
+      'address', 'city', 'state', 'pincode', 'pin', 'fssai', 'license', 'footer',
     ],
     aliases: ['bill header', 'invoice header', 'shop address', 'maharashtra', 'state catalogue', 'dukaan'],
     ownerOnly: true,
@@ -705,18 +777,47 @@ export const getVisibleGroups = (access: SettingsAccess): SettingsGroupDefinitio
 export const findGroupBySectionAnchor = (
   groups: readonly SettingsGroupDefinition[],
   rawHash: string
-): { group: SettingsGroupDefinition; section?: SettingsSectionRef } | null => {
+): { group: SettingsGroupDefinition; section?: SettingsSectionRef; highlightAnchor?: string } | null => {
   const clean = rawHash.replace(/^#/, '').trim();
   if (!clean) return null;
 
+  // Sub-section deep-link aliases inside relocated / composite groups
+  const SUB_ANCHOR_MAP: Record<
+    string,
+    { sectionId: string; highlightAnchor: string; requiresOwner?: boolean }
+  > = {
+    'settings-device-lock': {
+      sectionId: 'profile',
+      highlightAnchor: 'settings-device-lock',
+      requiresOwner: true,
+    },
+    'settings-join-workspace': {
+      sectionId: 'settings-business-workspace',
+      highlightAnchor: 'settings-join-workspace',
+      requiresOwner: true,
+    },
+  };
+
+  const subAlias = SUB_ANCHOR_MAP[clean];
+  if (subAlias) {
+    if (subAlias.requiresOwner && !groups.some((g) => g.id === 'security')) {
+      return null;
+    }
+    for (const group of groups) {
+      const sec = group.sections.find((s) => s.sectionId === subAlias.sectionId);
+      if (sec) return { group, section: sec, highlightAnchor: subAlias.highlightAnchor };
+    }
+    return null;
+  }
+
   for (const group of groups) {
     if (clean === `group-${group.id}` || clean === group.id) {
-      return { group, section: group.sections[0] };
+      return { group, section: group.sections[0], highlightAnchor: group.sections[0]?.anchorId };
     }
     const sec = group.sections.find(
       (s) => s.anchorId === clean || s.sectionId === clean
     );
-    if (sec) return { group, section: sec };
+    if (sec) return { group, section: sec, highlightAnchor: sec.anchorId };
   }
   return null;
 };

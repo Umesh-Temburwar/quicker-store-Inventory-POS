@@ -5,6 +5,7 @@ import { PLATFORM_BRANDING } from '../../../config/branding';
 import { useActiveStoreProfile } from '../../../services/storeProfileService';
 import { QuickerStoreLogo } from '../../Common/QuickerStoreLogo';
 import { SettingSection, SettingRow } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 interface AboutUpdatesSectionProps {
   onOpenAppDownload: () => void;
@@ -39,6 +40,12 @@ export const AboutUpdatesSection: React.FC<AboutUpdatesSectionProps> = ({
 
   return (
     <SettingSection title="ABOUT, UPDATES & ACTIVE STORE" anchorId="settings-about" indexLabel="About & Updates">
+      <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-[#131F1B]">
+        <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C]">
+          App build updates (this device) &amp; active store summary
+        </span>
+        <SettingsScopeBadge scope="this_device" />
+      </div>
       <SettingRow
         icon={<RefreshCw className={`w-5 h-5 ${isCheckingAppUpdate ? 'animate-spin' : ''}`} />}
         tone="emerald"

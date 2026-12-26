@@ -2,6 +2,7 @@ import React from 'react';
 import { Wifi, WifiOff, Loader2, CloudUpload } from 'lucide-react';
 import { useNetworkSync } from '../../../hooks/useNetworkSync';
 import { SettingSection } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 export const CloudSyncSection: React.FC = () => {
   const { isOnline, pendingCount, isSyncing: isOfflineSyncing, syncNow: syncOfflineNow } = useNetworkSync();
@@ -9,6 +10,12 @@ export const CloudSyncSection: React.FC = () => {
   return (
     <SettingSection title="OFFLINE & CLOUD SYNC" anchorId="settings-sync" indexLabel="Cloud Sync">
       <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C]">
+            Offline action queue &amp; connectivity for this browser
+          </span>
+          <SettingsScopeBadge scope="this_device" />
+        </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
