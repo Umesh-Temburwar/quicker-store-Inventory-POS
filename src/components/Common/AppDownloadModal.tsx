@@ -129,7 +129,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>
                 {isNativePlatform()
-                  ? 'Running official Quicker Store Android APK with native camera and offline storage.'
+                  ? 'Running official Quiker ERP Android APK with native camera and offline storage.'
                   : 'App successfully installed! You can now launch it directly from your home screen.'}
               </span>
             </div>

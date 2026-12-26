@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  ACTIVE_LOCALE_CODE,
+  LOCALE_REGISTRY,
+  type SupportedLocaleCode,
+} from '../i18n/localeRegistry';
+import { EN_DICTIONARY } from '../i18n/dictionaries/en';
+import { loadLocaleDictionary, translateFromDictionary } from '../i18n/loader';
+import { supabase } from '../lib/supabase';
 
 export type Language = 'en' | 'hi' | 'mr';
 
@@ -252,7 +260,7 @@ export const TRANSLATIONS: Translations = {
   authFeatureCloudTitle: { en: 'Secure Cloud Sync' },
   authFeatureCloudDesc: { en: 'Supabase PostgreSQL, RLS & Worker RBAC security' },
   authEnterpriseGrade: { en: 'Enterprise Grade' },
-  authCopyright: { en: 'Quicker Store ERP. All rights reserved.' },
+  authCopyright: { en: 'Quiker ERP. All rights reserved.' },
   authSignInTitle: { en: 'Sign in to your account' },
   authSignInSubtitle: { en: 'Enter your credentials to continue' },
   authSignUpTitle: { en: 'Create a new account' },
@@ -311,52 +319,152 @@ export const TRANSLATIONS: Translations = {
   'notFound.support': { en: 'Need help? Contact Support' }
 };
 
+const APP_LOCALE_KEY = 'quiker_app_lang';
+
+const readInitialLocale = (): SupportedLocaleCode => {
+  if (typeof window === 'undefined') return ACTIVE_LOCALE_CODE;
+  try {
+    const saved = (localStorage.getItem(APP_LOCALE_KEY) || localStorage.getItem('dairy_language') || '').toLowerCase();
+    if (LOCALE_REGISTRY.some((l) => l.code === saved)) {
+      return saved as SupportedLocaleCode;
+    }
+  } catch {
+    // ignore
+  }
+  return ACTIVE_LOCALE_CODE;
+};
+
 interface LanguageContextType {
+  /** Legacy 3-code union preserved for existing callers. */
   language: Language;
   setLanguage: (lang: Language) => void;
+  /** Phase 8 full 10-locale code. */
+  locale: SupportedLocaleCode;
+  setLocale: (code: SupportedLocaleCode) => Promise<void>;
+  isLoadingLocale: boolean;
   t: (key: string) => string;
+  /** Phase 8 namespaced dictionary translator with English fallback & interpolation. */
+  ti: (key: string, vars?: Record<string, string | number>, fallback?: string) => string;
   tText: (obj: { en: string; hi?: string; mr?: string }) => string;
   tr: (en: string, hi?: string, mr?: string) => string;
+  formatNumber: (value: number) => string;
+  formatCurrency: (value: number) => string;
+  formatDate: (value: Date | string) => string;
   getProductDisplayName: (prod: { name?: string } | null | undefined) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Strictly English-only application
-  const language: Language = 'en';
+  const [locale, setLocaleState] = useState<SupportedLocaleCode>(readInitialLocale);
+  const [dictionary, setDictionary] = useState<Record<string, string>>(EN_DICTIONARY);
+  const [isLoadingLocale, setIsLoadingLocale] = useState(false);
 
-  const setLanguage = (_lang: Language) => {
+  const applyLocale = useCallback(async (next: SupportedLocaleCode, persistCloud = false) => {
+    const valid = LOCALE_REGISTRY.some((l) => l.code === next) ? next : ACTIVE_LOCALE_CODE;
+    setLocaleState(valid);
     try {
-      localStorage.setItem('dairy_language', 'en');
-      document.documentElement.setAttribute('lang', 'en');
+      localStorage.setItem(APP_LOCALE_KEY, valid);
+      localStorage.setItem('dairy_language', valid === 'hi' || valid === 'mr' ? valid : 'en');
+      document.documentElement.setAttribute('lang', valid);
     } catch {
-      // Ignore storage access errors
+      // ignore storage errors
     }
-  };
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('dairy_language', 'en');
-      document.documentElement.setAttribute('lang', 'en');
-    } catch {
-      // Ignore storage access errors
+    if (valid === 'en') {
+      setDictionary(EN_DICTIONARY);
+    } else {
+      setIsLoadingLocale(true);
+      try {
+        const loaded = await loadLocaleDictionary(valid);
+        setDictionary(loaded);
+      } catch {
+        setDictionary(EN_DICTIONARY);
+      } finally {
+        setIsLoadingLocale(false);
+      }
+    }
+
+    if (persistCloud && supabase) {
+      try {
+        await supabase.rpc('fn_set_my_language', { p_locale: valid });
+      } catch {
+        // Non-blocking on pre-Phase 121 databases
+      }
     }
   }, []);
 
-  const t = (key: string): string => {
-    if (TRANSLATIONS[key]?.en) {
-      return TRANSLATIONS[key].en;
-    }
-    return key;
+  useEffect(() => {
+    void applyLocale(locale, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const language: Language = locale === 'hi' || locale === 'mr' ? locale : 'en';
+
+  const setLanguage = (lang: Language) => {
+    void applyLocale(lang, true);
   };
 
+  const setLocale = async (code: SupportedLocaleCode) => {
+    await applyLocale(code, true);
+  };
+
+  const t = (key: string): string => {
+    const legacy = TRANSLATIONS[key];
+    if (legacy) return legacy.en;
+    const translated = translateFromDictionary(dictionary, key);
+    return translated || key;
+  };
+
+  const ti = (key: string, vars?: Record<string, string | number>, fallback?: string): string =>
+    translateFromDictionary(dictionary, key, vars, fallback);
+
   const tText = (obj: { en: string; hi?: string; mr?: string }): string => {
+    if (locale === 'hi' && obj.hi) return obj.hi;
+    if (locale === 'mr' && obj.mr) return obj.mr;
     return obj.en || '';
   };
 
-  const tr = (en: string, _hi?: string, _mr?: string): string => {
+  const tr = (en: string, hi?: string, mr?: string): string => {
+    if (locale === 'hi' && hi) return hi;
+    if (locale === 'mr' && mr) return mr;
     return en;
+  };
+
+  const intlTag = locale === 'en' ? 'en-IN' : `${locale}-IN`;
+  const formatNumber = (value: number): string => {
+    try {
+      return new Intl.NumberFormat(intlTag).format(Number.isFinite(value) ? value : 0);
+    } catch {
+      return new Intl.NumberFormat('en-IN').format(Number.isFinite(value) ? value : 0);
+    }
+  };
+
+  const formatCurrency = (value: number): string => {
+    try {
+      return new Intl.NumberFormat(intlTag, {
+        style: 'currency',
+        currency: 'INR',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(Number.isFinite(value) ? value : 0);
+    } catch {
+      return `₹${(Number.isFinite(value) ? value : 0).toFixed(2)}`;
+    }
+  };
+
+  const formatDate = (value: Date | string): string => {
+    const d = typeof value === 'string' ? new Date(value) : value;
+    if (Number.isNaN(d.getTime())) return '—';
+    try {
+      return new Intl.DateTimeFormat(intlTag, {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(d);
+    } catch {
+      return d.toLocaleDateString('en-IN');
+    }
   };
 
   const getProductDisplayName = (prod: { name?: string } | null | undefined): string => {
@@ -365,7 +473,23 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t, tText, tr, getProductDisplayName }}>
+    <LanguageContext.Provider
+      value={{
+        language,
+        setLanguage,
+        locale,
+        setLocale,
+        isLoadingLocale,
+        t,
+        ti,
+        tText,
+        tr,
+        formatNumber,
+        formatCurrency,
+        formatDate,
+        getProductDisplayName,
+      }}
+    >
       {children}
     </LanguageContext.Provider>
   );

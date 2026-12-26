@@ -88,7 +88,7 @@ export const DamageTracker: React.FC = () => {
 
     return {
       title: 'Dairy Damages, Spoilage & Loss Audit Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Selected Spoilage & Loss Period',
       language,
       kpis: [

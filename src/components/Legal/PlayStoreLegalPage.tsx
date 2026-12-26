@@ -207,7 +207,7 @@ const LegalDocumentBody: React.FC<LegalDocumentContentProps> = ({
             </p>
           </div>
           <a
-            href={`mailto:${PLAY_STORE_APP_META.supportEmail}?subject=${encodeURIComponent('Account & Store Data Deletion Request — Quicker Store')}&body=${encodeURIComponent('Shop Owner Name:\nRegistered Email:\nStore Name:\nStore Code (e.g. QUICKER_MAIN):\nReason (Optional):\n\nPlease permanently delete my store account and associated data.')}`}
+            href={`mailto:${PLAY_STORE_APP_META.supportEmail}?subject=${encodeURIComponent('Account & Store Data Deletion Request — Quiker ERP')}&body=${encodeURIComponent('Shop Owner Name:\nRegistered Email:\nStore Name:\nStore Code (e.g. QUICKER_MAIN):\nReason (Optional):\n\nPlease permanently delete my store account and associated data.')}`}
             className="min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition hover:opacity-90"
             style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-fg)' }}
           >

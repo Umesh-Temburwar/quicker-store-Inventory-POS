@@ -335,15 +335,15 @@ export const COUNTRY_CODES = [
   { code: '+880', label: 'BD +880' },
 ];
 
-/** Default country code per country name (mirrors COUNTRIES list). */
+/** ISO 3166-1 alpha-2 country code per country name (mirrors COUNTRIES list). */
 export const COUNTRY_CODE_BY_NAME: Record<string, string> = {
-  India: '+91',
-  'United Arab Emirates': '+971',
-  'United States': '+1',
-  'United Kingdom': '+44',
-  Singapore: '+65',
-  Nepal: '+977',
-  Bangladesh: '+880',
+  India: 'IN',
+  'United Arab Emirates': 'AE',
+  'United States': 'US',
+  'United Kingdom': 'GB',
+  Singapore: 'SG',
+  Nepal: 'NP',
+  Bangladesh: 'BD',
   Other: '',
 };
 
@@ -507,7 +507,7 @@ export const createEmptyOnboardingPayload = (
     ],
     location: {
       country: 'India',
-      countryCode: '+91',
+      countryCode: 'IN',
       state: 'Maharashtra',
       district: '',
       taluka: '',

@@ -193,7 +193,7 @@ export const OnlineOrdersManager: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
-              Real-time customer orders from Quicker Store E-Commerce
+              Real-time customer orders from Quiker ERP E-Commerce
             </p>
           </div>
         </div>
@@ -377,7 +377,7 @@ export const OnlineOrdersManager: React.FC = () => {
                       </a>
                       <a
                         href={`https://wa.me/91${order.customer_phone}?text=${encodeURIComponent(
-                          `Hello ${order.customer_name}, regarding your Quicker Store Order #${order.order_no}: `
+                          `Hello ${order.customer_name}, regarding your Quiker ERP Order #${order.order_no}: `
                         )}`}
                         target="_blank"
                         rel="noreferrer"

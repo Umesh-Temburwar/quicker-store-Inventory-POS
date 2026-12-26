@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { getApiBaseUrl } from '../lib/apiBase';
 import { clearStateCatalogueCache } from '../lib/barcodeService';
+import { withTimeout } from '../utils/lazyWithRetry';
 import {
   getBusinessTypeByCode,
   INVENTORY_MODULES,
@@ -18,7 +19,9 @@ import type {
 const LOCAL_DRAFT_PREFIX = 'quiker_onboarding_draft_v1_';
 const LAST_WORKSPACE_KEY = 'quiker_last_workspace_v1';
 const CHECKLIST_DISMISSED_PREFIX = 'quiker_checklist_dismissed_v1_';
+const WORKSPACE_ENVELOPE_CACHE_PREFIX = 'quiker_workspace_envelope_v1_';
 const WORKSPACE_CACHE_TTL_MS = 2 * 60 * 1000;
+const WORKSPACE_RPC_TIMEOUT_MS = 5000;
 
 let cachedEnvelope: WorkspacesEnvelope | null = null;
 let cachedUserId: string | null = null;
@@ -44,11 +47,62 @@ const isMissingPhase98Error = (err: unknown): boolean => {
   );
 };
 
-export const invalidateWorkspaceCache = (): void => {
+export const readCachedWorkspaceEnvelope = (userId: string): WorkspacesEnvelope | null => {
+  if (!userId || typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspacesEnvelope;
+    if (!parsed || typeof parsed !== 'object' || parsed.user_id !== userId) return null;
+    return {
+      ...parsed,
+      workspaces: Array.isArray(parsed.workspaces) ? parsed.workspaces : [],
+      pending_invitations: Array.isArray(parsed.pending_invitations) ? parsed.pending_invitations : [],
+    };
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedWorkspaceEnvelope = (userId: string, envelope: WorkspacesEnvelope): void => {
+  if (!userId || typeof window === 'undefined') return;
+  try {
+    if (envelope.user_id && envelope.user_id !== userId) return;
+    localStorage.setItem(
+      `${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`,
+      JSON.stringify({ ...envelope, user_id: userId })
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const clearCachedWorkspaceEnvelope = (userId?: string | null): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userId) {
+      localStorage.removeItem(`${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`);
+      return;
+    }
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(WORKSPACE_ENVELOPE_CACHE_PREFIX)) keysToRemove.push(k);
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const invalidateWorkspaceCache = (userId?: string | null): void => {
   cachedEnvelope = null;
   cachedUserId = null;
   cachedAt = 0;
   inFlightEnvelope = null;
+  if (userId !== undefined) {
+    clearCachedWorkspaceEnvelope(userId);
+  }
 };
 
 export const getStoredLastWorkspace = (userId: string): { storeId: string | null; branchId: string | null } => {
@@ -313,19 +367,38 @@ export const fetchMyWorkspaces = async (
   const loader = (async (): Promise<WorkspacesEnvelope> => {
     if (supabase) {
       try {
-        const { data, error } = await supabase.rpc('fn_get_my_workspaces');
-        if (!error && data && typeof data === 'object') {
+        let rpcTimedOut = false;
+        const rpcResult = await withTimeout(
+          Promise.resolve(supabase.rpc('fn_get_my_workspaces')),
+          WORKSPACE_RPC_TIMEOUT_MS,
+          () => {
+            rpcTimedOut = true;
+            return { data: null, error: null };
+          }
+        );
+        const { data, error } = rpcResult;
+        if (!rpcTimedOut && !error && data && typeof data === 'object') {
           const env = data as WorkspacesEnvelope;
           const localDraft = readLocalOnboardingDraft(userId);
           const merged: WorkspacesEnvelope = {
             ...env,
+            user_id: env.user_id || userId,
             workspaces: Array.isArray(env.workspaces) ? env.workspaces : [],
             pending_invitations: Array.isArray(env.pending_invitations) ? env.pending_invitations : [],
             draft: env.draft || localDraft || null,
           };
           cachedEnvelope = merged;
           cachedAt = Date.now();
+          writeCachedWorkspaceEnvelope(userId, merged);
           return merged;
+        }
+        if (rpcTimedOut) {
+          const persisted = readCachedWorkspaceEnvelope(userId);
+          if (persisted) {
+            cachedEnvelope = persisted;
+            cachedAt = Date.now();
+            return persisted;
+          }
         }
         if (error && !isMissingPhase98Error(error)) {
           console.warn('Workspace fetch notice:', error.message);
@@ -335,9 +408,26 @@ export const fetchMyWorkspaces = async (
       }
     }
 
-    const legacy = await buildLegacyEnvelope(userId);
+    const legacy = await withTimeout(
+      buildLegacyEnvelope(userId),
+      WORKSPACE_RPC_TIMEOUT_MS,
+      () =>
+        readCachedWorkspaceEnvelope(userId) || {
+          user_id: userId,
+          is_super_admin: false,
+          active_store_id: null,
+          active_branch_id: null,
+          profile_role: 'Owner',
+          workspaces: [],
+          draft: readLocalOnboardingDraft(userId),
+          pending_invitations: [],
+        }
+    );
     cachedEnvelope = legacy;
     cachedAt = Date.now();
+    if (legacy.workspaces.length > 0) {
+      writeCachedWorkspaceEnvelope(userId, legacy);
+    }
     return legacy;
   })();
 
@@ -449,10 +539,25 @@ export const createBusinessWorkspace = async (
   error?: string;
 }> => {
   const uuidDraftId = draftId && !draftId.startsWith('local-') ? draftId : null;
+  const rawCountry = (payload.location?.country || '').trim();
+  const rawCc = (payload.location?.countryCode || '').trim().toUpperCase();
+  const normalizedCountryCode =
+    rawCc === '+91' || rawCc === '91' || rawCc === '0091' || rawCc === 'IND' || rawCc === 'INDIA' ||
+    (!rawCc && rawCountry.toLowerCase() === 'india')
+      ? 'IN'
+      : rawCc || 'IN';
+  const normalizedPayload: OnboardingPayload = {
+    ...payload,
+    location: {
+      ...payload.location,
+      country: rawCountry || 'India',
+      countryCode: normalizedCountryCode,
+    },
+  };
 
   if (supabase) {
     const { data, error } = await supabase.rpc('fn_create_business_workspace', {
-      p_payload: payload,
+      p_payload: normalizedPayload,
       p_idempotency_key: idempotencyKey,
       p_draft_id: uuidDraftId,
     });
@@ -481,7 +586,7 @@ export const createBusinessWorkspace = async (
   const apiRes = await callWorkspaceApi<Record<string, any>>('/', 'POST', {
     idempotencyKey,
     draftId: uuidDraftId,
-    payload,
+    payload: normalizedPayload,
   });
 
   if (apiRes.ok && apiRes.data) {
@@ -508,20 +613,32 @@ export const createBusinessWorkspace = async (
 
 export const acceptBusinessInvitation = async (
   userId: string,
-  token: string
-): Promise<{ success: boolean; storeId?: string; branchId?: string | null; role?: string; error?: string }> => {
+  token: string,
+  options?: { autoSwitch?: boolean }
+): Promise<{
+  success: boolean;
+  storeId?: string;
+  storeName?: string;
+  branchId?: string | null;
+  role?: string;
+  error?: string;
+}> => {
   const clean = token.trim();
   if (!clean) return { success: false, error: 'Invitation token is required.' };
+  const autoSwitch = options?.autoSwitch !== false;
 
   if (supabase) {
     const { data, error } = await supabase.rpc('fn_accept_business_invitation', { p_token: clean });
     if (!error && data && typeof data === 'object') {
       const r = data as Record<string, any>;
-      saveStoredLastWorkspace(userId, r.store_id, r.branch_id ?? null);
+      if (autoSwitch) {
+        saveStoredLastWorkspace(userId, r.store_id, r.branch_id ?? null);
+      }
       invalidateWorkspaceCache();
       return {
         success: true,
         storeId: r.store_id,
+        storeName: r.store_name ?? undefined,
         branchId: r.branch_id ?? null,
         role: r.role,
       };
@@ -535,11 +652,14 @@ export const acceptBusinessInvitation = async (
     token: clean,
   });
   if (apiRes.ok && apiRes.data) {
-    saveStoredLastWorkspace(userId, apiRes.data.store_id, apiRes.data.branch_id ?? null);
+    if (autoSwitch) {
+      saveStoredLastWorkspace(userId, apiRes.data.store_id, apiRes.data.branch_id ?? null);
+    }
     invalidateWorkspaceCache();
     return {
       success: true,
       storeId: apiRes.data.store_id,
+      storeName: apiRes.data.store_name ?? undefined,
       branchId: apiRes.data.branch_id ?? null,
       role: apiRes.data.role,
     };
@@ -840,7 +960,7 @@ export const addBusinessBranch = async (
 export const exportBusinessDataSnapshot = (workspace: WorkspaceSummary): void => {
   const payload = {
     exportedAt: new Date().toISOString(),
-    application: 'Quiker',
+    application: 'Quiker ERP',
     business: {
       id: workspace.store_id,
       code: workspace.code,
@@ -863,7 +983,319 @@ export const exportBusinessDataSnapshot = (workspace: WorkspaceSummary): void =>
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `quiker-${workspace.code.toLowerCase()}-business-config.json`;
+  a.download = `quiker-erp-${workspace.code.toLowerCase()}-business-config.json`;
   a.click();
   URL.revokeObjectURL(url);
+};
+
+export interface WorkspaceDataSummary {
+  products: number;
+  sales: number;
+  invoices: number;
+  workers: number;
+  branches: number;
+  customers: number;
+}
+
+export const fetchWorkspaceSummary = async (
+  storeId: string
+): Promise<WorkspaceDataSummary | null> => {
+  if (!supabase || !storeId) return null;
+  try {
+    const { data, error } = await supabase.rpc('fn_get_workspace_summary', {
+      p_store_id: storeId,
+    });
+    if (!error && data && typeof data === 'object') {
+      const row = data as Record<string, unknown>;
+      return {
+        products: Number(row.products ?? 0),
+        sales: Number(row.sales ?? 0),
+        invoices: Number(row.invoices ?? 0),
+        workers: Number(row.workers ?? 0),
+        branches: Number(row.branches ?? 0),
+        customers: Number(row.customers ?? 0),
+      };
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return null;
+};
+
+export const archiveWorkspaceServer = async (
+  storeId: string,
+  reason?: string
+): Promise<{ success: boolean; error?: string; nextStoreId?: string | null }> => {
+  if (!supabase) return { success: false, error: 'Database not connected.' };
+  try {
+    const { data, error } = await supabase.rpc('fn_archive_workspace', {
+      p_store_id: storeId,
+      p_reason: reason?.trim() || null,
+    });
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    const result = (data || {}) as { success?: boolean; error?: string; next_store_id?: string | null };
+    if (!result.success) {
+      return { success: false, error: result.error || 'Could not archive workspace.' };
+    }
+    invalidateWorkspaceCache();
+    return { success: true, nextStoreId: result.next_store_id ?? null };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to archive workspace.' };
+  }
+};
+
+export const deleteWorkspacePermanentlyServer = async (
+  storeId: string,
+  confirmCode: string,
+  reason?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  nextStoreId?: string | null;
+  nextBranchId?: string | null;
+  remainingWorkspaces?: number;
+}> => {
+  if (!supabase) return { success: false, error: 'Database not connected.' };
+  const cleanCode = confirmCode.trim();
+  if (!cleanCode) {
+    return { success: false, error: 'Please enter the exact workspace code to confirm.' };
+  }
+  try {
+    const { data, error } = await supabase.rpc('fn_delete_workspace_permanently', {
+      p_store_id: storeId,
+      p_confirm_code: cleanCode,
+      p_reason: reason?.trim() || null,
+    });
+    if (error) {
+      if (isMissingPhase98Error(error) || /fn_delete_workspace_permanently/i.test(error.message || '')) {
+        return {
+          success: false,
+          error:
+            'Please run SQL migration 117 (supabase/migrations/117_phase117_permanent_account_and_workspace_delete.sql) in Supabase SQL Editor first.',
+        };
+      }
+      return { success: false, error: error.message };
+    }
+    const result = (data || {}) as {
+      success?: boolean;
+      error?: string;
+      next_store_id?: string | null;
+      next_branch_id?: string | null;
+      remaining_workspaces?: number;
+    };
+    if (!result.success) {
+      return { success: false, error: result.error || 'Could not permanently delete workspace.' };
+    }
+    invalidateWorkspaceCache();
+    clearStateCatalogueCache();
+    return {
+      success: true,
+      nextStoreId: result.next_store_id ?? null,
+      nextBranchId: result.next_branch_id ?? null,
+      remainingWorkspaces: Number(result.remaining_workspaces ?? 0),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to permanently delete workspace.',
+    };
+  }
+};
+
+export const updateBusinessBranchServer = async (
+  storeId: string,
+  branchId: string,
+  input: {
+    name: string;
+    branchType?: 'main' | 'branch' | 'warehouse' | 'dark_store';
+    phone?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+  }
+): Promise<{ success: boolean; error?: string }> => {
+  if (!supabase) return { success: false, error: 'Database not connected.' };
+  try {
+    const { data, error } = await supabase.rpc('fn_update_business_branch', {
+      p_store_id: storeId,
+      p_branch_id: branchId,
+      p_name: input.name.trim(),
+      p_branch_type: input.branchType ?? null,
+      p_phone: input.phone?.trim() || null,
+      p_address: input.address?.trim() || null,
+      p_city: input.city?.trim() || null,
+      p_state: input.state?.trim() || null,
+      p_pincode: input.pincode?.trim() || null,
+    });
+    if (error) return { success: false, error: error.message };
+    const result = (data || {}) as { success?: boolean; error?: string };
+    if (!result.success) return { success: false, error: result.error || 'Could not update branch.' };
+    invalidateWorkspaceCache();
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to update branch.' };
+  }
+};
+
+export const setDefaultBranchServer = async (
+  storeId: string,
+  branchId: string
+): Promise<{ success: boolean; error?: string }> => {
+  if (!supabase) return { success: false, error: 'Database not connected.' };
+  try {
+    const { data, error } = await supabase.rpc('fn_set_default_branch', {
+      p_store_id: storeId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: error.message };
+    const result = (data || {}) as { success?: boolean; error?: string };
+    if (!result.success) return { success: false, error: result.error || 'Could not set default branch.' };
+    invalidateWorkspaceCache();
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to set default branch.' };
+  }
+};
+
+export const archiveBusinessBranchServer = async (
+  storeId: string,
+  branchId: string
+): Promise<{ success: boolean; error?: string }> => {
+  if (!supabase) return { success: false, error: 'Database not connected.' };
+  try {
+    const { data, error } = await supabase.rpc('fn_archive_business_branch', {
+      p_store_id: storeId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: error.message };
+    const result = (data || {}) as { success?: boolean; error?: string };
+    if (!result.success) return { success: false, error: result.error || 'Could not archive branch.' };
+    invalidateWorkspaceCache();
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to archive branch.' };
+  }
+};
+
+export interface AccountDeletionPreview {
+  email: string;
+  ownedStores: Array<{ store_id: string; code: string; name: string }>;
+  membershipsCount: number;
+}
+
+export const fetchAccountDeletionPreview = async (): Promise<AccountDeletionPreview | null> => {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('fn_get_my_account_deletion_preview');
+    if (error || !data || typeof data !== 'object') return null;
+    const row = data as {
+      success?: boolean;
+      email?: string;
+      owned_stores?: Array<{ store_id: string; code: string; name: string }>;
+      memberships_count?: number;
+    };
+    if (!row.success) return null;
+    return {
+      email: row.email || '',
+      ownedStores: Array.isArray(row.owned_stores) ? row.owned_stores : [],
+      membershipsCount: Number(row.memberships_count ?? 0),
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const deleteMyAccountPermanentlyServer = async (
+  confirmEmail: string,
+  reason?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  deletedStoresCount?: number;
+  transferredStoresCount?: number;
+}> => {
+  const cleanEmail = confirmEmail.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Please type your exact account email address to confirm.' };
+  }
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc('fn_delete_my_account_permanently', {
+        p_confirm_email: cleanEmail,
+        p_reason: reason?.trim() || null,
+      });
+
+      if (!error && data && typeof data === 'object') {
+        const result = data as {
+          success?: boolean;
+          error?: string;
+          deleted_stores_count?: number;
+          transferred_stores_count?: number;
+        };
+        if (result.success) {
+          invalidateWorkspaceCache();
+          clearStateCatalogueCache();
+          return {
+            success: true,
+            deletedStoresCount: Number(result.deleted_stores_count ?? 0),
+            transferredStoresCount: Number(result.transferred_stores_count ?? 0),
+          };
+        }
+        // Only fall through to Express Admin API if RPC specifically reported a permission error on auth.users
+        if (!/permission denied.*users|must be owner/i.test(result.error || '')) {
+          return { success: false, error: result.error || 'Could not delete account.' };
+        }
+      } else if (error && !/could not find the function|fn_delete_my_account_permanently|permission denied/i.test(error.message || '')) {
+        return { success: false, error: error.message };
+      }
+    } catch {
+      // Fallback to backend admin API below
+    }
+  }
+
+  // Backend fallback using Supabase Admin API (service_role)
+  const token = await getAccessToken();
+  if (!token) {
+    return { success: false, error: 'Authentication required. Please sign in again.' };
+  }
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/auth/account`, {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ confirmEmail: cleanEmail, reason: reason?.trim() || undefined }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        success: false,
+        error:
+          json?.error?.message ||
+          'Please run SQL migration 117 (supabase/migrations/117_phase117_permanent_account_and_workspace_delete.sql) in Supabase SQL Editor.',
+      };
+    }
+    invalidateWorkspaceCache();
+    clearStateCatalogueCache();
+    return {
+      success: true,
+      deletedStoresCount: Number(json?.data?.deletedStoresCount ?? 0),
+      transferredStoresCount: Number(json?.data?.transferredStoresCount ?? 0),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Please run SQL migration 117 in Supabase SQL Editor to enable permanent account deletion.',
+    };
+  }
 };

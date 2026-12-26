@@ -29,6 +29,8 @@ import {
   getCachedProfileAvatar,
   getCachedOwnerAvatar,
   setCachedProfileAvatar,
+  clearCachedProfileAvatar,
+  purgeLegacyAvatarCache,
   persistProfileAvatarUrl,
   syncProfileAvatarsFromCloud
 } from '../lib/profilePhotoService';
@@ -45,6 +47,10 @@ import {
 } from '../services/storeProfileService';
 import { clearCategoriesCache } from '../services/categoryService';
 import { clearBannersCache } from '../services/bannerService';
+import { isValidUuid, normalizePhoneNumber } from '../lib/sanitize';
+import { validateProfileFields } from '../lib/taxInvoiceUtils';
+import { withTimeout } from '../utils/lazyWithRetry';
+import { clearCachedWorkspaceEnvelope } from '../services/workspaceService';
 
 export interface WorkerSessionProfile {
   storeId: string | null;
@@ -115,6 +121,11 @@ interface AuthContextType {
   hasCustomAvatar: boolean;
   ownerAvatarUrl: string;
   updateProfileAvatar: (nextUrl: string | null) => Promise<void>;
+  updateMyProfileInfo: (input: {
+    fullName: string;
+    phone: string;
+    phoneCountryCode: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   refreshProfileAvatars: () => Promise<void>;
   masterLockEnabled: boolean;
   setMasterLockEnabled: (enabled: boolean) => void;
@@ -159,12 +170,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [needsPasscodeSetup, setNeedsPasscodeSetup] = useState<boolean>(() => needsMasterPasscodeSetup());
   const [isSecurityUnlocked, setIsSecurityUnlocked] = useState<boolean>(() => !isMasterLockEnabled());
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
-  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(() =>
-    getCachedProfileAvatar(null, role)
-  );
-  const [customOwnerAvatarUrl, setCustomOwnerAvatarUrl] = useState<string | null>(() =>
-    getCachedOwnerAvatar()
-  );
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
+  const [customOwnerAvatarUrl, setCustomOwnerAvatarUrl] = useState<string | null>(null);
   const pendingUnlockVerifiedRef = useRef<boolean>(false);
   const [workerProfile, setWorkerProfile] = useState<WorkerSessionProfile | null>(null);
 
@@ -179,17 +186,45 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const hadCloudSessionRef = useRef<boolean>(false);
   // Single-flight circuit breaker to prevent infinite refresh/recovery loops
   const hasRecoveredInvalidSessionRef = useRef<boolean>(false);
+  // Deduplicate initial auth role/profile sync across onAuthStateChange + initializeAuth
+  const lastBootAppliedUserRef = useRef<string | null>(null);
+  // Monotonic guards so delayed User A responses can never overwrite User B state
+  const profileReqSeqRef = useRef<number>(0);
+  const avatarReqSeqRef = useRef<number>(0);
+  const activeAuthUserIdRef = useRef<string | null>(null);
+
+  const clearIdentityScopedState = useCallback((previousUserId?: string | null) => {
+    profileReqSeqRef.current += 1;
+    avatarReqSeqRef.current += 1;
+    lastBootAppliedUserRef.current = null;
+    setWorkerProfile(null);
+    setCustomAvatarUrl(null);
+    setCustomOwnerAvatarUrl(null);
+    clearCachedActiveStoreProfile();
+    clearCachedWorkspaceEnvelope(previousUserId || undefined);
+    clearCachedProfileAvatar(previousUserId || undefined);
+    purgeLegacyAvatarCache();
+    clearCategoriesCache();
+    clearBannersCache();
+    clearSecurityAccountContext();
+  }, []);
 
   const clearSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(null);
   }, []);
 
   const syncRoleAndWorkerProfileFromCloud = useCallback(async (authUser: User) => {
+    const reqSeq = ++profileReqSeqRef.current;
+    const expectedUid = authUser.id;
+    const isStale = () =>
+      profileReqSeqRef.current !== reqSeq ||
+      (activeAuthUserIdRef.current !== null && activeAuthUserIdRef.current !== expectedUid);
+
     const userEmail = authUser.email?.trim().toLowerCase() || '';
     const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
     const metaRole = typeof meta.role === 'string' ? meta.role : '';
     const metaStoreId = typeof meta.store_id === 'string' ? meta.store_id : null;
-    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu');
+    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com';
 
     let resolvedDbRole = isLegacyAdmin ? 'Admin' : metaRole || 'Owner';
     let isOwner =
@@ -204,48 +239,61 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let resolvedPermissions = normalizePermissions(undefined, resolvedDbRole);
     let isPendingOwnerAccount = false;
 
-    if (supabase) {
+    if (supabase && isValidUuid(authUser.id)) {
       try {
         let { data: prof } = await supabase
           .from('profiles')
-          .select('role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
+          .select('id, auth_user_id, role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions, phone')
           .or(`id.eq.${authUser.id},auth_user_id.eq.${authUser.id}`)
           .limit(1)
           .maybeSingle();
 
-        if (!prof && userEmail) {
-          const byEmail = await supabase
-            .from('profiles')
-            .select('id, role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
-            .eq('email', userEmail)
-            .limit(1)
-            .maybeSingle();
-          if (byEmail.data) {
-            prof = byEmail.data;
-            void supabase
-              .from('profiles')
-              .update({ auth_user_id: authUser.id, is_active: true })
-              .eq('id', byEmail.data.id);
-          }
+        // Defense-in-depth: never accept a profile row belonging to a different user
+        if (prof && prof.id !== expectedUid && prof.auth_user_id !== expectedUid) {
+          prof = null;
         }
+
+        if (isStale()) return;
 
         if (!prof) {
           try {
             const { data: provisionedId } = await supabase.rpc('fn_resolve_or_provision_caller_profile');
+            if (isStale()) return;
             if (provisionedId) {
               const { data: healedProf } = await supabase
                 .from('profiles')
-                .select('role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
+                .select('id, auth_user_id, role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions, phone')
                 .eq('id', provisionedId)
                 .limit(1)
                 .maybeSingle();
-              if (healedProf) {
+              if (healedProf && (healedProf.id === expectedUid || healedProf.auth_user_id === expectedUid)) {
                 prof = healedProf;
               }
             }
           } catch {
             // Non-blocking fallback on pre-Phase 87 databases
           }
+        }
+
+        if (isStale()) return;
+
+        // Guarantee mobile number entered during signup is saved in public.profiles.phone
+        const metaPhone = normalizePhoneNumber(
+          typeof meta.phone === 'string'
+            ? meta.phone
+            : typeof meta.mobile === 'string'
+            ? meta.mobile
+            : ''
+        );
+        const metaCc =
+          typeof meta.country_code === 'string' && meta.country_code.trim()
+            ? meta.country_code.trim()
+            : '+91';
+        if (metaPhone && (!prof?.phone || !String(prof.phone).trim())) {
+          void supabase.rpc('fn_update_my_profile', {
+            p_phone: metaPhone,
+            p_phone_country_code: metaCc,
+          });
         }
 
         if (prof) {
@@ -307,6 +355,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     }
 
+    if (isStale()) return;
+
     isPendingOwnerAccount =
       !isOwner &&
       !isLegacyAdmin &&
@@ -338,7 +388,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     void fetchActiveStoreProfile(resolvedStoreId);
     setSecurityAccountContext(authUser.id, authUser.email);
-    await syncMasterPasscodeHashFromCloud(true);
+    await withTimeout(syncMasterPasscodeHashFromCloud(true), 4000, () => '');
+    if (isStale()) return;
     const lockEnabled = isMasterLockEnabled();
     setMasterLockEnabledState(lockEnabled);
     setUnlockMethodState(getMasterUnlockMethod());
@@ -360,6 +411,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [user, syncRoleAndWorkerProfileFromCloud]);
 
   const applyRoleForUser = useCallback((authUser: User) => {
+    if (lastBootAppliedUserRef.current === authUser.id) {
+      return;
+    }
+    lastBootAppliedUserRef.current = authUser.id;
     setSecurityAccountContext(authUser.id, authUser.email);
     setNeedsPasscodeSetup(needsMasterPasscodeSetup());
     void isSessionSecurityValid().then((valid) => {
@@ -369,7 +424,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
     const metaRole = typeof meta.role === 'string' ? meta.role : '';
     const metaStoreId = typeof meta.store_id === 'string' ? meta.store_id : null;
-    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu');
+    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com';
     const isWorkerFromMeta =
       isLegacyAdmin ||
       (Boolean(metaStoreId) && !['owner', 'store_admin'].includes(metaRole.toLowerCase())) ||
@@ -395,7 +450,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const cleanEmail = user?.email?.trim().toLowerCase() || '';
     const isAdminAccount =
       cleanEmail === 'nilusakhare2003@gmail.com' ||
-      cleanEmail.includes('nilu') ||
       (workerProfile !== null && !workerProfile.isStoreOwner);
 
     if (isAdminAccount && newRole === 'Owner') {
@@ -566,9 +620,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           if (!mounted) return;
 
           if (event === 'SIGNED_OUT') {
+            const prevUid = activeAuthUserIdRef.current;
+            activeAuthUserIdRef.current = null;
+            clearIdentityScopedState(prevUid);
             setSession(null);
-            clearCachedActiveStoreProfile();
-            clearSecurityAccountContext();
             setNeedsPasscodeSetup(false);
             if (hadCloudSessionRef.current) {
               // Live cloud session ended unexpectedly (e.g. unrecoverable mid-session refresh failure)
@@ -593,6 +648,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
 
           if (nextSession?.user) {
+            const prevUid = activeAuthUserIdRef.current;
+            if (prevUid && prevUid !== nextSession.user.id) {
+              // Account switched in-place: wipe previous user's state & caches IMMEDIATELY
+              clearIdentityScopedState(prevUid);
+            }
+            activeAuthUserIdRef.current = nextSession.user.id;
             hadCloudSessionRef.current = true;
             hasRecoveredInvalidSessionRef.current = false;
             setSessionExpiredNotice(null);
@@ -613,8 +674,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     async function initializeAuth() {
       try {
-        // 1. Verify if the counter was already unlocked via cryptographic passcode token
-        const secValid = await isSessionSecurityValid();
+        // 1. Verify if the counter was already unlocked via cryptographic passcode token (bounded timeout)
+        const secValid = await withTimeout(
+          isSessionSecurityValid(),
+          2500,
+          () => !isMasterLockEnabled()
+        );
         if (mounted) {
           setIsSecurityUnlocked(secValid);
         }
@@ -630,15 +695,32 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           return;
         }
 
-        // 2. Restore initial Supabase session ONCE and handle invalid refresh tokens gracefully
+        // 2. Restore initial Supabase session ONCE with timeout so stalled refresh never freezes the app
+        let sessionTimedOut = false;
         const {
           data: { session: initialSession },
           error: sessionError,
-        } = await supabase.auth.getSession();
+        } = await withTimeout(
+          supabase.auth.getSession(),
+          4000,
+          () => {
+            sessionTimedOut = true;
+            return { data: { session: null }, error: null };
+          }
+        );
 
         if (!mounted) return;
 
-        if (sessionError) {
+        if (sessionTimedOut) {
+          // Transient timeout — preserve cached local user if present and unblock UI;
+          // onAuthStateChange will still deliver any session that resolves slightly later.
+          try {
+            const storedLocal = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
+            if (storedLocal) {
+              setUser(JSON.parse(storedLocal));
+            }
+          } catch {}
+        } else if (sessionError) {
           if (isInvalidRefreshTokenError(sessionError)) {
             await recoverFromUnrecoverableSession();
           } else {
@@ -651,6 +733,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             } catch {}
           }
         } else if (initialSession?.user) {
+          activeAuthUserIdRef.current = initialSession.user.id;
           hadCloudSessionRef.current = true;
           hasRecoveredInvalidSessionRef.current = false;
           setSession(initialSession);
@@ -745,8 +828,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   // Sign In with Email, Username, or Worker ID with Role-Based Redirection
+  // NOTE: Intentionally does NOT toggle global `isLoading` so wrong-password errors
+  // never unmount `<LoginPage />` or look like a page reload!
   const signInWithEmail = async (email: string, password: string, _rememberMe?: boolean) => {
-    setIsLoading(true);
     setSessionExpiredNotice(null);
     const rawIdentifier = email.trim();
     let cleanEmail = rawIdentifier.toLowerCase();
@@ -756,140 +840,98 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!isStandardEmail) {
       const resolved = await resolveWorkerLoginIdentifier(rawIdentifier);
       if (!resolved.resolved || !resolved.login_email) {
-        setIsLoading(false);
         return { error: { message: resolved.error || 'Worker ID or Username not found.' } };
       }
       cleanEmail = resolved.login_email.toLowerCase();
     }
 
-    // Recognized 1 Owner & 2 Admin credentials
-    const { role: assignedRole, slot: assignedSlot, redirectView: initialRedirect, fullName: defaultFullName } = detectRoleAndSlot(cleanEmail);
+    const { redirectView: initialRedirect } = detectRoleAndSlot(cleanEmail);
     let targetRedirect: 'dashboard' | 'pos' | 'inventory' = isStandardEmail ? initialRedirect : 'pos';
 
+    if (!supabase) {
+      return { error: { message: 'Authentication service is not available. Please check your connection.' } };
+    }
+
     try {
-      // 1. Try Supabase Auth
-      if (supabase) {
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email: cleanEmail,
-            password,
-          });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
 
-          if (!error && data.user) {
-            hadCloudSessionRef.current = true;
-            hasRecoveredInvalidSessionRef.current = false;
-            try {
-              localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
-              supabase.auth.startAutoRefresh();
-            } catch {}
-
-            setUser(data.user);
-            setSession(data.session);
-
-            // Update profiles with auth_user_id if not linked
-            try {
-              await supabase
-                .from('profiles')
-                .update({ auth_user_id: data.user.id, is_active: true })
-                .eq('email', cleanEmail);
-            } catch {}
-
-            await syncRoleAndWorkerProfileFromCloud(data.user);
-
-            // Fetch redirect view if configured on profiles
-            try {
-              const { data: prof } = await supabase
-                .from('profiles')
-                .select('role, is_store_owner, default_redirect_view')
-                .or(`id.eq.${data.user.id},auth_user_id.eq.${data.user.id}`)
-                .limit(1)
-                .maybeSingle();
-
-              if (prof?.default_redirect_view) {
-                const cleanView = prof.default_redirect_view.split(':')[0].trim();
-                if (cleanView === 'dashboard' || cleanView === 'pos' || cleanView === 'inventory') {
-                  targetRedirect = cleanView;
-                }
-              } else if (prof && prof.is_store_owner === false) {
-                targetRedirect = 'pos';
-              }
-            } catch {}
-
-            // Execute Role-Based Redirection
-            try {
-              localStorage.setItem('yd_active_view', targetRedirect);
-              if (typeof window !== 'undefined') {
-                window.location.hash = `#/${targetRedirect}`;
-              }
-            } catch {}
-
-            // Always lock security initially after sign in so Master Passcode popup is triggered
-            lockSecurity();
-            return { error: null, redirectView: targetRedirect };
-          } else if (error) {
-            // If specific Supabase error
-            if (error.message?.includes('Email not confirmed')) {
-              return { 
-                error: { 
-                  message: 'Email not confirmed. Please check your inbox or confirm the user in Supabase Dashboard -> Authentication -> Users.' 
-                } 
-              };
-            }
-
-            const isDbError = error.message?.toLowerCase().includes('database error') || error.message?.toLowerCase().includes('finding user');
-            const isNetworkError = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('network');
-            const isOfficial = false;
-
-            // If official shop account and there's a network issue or database error, proceed to fallback!
-            if (isOfficial && (isNetworkError || isDbError)) {
-              console.warn('Falling back to local authorized session due to auth issue:', error.message);
-            } else {
-              return { error };
-            }
-          }
-        } catch (err: any) {
-          console.warn('Supabase auth sign in failed:', err instanceof Error ? err.message : 'Unknown error');
+      if (!error && data.user && data.session) {
+        const prevUid = activeAuthUserIdRef.current;
+        if (prevUid && prevUid !== data.user.id) {
+          clearIdentityScopedState(prevUid);
         }
-      }
-
-      // 2. Offline / Local Shop Counter Auth disabled when cloud auth fails
-      if (
-        cleanEmail === 'owner@quickerstore.app' ||
-        cleanEmail === 'admin@quickerstore.app'
-      ) {
-        const localUser: any = {
-          id: `ydo-${assignedRole.toLowerCase()}${assignedSlot ? assignedSlot : ''}-counter`,
-          email: cleanEmail,
-          user_metadata: {
-            full_name: defaultFullName,
-            role: assignedRole,
-            admin_slot: assignedSlot,
-            default_redirect_view: targetRedirect,
-          },
-          aud: 'authenticated',
-          created_at: new Date().toISOString(),
-        };
-
-        hadCloudSessionRef.current = false;
-        setUser(localUser);
-        setSession(null);
-        setRole(assignedRole, assignedSlot);
+        activeAuthUserIdRef.current = data.user.id;
+        hadCloudSessionRef.current = true;
+        hasRecoveredInvalidSessionRef.current = false;
         try {
-          localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(localUser));
+          localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
+          supabase.auth.startAutoRefresh();
+        } catch {}
+
+        setSession(data.session);
+        setUser(data.user);
+
+        // Sync role, profile phone, and device-scoped master lock BEFORE deciding lock screen
+        await syncRoleAndWorkerProfileFromCloud(data.user);
+
+        // Fetch redirect view strictly for this authenticated user
+        try {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('role, is_store_owner, default_redirect_view')
+            .or(`id.eq.${data.user.id},auth_user_id.eq.${data.user.id}`)
+            .limit(1)
+            .maybeSingle();
+
+          if (prof?.default_redirect_view) {
+            const cleanView = prof.default_redirect_view.split(':')[0].trim();
+            if (cleanView === 'dashboard' || cleanView === 'pos' || cleanView === 'inventory') {
+              targetRedirect = cleanView;
+            }
+          } else if (prof && prof.is_store_owner === false) {
+            targetRedirect = 'pos';
+          }
+        } catch {}
+
+        try {
           localStorage.setItem('yd_active_view', targetRedirect);
           if (typeof window !== 'undefined') {
             window.location.hash = `#/${targetRedirect}`;
           }
         } catch {}
 
-        // Always require Master Passcode immediately after login!
-        lockSecurity();
+        // Lock ONLY if Master Password Lock is ON for THIS device!
+        if (isMasterLockEnabled()) {
+          lockSecurity();
+        } else {
+          pendingUnlockVerifiedRef.current = false;
+          setIsSecurityUnlocked(true);
+        }
         return { error: null, redirectView: targetRedirect };
       }
 
-      return { error: { message: 'Invalid credentials. Only verified 1 Owner and 2 Admin profiles are permitted.' } };
-    } finally {
-      setIsLoading(false);
+      if (error) {
+        if (error.message?.toLowerCase().includes('email not confirmed')) {
+          return {
+            error: {
+              message: 'Email not confirmed. Please open Gmail and confirm your account first.',
+            },
+          };
+        }
+        return { error };
+      }
+
+      return { error: { message: 'Invalid login credentials' } };
+    } catch (err: any) {
+      console.warn('Supabase auth sign in failed:', err instanceof Error ? err.message : 'Unknown error');
+      return {
+        error: {
+          message: err instanceof Error ? err.message : 'Network error. Please try again.',
+        },
+      };
     }
   };
 
@@ -913,7 +955,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const verifyEmailOtp = async (email: string, token: string) => {
     if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
-    setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
       const { data, error } = await supabase.auth.verifyOtp({
@@ -933,12 +974,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return { error: null };
     } catch (err: any) {
       return { error: err };
-    } finally {
-      setIsLoading(false);
     }
   };
 
   // Create New Personal Account via Supabase Auth (separate from business workspace creation!)
+  // NOTE: Intentionally does NOT toggle global `isLoading` so errors never unmount `<LoginPage />`.
   const signUpWithEmail = async (
     email: string,
     password: string,
@@ -954,10 +994,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   ) => {
     if (!supabase) return { error: { message: 'Supabase client is not initialized.' } };
-    setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const finalName = fullName?.trim() || cleanEmail.split('@')[0] || 'Quiker User';
+      const finalName = fullName?.trim() || cleanEmail.split('@')[0] || 'Quiker ERP User';
+      const cleanPhone = normalizePhoneNumber(accountMeta?.phone);
+      const cleanCountryCode = accountMeta?.countryCode || '+91';
       const isSeparate = accountMeta?.separateOnboarding !== false && !shopName?.trim();
       const cleanShopName = isSeparate ? '' : shopName?.trim() || '';
       const assignedRole: UserRole = roleChoice || 'Owner';
@@ -976,8 +1017,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           data: {
             full_name: finalName,
             ...(cleanShopName ? { shop_name: cleanShopName, business_name: cleanShopName } : {}),
-            ...(accountMeta?.phone ? { phone: accountMeta.phone.trim() } : {}),
-            country_code: accountMeta?.countryCode || '+91',
+            ...(cleanPhone ? { phone: cleanPhone, mobile: cleanPhone } : {}),
+            country_code: cleanCountryCode,
             ...(isSeparate ? { separate_onboarding: true } : {}),
             ...(accountMeta?.termsAccepted
               ? { terms_accepted: true, terms_version: '2026-01' }
@@ -999,8 +1040,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setSessionExpiredNotice(null);
         setUser(data.user);
         setSession(data.session);
+        // Ensure phone number is persisted directly in public.profiles immediately
+        if (cleanPhone) {
+          void supabase.rpc('fn_update_my_profile', {
+            p_full_name: finalName,
+            p_phone: cleanPhone,
+            p_phone_country_code: cleanCountryCode,
+          });
+        }
         applyRoleForUser(data.user);
-        if (!isSeparate && hasConfiguredMasterPasscode()) {
+        if (!isSeparate && hasConfiguredMasterPasscode() && isMasterLockEnabled()) {
           lockSecurity();
         }
         return {
@@ -1021,8 +1070,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       };
     } catch (err: any) {
       return { error: err };
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -1042,20 +1089,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
         }
       }
+      const signingOutUserId = user?.id || activeAuthUserIdRef.current || null;
+      activeAuthUserIdRef.current = null;
       setUser(null);
       setSession(null);
-      setWorkerProfile(null);
-      clearCachedActiveStoreProfile();
-      clearCategoriesCache();
-      clearBannersCache();
-      clearSecurityAccountContext();
+      clearIdentityScopedState(signingOutUserId);
       setNeedsPasscodeSetup(false);
       lockSecurity();
       try {
         [
           LOCAL_USER_STORAGE_KEY,
           ADMIN_SLOT_STORAGE_KEY,
+          ROLE_STORAGE_KEY,
           'yd_auth_guest_mode',
+          'ydo_profile_avatars_v2',
+          'ydo_registration_enabled',
           'yd_products',
           'yd_batches',
           'yd_sales',
@@ -1100,47 +1148,50 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const refreshProfileAvatars = useCallback(async () => {
-    const email = user?.email || null;
+    if (!user?.id) {
+      setCustomAvatarUrl(null);
+      setCustomOwnerAvatarUrl(null);
+      return;
+    }
+    const uid = user.id;
+    const email = user.email || null;
+    const reqSeq = ++avatarReqSeqRef.current;
     try {
-      const { byEmail, ownerAvatar, authUserAvatar, authUserEmail } = await syncProfileAvatarsFromCloud();
-      const cleanEmail = (email || authUserEmail || '').trim().toLowerCase();
-      const cloudForUser =
-        (cleanEmail && byEmail[cleanEmail]) ||
-        authUserAvatar ||
-        (role === 'Owner' ? ownerAvatar : null);
+      const { authUserAvatar, authUserEmail, authUserId } = await syncProfileAvatarsFromCloud(uid);
+      if (avatarReqSeqRef.current !== reqSeq || activeAuthUserIdRef.current !== uid) return;
+      if (authUserId && authUserId !== uid) return;
 
-      if (cloudForUser) {
-        setCustomAvatarUrl(cloudForUser);
-        setCachedProfileAvatar(cloudForUser, email || authUserEmail, role);
-      }
-      if (ownerAvatar) {
-        setCustomOwnerAvatarUrl(ownerAvatar);
+      if (authUserAvatar) {
+        setCustomAvatarUrl(authUserAvatar);
+        if (role === 'Owner') {
+          setCustomOwnerAvatarUrl(authUserAvatar);
+        }
+        setCachedProfileAvatar(authUserAvatar, email || authUserEmail, role, uid);
       }
     } catch {
       // Non-blocking cloud sync
     }
-  }, [user?.email, role]);
+  }, [user?.id, user?.email, role]);
 
-  // Hydrate user & owner avatars from cache, fresh cloud metadata, focus events, and Realtime profiles updates
+  // Hydrate strictly THIS user's avatar from user-scoped cache, fresh cloud metadata, focus events, and self-scoped Realtime updates
   useEffect(() => {
-    const email = user?.email || null;
+    if (!user?.id) {
+      setCustomAvatarUrl(null);
+      setCustomOwnerAvatarUrl(null);
+      return;
+    }
+    const uid = user.id;
+    const email = user.email || null;
     const metaAvatar =
-      typeof user?.user_metadata?.avatar_url === 'string' && user.user_metadata.avatar_url.trim()
+      typeof user.user_metadata?.avatar_url === 'string' && user.user_metadata.avatar_url.trim()
         ? user.user_metadata.avatar_url.trim()
         : null;
-    const cached = getCachedProfileAvatar(email, role);
-    // Prefer fresh cloud user_metadata over older localStorage cache
+    const cached = getCachedProfileAvatar(email, role, uid);
     const resolved = metaAvatar || cached || null;
     setCustomAvatarUrl(resolved);
+    setCustomOwnerAvatarUrl(role === 'Owner' ? resolved : getCachedOwnerAvatar(uid, email));
     if (metaAvatar && metaAvatar !== cached) {
-      setCachedProfileAvatar(metaAvatar, email, role);
-    }
-
-    const cachedOwner = getCachedOwnerAvatar();
-    if (role === 'Owner' && metaAvatar) {
-      setCustomOwnerAvatarUrl(metaAvatar);
-    } else if (cachedOwner) {
-      setCustomOwnerAvatarUrl(cachedOwner);
+      setCachedProfileAvatar(metaAvatar, email, role, uid);
     }
 
     void refreshProfileAvatars();
@@ -1153,19 +1204,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
-    // Realtime subscription on public.profiles so avatar changes on one device appear instantly on other devices
-    const channel = supabase
-      ? supabase
-          .channel('profiles-avatar-sync')
-          .on(
-            'postgres_changes',
-            { event: 'UPDATE', schema: 'public', table: 'profiles' },
-            () => {
-              void refreshProfileAvatars();
-            }
-          )
-          .subscribe()
-      : null;
+    // Strictly subscribe ONLY to THIS user's own profile row updates
+    const channel =
+      supabase && isValidUuid(uid)
+        ? supabase
+            .channel(`profile-self-avatar-${uid}`)
+            .on(
+              'postgres_changes',
+              {
+                event: 'UPDATE',
+                schema: 'public',
+                table: 'profiles',
+                filter: `auth_user_id=eq.${uid}`,
+              },
+              () => {
+                void refreshProfileAvatars();
+              }
+            )
+            .subscribe()
+        : null;
 
     return () => {
       window.removeEventListener('focus', handleVisibilityOrFocus);
@@ -1174,27 +1231,102 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         void supabase.removeChannel(channel);
       }
     };
-  }, [user?.email, user?.user_metadata?.avatar_url, role, refreshProfileAvatars]);
+  }, [user?.id, user?.email, user?.user_metadata?.avatar_url, role, refreshProfileAvatars]);
 
   const updateProfileAvatar = useCallback(
     async (nextUrl: string | null) => {
       const cleanUrl = nextUrl && nextUrl.trim() ? nextUrl.trim() : null;
+      const uid = user?.id || null;
       const email = user?.email || null;
       setCustomAvatarUrl(cleanUrl);
       if (role === 'Owner') {
         setCustomOwnerAvatarUrl(cleanUrl);
       }
-      setCachedProfileAvatar(cleanUrl, email, role);
+      setCachedProfileAvatar(cleanUrl, email, role, uid);
       if (cleanUrl === null) {
         await persistProfileAvatarUrl({
           avatarUrl: null,
           userEmail: email,
           userRole: role,
-          userId: user?.id || null
+          userId: uid
         });
       }
     },
     [user?.email, user?.id, role]
+  );
+
+  const updateMyProfileInfo = useCallback(
+    async (input: {
+      fullName: string;
+      phone: string;
+      phoneCountryCode: string;
+    }): Promise<{ success: boolean; error?: string }> => {
+      if (!supabase || !user?.id) {
+        return { success: false, error: 'You must be signed in to update your profile.' };
+      }
+
+      const check = validateProfileFields(input.fullName, input.phone, input.phoneCountryCode);
+      if (!check.valid) {
+        return {
+          success: false,
+          error: check.fullNameError || check.phoneError || 'Please fix validation errors.',
+        };
+      }
+
+      try {
+        // Persist strictly to caller's own profile row via SECURITY DEFINER RPC (auth.uid()-scoped)
+        const { error: rpcErr } = await supabase.rpc('fn_update_my_profile', {
+          p_full_name: check.cleanName,
+          p_phone: check.cleanPhone,
+          p_phone_country_code: check.cleanCountryCode,
+        });
+
+        if (rpcErr) {
+          return {
+            success: false,
+            error: rpcErr.message || 'Could not save profile changes. Please try again.',
+          };
+        }
+
+        // Mirror contact metadata (NEVER touches role or auth phone_confirmed_at verification status)
+        const { data: updatedAuth, error: authErr } = await supabase.auth.updateUser({
+          data: {
+            full_name: check.cleanName,
+            phone: check.cleanPhone || null,
+            mobile: check.cleanPhone || null,
+            phone_country_code: check.cleanCountryCode,
+          },
+        });
+
+        if (!authErr && updatedAuth?.user) {
+          setUser(updatedAuth.user);
+        } else {
+          // Optimistically sync local React state if metadata mirror had a transient error
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  user_metadata: {
+                    ...(prev.user_metadata || {}),
+                    full_name: check.cleanName,
+                    phone: check.cleanPhone || null,
+                    mobile: check.cleanPhone || null,
+                    phone_country_code: check.cleanCountryCode,
+                  },
+                }
+              : prev
+          );
+        }
+
+        return { success: true };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Unexpected error while saving profile.',
+        };
+      }
+    },
+    [user?.id]
   );
 
   const avatarUrl = customAvatarUrl || '';  // Empty string means no custom avatar; UI will show default Quiker logo
@@ -1235,6 +1367,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         hasCustomAvatar,
         ownerAvatarUrl,
         updateProfileAvatar,
+        updateMyProfileInfo,
         refreshProfileAvatars,
         masterLockEnabled,
         setMasterLockEnabled,

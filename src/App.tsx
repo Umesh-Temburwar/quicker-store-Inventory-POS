@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { VolumeX } from 'lucide-react';
 import { ViewFallbackSkeleton, DelayedPageLoader } from './components/ui/Skeleton';
 import { QLoader } from './components/brand/QLoader';
@@ -8,21 +8,13 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { UnsavedChangesProvider, useUnsavedChangesContext } from './components/Settings/hooks/useUnsavedChanges';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView } from './lib/permissions';
-import { LoginPage } from './components/Auth/LoginPage';
-import { BrandPreviewPage } from './components/brand/BrandPreviewPage';
-import { LoaderPreviewPage } from './components/brand/LoaderPreviewPage';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { NotFoundPage } from './components/brand/NotFoundPage';
 import {
-  PlayStoreLegalPage,
-  LegalDocModal,
   getLegalDocFromLocation,
-} from './components/Legal/PlayStoreLegalPage';
-import {
-  PermissionsConsentModal,
   getStoredPermissionsConsent,
-} from './components/Legal/PermissionsConsentModal';
-import {
   OPEN_LEGAL_DOC_EVENT,
   OPEN_PERMISSIONS_MODAL_EVENT,
 } from './components/Legal/legalModalsBridge';
@@ -31,23 +23,9 @@ import { SplashScreen } from './components/Common/SplashScreen';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { MobileActionBar } from './components/MobileActionBar';
-import { DashboardView } from './components/Dashboard/DashboardView';
-import { WelcomeScreen } from './components/Onboarding/WelcomeScreen';
-import { BusinessOnboardingWizard } from './components/Onboarding/BusinessOnboardingWizard';
-import { WorkspacesPage } from './components/Workspaces/WorkspacesPage';
-import {
-  BranchSelectScreen,
-  SuspendedBusinessScreen,
-  NoMembershipScreen,
-  SuperAdminNoticeScreen,
-} from './components/Workspaces/WorkspaceStatusScreens';
-import { AddProductModal } from './components/Inventory/AddProductModal';
 import { MasterSecurityModal } from './components/Auth/MasterSecurityModal';
 import { useUnlockTransition, UnlockOverlay } from './components/security/UnlockTransition';
-import { AppDownloadModal } from './components/Common/AppDownloadModal';
-import { AppUpdateModal } from './components/Common/AppUpdateModal';
 import { NetworkStatusBanner } from './components/Common/NetworkStatusBanner';
-import { KeyboardShortcutsModal } from './components/Common/KeyboardShortcutsModal';
 import { GlobalShakeDetector } from './components/Common/GlobalShakeDetector';
 import { MAIN_SCROLL_CONTAINER_ID } from './utils/scrollUtils';
 import { Product } from './types';
@@ -55,35 +33,54 @@ import { initNativeApp, isNativePlatform, App as CapacitorApp } from './services
 import { useAppUpdate } from './services/appUpdateService';
 import { isBlinkitAlarmRinging, stopBlinkitOrderAlarm, subscribeToBlinkitAlarmState } from './utils/audioChime';
 
+// Lazy-load non-initial routes & heavy modals with safe single-retry chunk reload
+const LoginPage = lazyWithRetry(() => import('./components/Auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const BrandPreviewPage = lazyWithRetry(() => import('./components/brand/BrandPreviewPage').then(m => ({ default: m.BrandPreviewPage })));
+const LoaderPreviewPage = lazyWithRetry(() => import('./components/brand/LoaderPreviewPage').then(m => ({ default: m.LoaderPreviewPage })));
+const PlayStoreLegalPage = lazyWithRetry(() => import('./components/Legal/PlayStoreLegalPage').then(m => ({ default: m.PlayStoreLegalPage })));
+const LegalDocModal = lazyWithRetry(() => import('./components/Legal/PlayStoreLegalPage').then(m => ({ default: m.LegalDocModal })));
+const PermissionsConsentModal = lazyWithRetry(() => import('./components/Legal/PermissionsConsentModal').then(m => ({ default: m.PermissionsConsentModal })));
+const DashboardView = lazyWithRetry(() => import('./components/Dashboard/DashboardView').then(m => ({ default: m.DashboardView })));
+const WelcomeScreen = lazyWithRetry(() => import('./components/Onboarding/WelcomeScreen').then(m => ({ default: m.WelcomeScreen })));
+const BusinessOnboardingWizard = lazyWithRetry(() => import('./components/Onboarding/BusinessOnboardingWizard').then(m => ({ default: m.BusinessOnboardingWizard })));
+const WorkspacesPage = lazyWithRetry(() => import('./components/Workspaces/WorkspacesPage').then(m => ({ default: m.WorkspacesPage })));
+const BranchSelectScreen = lazyWithRetry(() => import('./components/Workspaces/WorkspaceStatusScreens').then(m => ({ default: m.BranchSelectScreen })));
+const SuspendedBusinessScreen = lazyWithRetry(() => import('./components/Workspaces/WorkspaceStatusScreens').then(m => ({ default: m.SuspendedBusinessScreen })));
+const NoMembershipScreen = lazyWithRetry(() => import('./components/Workspaces/WorkspaceStatusScreens').then(m => ({ default: m.NoMembershipScreen })));
+const SuperAdminNoticeScreen = lazyWithRetry(() => import('./components/Workspaces/WorkspaceStatusScreens').then(m => ({ default: m.SuperAdminNoticeScreen })));
+const AddProductModal = lazyWithRetry(() => import('./components/Inventory/AddProductModal').then(m => ({ default: m.AddProductModal })));
+const AppDownloadModal = lazyWithRetry(() => import('./components/Common/AppDownloadModal').then(m => ({ default: m.AppDownloadModal })));
+const AppUpdateModal = lazyWithRetry(() => import('./components/Common/AppUpdateModal').then(m => ({ default: m.AppUpdateModal })));
+const KeyboardShortcutsModal = lazyWithRetry(() => import('./components/Common/KeyboardShortcutsModal').then(m => ({ default: m.KeyboardShortcutsModal })));
+
 // Lazy-load secondary heavy view modules for initial bundle optimization
-const BillingCounter = React.lazy(() => import('./components/POS/BillingCounter').then(m => ({ default: m.BillingCounter })));
-const ProductList = React.lazy(() => import('./components/Inventory/ProductList').then(m => ({ default: m.ProductList })));
-const ReorderNeedsView = React.lazy(() => import('./components/Inventory/ReorderNeedsView').then(m => ({ default: m.ReorderNeedsView })));
-const ExpiryDashboard = React.lazy(() => import('./components/Expiry/ExpiryDashboard').then(m => ({ default: m.ExpiryDashboard })));
-const PurchaseTracker = React.lazy(() => import('./components/Purchases/PurchaseTracker').then(m => ({ default: m.PurchaseTracker })));
-const DamageTracker = React.lazy(() => import('./components/Damages/DamageTracker').then(m => ({ default: m.DamageTracker })));
-const KhataBook = React.lazy(() => import('./components/UdharKhata/KhataBook').then(m => ({ default: m.KhataBook })));
-const ExpenseTracker = React.lazy(() => import('./components/Expenses/ExpenseTracker').then(m => ({ default: m.ExpenseTracker })));
-const ProfitReport = React.lazy(() => import('./components/Analytics/ProfitReport').then(m => ({ default: m.ProfitReport })));
-const DailySalesTracker = React.lazy(() => import('./components/Sales/DailySalesTracker').then(m => ({ default: m.DailySalesTracker })));
-const ReturnsTracker = React.lazy(() => import('./components/Returns/ReturnsTracker').then(m => ({ default: m.ReturnsTracker })));
-const ReturnProductModal = React.lazy(() => import('./components/Returns/ReturnProductModal').then(m => ({ default: m.ReturnProductModal })));
-const SupabaseConfigModal = React.lazy(() => import('./components/Settings/SupabaseConfigModal').then(m => ({ default: m.SupabaseConfigModal })));
-const SettingsPage = React.lazy(() => import('./components/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
-const ChangeMasterPasscodeModal = React.lazy(() => import('./components/Settings/ChangeMasterPasscodeModal').then(m => ({ default: m.ChangeMasterPasscodeModal })));
-const ProductImageManagerModal = React.lazy(() => import('./components/Admin/ProductImageManagerModal').then(m => ({ default: m.ProductImageManagerModal })));
-const CategoryPhotoManagerModal = React.lazy(() => import('./components/Admin/CategoryPhotoManagerModal').then(m => ({ default: m.CategoryPhotoManagerModal })));
-const BrandLogoManagerModal = React.lazy(() => import('./components/Admin/BrandLogoManagerModal').then(m => ({ default: m.BrandLogoManagerModal })));
-const WorkerManagerModal = React.lazy(() => import('./components/Admin/WorkerManagerModal').then(m => ({ default: m.WorkerManagerModal })));
-const ImageHealthView = React.lazy(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
-const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
-const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
-const ManageBusinessPage = React.lazy(() => import('./components/Workspaces/ManageBusinessPage').then(m => ({ default: m.ManageBusinessPage })));
-const ManageBranchesPage = React.lazy(() => import('./components/Workspaces/ManageBranchesPage').then(m => ({ default: m.ManageBranchesPage })));
-const ManageWorkspacePage = React.lazy(() => import('./components/Workspaces/ManageWorkspacePage').then(m => ({ default: m.ManageWorkspacePage })));
-const SupportPage = React.lazy(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
-const ActivationCheckout = React.lazy(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
-const BillingSubscriptionView = React.lazy(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
+const BillingCounter = lazyWithRetry(() => import('./components/POS/BillingCounter').then(m => ({ default: m.BillingCounter })));
+const ProductList = lazyWithRetry(() => import('./components/Inventory/ProductList').then(m => ({ default: m.ProductList })));
+const ReorderNeedsView = lazyWithRetry(() => import('./components/Inventory/ReorderNeedsView').then(m => ({ default: m.ReorderNeedsView })));
+const ExpiryDashboard = lazyWithRetry(() => import('./components/Expiry/ExpiryDashboard').then(m => ({ default: m.ExpiryDashboard })));
+const PurchaseTracker = lazyWithRetry(() => import('./components/Purchases/PurchaseTracker').then(m => ({ default: m.PurchaseTracker })));
+const DamageTracker = lazyWithRetry(() => import('./components/Damages/DamageTracker').then(m => ({ default: m.DamageTracker })));
+const KhataBook = lazyWithRetry(() => import('./components/UdharKhata/KhataBook').then(m => ({ default: m.KhataBook })));
+const ExpenseTracker = lazyWithRetry(() => import('./components/Expenses/ExpenseTracker').then(m => ({ default: m.ExpenseTracker })));
+const ProfitReport = lazyWithRetry(() => import('./components/Analytics/ProfitReport').then(m => ({ default: m.ProfitReport })));
+const DailySalesTracker = lazyWithRetry(() => import('./components/Sales/DailySalesTracker').then(m => ({ default: m.DailySalesTracker })));
+const ReturnsTracker = lazyWithRetry(() => import('./components/Returns/ReturnsTracker').then(m => ({ default: m.ReturnsTracker })));
+const ReturnProductModal = lazyWithRetry(() => import('./components/Returns/ReturnProductModal').then(m => ({ default: m.ReturnProductModal })));
+const SettingsPage = lazyWithRetry(() => import('./components/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const ChangeMasterPasscodeModal = lazyWithRetry(() => import('./components/Settings/ChangeMasterPasscodeModal').then(m => ({ default: m.ChangeMasterPasscodeModal })));
+const ProductImageManagerModal = lazyWithRetry(() => import('./components/Admin/ProductImageManagerModal').then(m => ({ default: m.ProductImageManagerModal })));
+const CategoryPhotoManagerModal = lazyWithRetry(() => import('./components/Admin/CategoryPhotoManagerModal').then(m => ({ default: m.CategoryPhotoManagerModal })));
+const BrandLogoManagerModal = lazyWithRetry(() => import('./components/Admin/BrandLogoManagerModal').then(m => ({ default: m.BrandLogoManagerModal })));
+const WorkerManagerModal = lazyWithRetry(() => import('./components/Admin/WorkerManagerModal').then(m => ({ default: m.WorkerManagerModal })));
+const ImageHealthView = lazyWithRetry(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
+const SupplierPdfImportView = lazyWithRetry(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
+const EcommerceOrdersView = lazyWithRetry(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
+const ManageBusinessPage = lazyWithRetry(() => import('./components/Workspaces/ManageBusinessPage').then(m => ({ default: m.ManageBusinessPage })));
+const ManageBranchesPage = lazyWithRetry(() => import('./components/Workspaces/ManageBranchesPage').then(m => ({ default: m.ManageBranchesPage })));
+const ManageWorkspacePage = lazyWithRetry(() => import('./components/Workspaces/ManageWorkspacePage').then(m => ({ default: m.ManageWorkspacePage })));
+const SupportPage = lazyWithRetry(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
+const ActivationCheckout = lazyWithRetry(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
+const BillingSubscriptionView = lazyWithRetry(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
 
 type WorkspaceScreen =
   | 'app'
@@ -98,11 +95,11 @@ type WorkspaceScreen =
 const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNotFound = false }) => {
   const { activeView, setActiveView } = useStore();
   const { role, workerProfile } = useAuth();
+  const { guardNavigation } = useUnsavedChangesContext();
   const userAccess = getEffectiveUserAccess(role, workerProfile);
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isChangePasscodeOpen, setIsChangePasscodeOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnPrefill, setReturnPrefill] = useState<{ productId?: string; invoiceNo?: string; customerName?: string; customerPhone?: string }>({});
@@ -176,13 +173,12 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
 
   // Handle hardware / browser Back button when modals or mobile drawers are open
   useEffect(() => {
-    const isAnyModalOpen = isAddProductOpen || isSettingsOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isWorkerManagerOpen || isShortcutsOpen || isUpdateModalOpen;
+    const isAnyModalOpen = isAddProductOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isWorkerManagerOpen || isShortcutsOpen || isUpdateModalOpen;
     if (isAnyModalOpen) {
       window.history.pushState({ modalOpen: true }, '');
       const handleModalPop = () => {
         if (isMobileSidebarOpen) setIsMobileSidebarOpen(false);
         if (isAddProductOpen) { setIsAddProductOpen(false); setProductToEdit(null); }
-        if (isSettingsOpen) setIsSettingsOpen(false);
         if (isChangePasscodeOpen) setIsChangePasscodeOpen(false);
         if (isReturnModalOpen) setIsReturnModalOpen(false);
         if (isAppDownloadOpen) setIsAppDownloadOpen(false);
@@ -196,7 +192,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         window.removeEventListener('popstate', handleModalPop);
       };
     }
-  }, [isAddProductOpen, isSettingsOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isWorkerManagerOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
+  }, [isAddProductOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isWorkerManagerOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
 
   // Capacitor Android Hardware Back-Button Management & Accidental Exit Prevention
   const lastBackPressTimeRef = useRef<number>(0);
@@ -298,10 +294,6 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         setIsWorkerManagerOpen(false);
         return;
       }
-      if (isSettingsOpen) {
-        setIsSettingsOpen(false);
-        return;
-      }
       if (isChangePasscodeOpen) {
         setIsChangePasscodeOpen(false);
         return;
@@ -330,7 +322,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
       // 4. If on any secondary view, navigate back to the user's default allowed view
       const defaultView = getDefaultAllowedView(userAccess);
       if (activeView !== defaultView) {
-        setActiveView(defaultView);
+        guardNavigation(() => setActiveView(defaultView));
         return;
       }
 
@@ -358,11 +350,11 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
     isReturnModalOpen,
     isPhotoDatabaseOpen,
     isWorkerManagerOpen,
-    isSettingsOpen,
     isChangePasscodeOpen,
     isAppDownloadOpen,
     isShortcutsOpen,
     userAccess,
+    guardNavigation,
   ]);
 
   const handleEditProduct = (prod: Product) => {
@@ -371,7 +363,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
   };
 
   return (
-    <div className="h-full h-screen w-full flex flex-col overflow-hidden bg-[#f8fafc] dark:bg-[#0B1210] text-[#0f172a] dark:text-[#E7F0EC] transition-colors duration-150 selection:bg-emerald-500 selection:text-white">
+    <div className="h-dvh min-h-screen w-full flex flex-col overflow-hidden bg-[#f8fafc] dark:bg-[#0B1210] text-[#0f172a] dark:text-[#E7F0EC] transition-colors duration-150 selection:bg-emerald-500 selection:text-white">
       {/* Native Double-Tap Exit Notification Toast */}
       {showExitToast && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[999999] px-4 py-2 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-semibold shadow-2xl border border-slate-700/60 flex items-center gap-2 pointer-events-none animate-view-enter">
@@ -538,9 +530,9 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
-              {activeView === 'manage-business' && <ManageBusinessPage />}
-              {activeView === 'manage-branches' && <ManageBranchesPage />}
-              {activeView === 'manage-workspace' && <ManageWorkspacePage />}
+              {activeView === 'manage-business' && canAccessView('manage-business', userAccess) && <ManageBusinessPage />}
+              {activeView === 'manage-branches' && canAccessView('manage-branches', userAccess) && <ManageBranchesPage />}
+              {activeView === 'manage-workspace' && canAccessView('manage-workspace', userAccess) && <ManageWorkspacePage />}
               {activeView === 'support' && canAccessView('support', userAccess) && (
                 <SupportPage onOpenAppDownload={() => setIsAppDownloadOpen(true)} />
               )}
@@ -561,25 +553,19 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
         isMobileSidebarOpen={isMobileSidebarOpen}
       />
 
-      {/* Modals with Suspense */}
-      <AddProductModal
-        isOpen={isAddProductOpen}
-        onClose={() => {
-          setIsAddProductOpen(false);
-          setProductToEdit(null);
-        }}
-        productToEdit={productToEdit}
-      />
-
-      <Suspense fallback={null}>
-        {isSettingsOpen && (
-          <SupabaseConfigModal
-            isOpen={isSettingsOpen}
-            onClose={() => setIsSettingsOpen(false)}
-            onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
+      {/* Modals with Suspense (loaded strictly on demand so startup stays fast) */}
+      {isAddProductOpen && (
+        <Suspense fallback={null}>
+          <AddProductModal
+            isOpen={isAddProductOpen}
+            onClose={() => {
+              setIsAddProductOpen(false);
+              setProductToEdit(null);
+            }}
+            productToEdit={productToEdit}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
 
       <Suspense fallback={null}>
         {isChangePasscodeOpen && (
@@ -639,47 +625,69 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
       </Suspense>
 
       {/* Mobile Application Download & PWA Install Popup */}
-      <AppDownloadModal
-        isOpen={isAppDownloadOpen}
-        onClose={() => setIsAppDownloadOpen(false)}
-      />
+      {isAppDownloadOpen && (
+        <Suspense fallback={null}>
+          <AppDownloadModal
+            isOpen={isAppDownloadOpen}
+            onClose={() => setIsAppDownloadOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Help & Keyboard Shortcuts Guide Modal (F1) */}
-      <KeyboardShortcutsModal
-        isOpen={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-        onOpenSupport={() => setActiveView('support')}
-      />
+      {isShortcutsOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            isOpen={isShortcutsOpen}
+            onClose={() => setIsShortcutsOpen(false)}
+            onOpenSupport={() => setActiveView('support')}
+          />
+        </Suspense>
+      )}
 
       {/* Support is reachable from Settings and the Dashboard quick actions */}
 
       {/* Remote In-App Update Popup Modal (Auto on startup + Manual check in Settings) */}
-      <AppUpdateModal
-        isOpen={isUpdateModalOpen}
-        onClose={dismissUpdate}
-        updateInfo={updateInfo}
-      />
+      {isUpdateModalOpen && (
+        <Suspense fallback={null}>
+          <AppUpdateModal
+            isOpen={isUpdateModalOpen}
+            onClose={dismissUpdate}
+            updateInfo={updateInfo}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
 
 const AppRoot: React.FC = () => {
   const { user, isSecurityUnlocked, isLoading, confirmSecurityUnlock, role, workerProfile } = useAuth();
-  const { needsCheckout, isLoading: isSubscriptionLoading, subscription } = useSubscription();
+  const { needsCheckout } = useSubscription();
   const { screenMode, routeDecision, envelope } = useWorkspace();
   const [isSplashComplete, setIsSplashComplete] = useState(false);
+  const handleSplashFinished = useCallback(() => setIsSplashComplete(true), []);
+  const [workspaceWaitTimedOut, setWorkspaceWaitTimedOut] = useState(false);
 
   const userAccess = getEffectiveUserAccess(role, workerProfile);
   // Only owners can be blocked by the subscription checkout gate; workers inherit access.
   const showCheckoutGate = userAccess.hasOwnerUiAccess && needsCheckout;
-  const awaitingSubscription =
-    userAccess.hasOwnerUiAccess && isSubscriptionLoading && !subscription;
 
   // An existing business membership is the authoritative signal that the user
   // already belongs to a workspace; it protects active users from being bounced
   // into onboarding if the workspace envelope load degrades (offline / RPC error).
   const hasExistingBusiness = Boolean(workerProfile?.storeId);
-  const isResolvingWorkspaces = Boolean(user) && !envelope;
+  const isResolvingWorkspaces = Boolean(user) && !envelope && !workspaceWaitTimedOut;
+
+  // Safety ceiling so a slow/stalled workspace call can never trap users on a loader
+  useEffect(() => {
+    if (!user || envelope) {
+      setWorkspaceWaitTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWorkspaceWaitTimedOut(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [user, envelope]);
 
   const workspaceScreen: WorkspaceScreen = (() => {
     if (!user || !isSecurityUnlocked) return 'app';
@@ -758,6 +766,10 @@ const AppRoot: React.FC = () => {
   const isNotFoundRoute =
     (rawPathname !== '/' &&
       rawPathname !== '/index.html' &&
+      rawPathname !== '/onboarding/business' &&
+      rawPathname !== '/workspaces' &&
+      rawPathname !== '/confirm-email' &&
+      rawPathname !== '/reset-password' &&
       !rawPathname.startsWith('/brand/preview') &&
       !rawPathname.startsWith('/brand/loader') &&
       !legalDocRoute) ||
@@ -767,7 +779,7 @@ const AppRoot: React.FC = () => {
   useEffect(() => {
     if (firstRunCheckedRef.current) return;
     if (!isSplashComplete || !user || !isSecurityUnlocked) return;
-    if (showCheckoutGate || awaitingSubscription) return;
+    if (showCheckoutGate) return;
     if (isBrandPreviewRoute || isLoaderPreviewRoute || legalDocRoute || isNotFoundRoute) return;
     firstRunCheckedRef.current = true;
 
@@ -782,7 +794,6 @@ const AppRoot: React.FC = () => {
     user,
     isSecurityUnlocked,
     showCheckoutGate,
-    awaitingSubscription,
     isBrandPreviewRoute,
     isLoaderPreviewRoute,
     legalDocRoute,
@@ -807,43 +818,61 @@ const AppRoot: React.FC = () => {
   }, [user, isSecurityUnlocked, reset]);
 
   if (isBrandPreviewRoute) {
-    return <BrandPreviewPage />;
+    return (
+      <Suspense fallback={<QLoader variant="page" size="lg" label="Loading preview" />}>
+        <BrandPreviewPage />
+      </Suspense>
+    );
   }
 
   if (isLoaderPreviewRoute) {
-    return <LoaderPreviewPage />;
+    return (
+      <Suspense fallback={<QLoader variant="page" size="lg" label="Loading preview" />}>
+        <LoaderPreviewPage />
+      </Suspense>
+    );
   }
 
   if (legalDocRoute) {
     return (
       <>
-        <PlayStoreLegalPage
-          initialDoc={legalDocRoute}
-          onBackHome={() => {
-            if (typeof window !== 'undefined') {
-              window.history.pushState(null, '', '/');
-              setRouteTick((t) => t + 1);
+        <Suspense fallback={<QLoader variant="page" size="lg" label="Loading legal documents" />}>
+          <PlayStoreLegalPage
+            initialDoc={legalDocRoute}
+            onBackHome={() => {
+              if (typeof window !== 'undefined') {
+                window.history.pushState(null, '', '/');
+                setRouteTick((t) => t + 1);
+              }
+            }}
+            onOpenPermissionsManager={() =>
+              setPermissionsModalState({ open: true, firstRun: false })
             }
-          }}
-          onOpenPermissionsManager={() =>
-            setPermissionsModalState({ open: true, firstRun: false })
-          }
-        />
-        <PermissionsConsentModal
-          isOpen={permissionsModalState.open}
-          isFirstRun={permissionsModalState.firstRun}
-          onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
-          onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
-        />
-        <LegalDocModal
-          isOpen={Boolean(activeLegalModalDoc)}
-          docKey={activeLegalModalDoc || 'privacy'}
-          onClose={() => setActiveLegalModalDoc(null)}
-          onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
-          onOpenPermissionsManager={() =>
-            setPermissionsModalState({ open: true, firstRun: false })
-          }
-        />
+          />
+        </Suspense>
+        {permissionsModalState.open && (
+          <Suspense fallback={null}>
+            <PermissionsConsentModal
+              isOpen={permissionsModalState.open}
+              isFirstRun={permissionsModalState.firstRun}
+              onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
+              onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
+            />
+          </Suspense>
+        )}
+        {Boolean(activeLegalModalDoc) && (
+          <Suspense fallback={null}>
+            <LegalDocModal
+              isOpen={Boolean(activeLegalModalDoc)}
+              docKey={activeLegalModalDoc || 'privacy'}
+              onClose={() => setActiveLegalModalDoc(null)}
+              onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
+              onOpenPermissionsManager={() =>
+                setPermissionsModalState({ open: true, firstRun: false })
+              }
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -853,7 +882,7 @@ const AppRoot: React.FC = () => {
       return (
         <>
           <NetworkStatusBanner />
-          <div className="h-full w-full overflow-hidden">
+          <div className="h-dvh min-h-screen w-full overflow-hidden">
             <MainContent isCatchAllNotFound />
           </div>
         </>
@@ -867,12 +896,12 @@ const AppRoot: React.FC = () => {
       {/* Live offline/online network status alert */}
       <NetworkStatusBanner />
 
-      {/* Silky-smooth opening splash screen with Q intro animation */}
+      {/* Crisp opening splash screen — exits immediately on warm reloads */}
       {!isSplashComplete && (
         <SplashScreen
           isAppReady={!isLoading}
-          onFinished={() => setIsSplashComplete(true)}
-          minDurationMs={800}
+          onFinished={handleSplashFinished}
+          minDurationMs={220}
         />
       )}
 
@@ -881,7 +910,9 @@ const AppRoot: React.FC = () => {
         isLoading ? (
           <QLoader variant="page" size="lg" label="Restoring session" />
         ) : !user ? (
-          <LoginPage />
+          <Suspense fallback={<QLoader variant="page" size="lg" label="Loading sign in" />}>
+            <LoginPage />
+          </Suspense>
         ) : (
           <>
             {isSecurityUnlocked ? (
@@ -891,24 +922,36 @@ const AppRoot: React.FC = () => {
                 </Suspense>
               ) : isResolvingWorkspaces ? (
                 <QLoader variant="page" size="lg" label="Loading your workspaces" />
-              ) : awaitingSubscription ? (
-                <QLoader variant="page" size="lg" label="Preparing your workspace" />
               ) : workspaceScreen === 'onboarding_welcome' ? (
-                <WelcomeScreen />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Opening onboarding" />}>
+                  <WelcomeScreen />
+                </Suspense>
               ) : workspaceScreen === 'onboarding_wizard' ? (
-                <BusinessOnboardingWizard />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Opening business setup" />}>
+                  <BusinessOnboardingWizard />
+                </Suspense>
               ) : workspaceScreen === 'workspaces' ? (
-                <WorkspacesPage />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Loading businesses" />}>
+                  <WorkspacesPage />
+                </Suspense>
               ) : workspaceScreen === 'branch_select' ? (
-                <BranchSelectScreen />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Loading branches" />}>
+                  <BranchSelectScreen />
+                </Suspense>
               ) : workspaceScreen === 'suspended' ? (
-                <SuspendedBusinessScreen />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Checking workspace" />}>
+                  <SuspendedBusinessScreen />
+                </Suspense>
               ) : workspaceScreen === 'no_membership' ? (
-                <NoMembershipScreen />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Checking access" />}>
+                  <NoMembershipScreen />
+                </Suspense>
               ) : workspaceScreen === 'super_admin' ? (
-                <SuperAdminNoticeScreen />
+                <Suspense fallback={<QLoader variant="page" size="lg" label="Checking access" />}>
+                  <SuperAdminNoticeScreen />
+                </Suspense>
               ) : (
-                <div className="h-full w-full overflow-hidden">
+                <div className="h-dvh min-h-screen w-full overflow-hidden">
                   <MainContent />
                 </div>
               )
@@ -922,22 +965,30 @@ const AppRoot: React.FC = () => {
       )}
 
       {/* First-Time Permissions & Legal Disclosure Modal + Legal Document Viewer */}
-      <PermissionsConsentModal
-        isOpen={permissionsModalState.open}
-        isFirstRun={permissionsModalState.firstRun}
-        onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
-        onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
-      />
+      {permissionsModalState.open && (
+        <Suspense fallback={null}>
+          <PermissionsConsentModal
+            isOpen={permissionsModalState.open}
+            isFirstRun={permissionsModalState.firstRun}
+            onClose={() => setPermissionsModalState((prev) => ({ ...prev, open: false }))}
+            onOpenLegalDoc={(doc) => setActiveLegalModalDoc(doc)}
+          />
+        </Suspense>
+      )}
 
-      <LegalDocModal
-        isOpen={Boolean(activeLegalModalDoc)}
-        docKey={activeLegalModalDoc || 'privacy'}
-        onClose={() => setActiveLegalModalDoc(null)}
-        onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
-        onOpenPermissionsManager={() =>
-          setPermissionsModalState({ open: true, firstRun: false })
-        }
-      />
+      {Boolean(activeLegalModalDoc) && (
+        <Suspense fallback={null}>
+          <LegalDocModal
+            isOpen={Boolean(activeLegalModalDoc)}
+            docKey={activeLegalModalDoc || 'privacy'}
+            onClose={() => setActiveLegalModalDoc(null)}
+            onSelectDoc={(doc) => setActiveLegalModalDoc(doc)}
+            onOpenPermissionsManager={() =>
+              setPermissionsModalState({ open: true, firstRun: false })
+            }
+          />
+        </Suspense>
+      )}
     </>
   );
 };
@@ -950,7 +1001,9 @@ export function App() {
           <SubscriptionProvider>
             <WorkspaceProvider>
               <StoreProvider>
-                <AppRoot />
+                <UnsavedChangesProvider>
+                  <AppRoot />
+                </UnsavedChangesProvider>
               </StoreProvider>
             </WorkspaceProvider>
           </SubscriptionProvider>

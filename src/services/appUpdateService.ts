@@ -60,9 +60,12 @@ export async function fetchRemoteVersionInfo(forceCheck = false): Promise<CheckU
     let fetchError: Error | null = null;
 
     for (const url of urlsToTry) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? globalThis.setTimeout(() => controller.abort(), 4000) : null;
       try {
         const res = await fetch(url, {
           cache: 'no-cache',
+          signal: controller?.signal,
           headers: { 'Accept': 'application/json' },
         });
         if (res.ok) {
@@ -74,6 +77,8 @@ export async function fetchRemoteVersionInfo(forceCheck = false): Promise<CheckU
         }
       } catch (err) {
         fetchError = err instanceof Error ? err : new Error(String(err));
+      } finally {
+        if (timer !== null) globalThis.clearTimeout(timer);
       }
     }
 

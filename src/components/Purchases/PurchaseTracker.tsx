@@ -166,7 +166,7 @@ export const PurchaseTracker: React.FC = () => {
 
     return {
       title: 'Dairy Purchases & Supplier Procurement Ledger Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Selected Procurement Period',
       language,
       kpis: [

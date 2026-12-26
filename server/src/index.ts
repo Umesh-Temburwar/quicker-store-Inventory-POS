@@ -10,7 +10,12 @@ import { sendSuccess } from './utils/apiResponse.js';
 const app: Express = express();
 
 // Security Headers
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  })
+);
 
 // CORS Configuration (Strict allowlist across Store, Customer, Rider, Super Admin, and Capacitor origins)
 const allowedOrigins = [
@@ -20,6 +25,7 @@ const allowedOrigins = [
   process.env.RIDER_APP_URL,
   process.env.SUPER_ADMIN_APP_URL,
   ...ENV.CORS_ORIGINS,
+  'https://quicker-store.vercel.app',
   'capacitor://localhost',
   'https://localhost',
   ...(ENV.NODE_ENV !== 'production'
@@ -35,6 +41,8 @@ const allowedOrigins = [
     : []),
 ].filter(Boolean) as string[];
 
+const ALLOWED_VERCEL_PREVIEW_REGEX = /^https:\/\/quik(er|cker)-[a-z0-9-]+\.vercel\.app$/i;
+
 app.use(
   cors({
     origin: (
@@ -45,7 +53,7 @@ app.use(
       if (!origin) {
         return callback(null, true);
       }
-      if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+      if (allowedOrigins.includes(origin) || ALLOWED_VERCEL_PREVIEW_REGEX.test(origin)) {
         return callback(null, true);
       }
       if (ENV.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
@@ -58,7 +66,7 @@ app.use(
   })
 );
 
-// Rate Limiting (200 requests per 15 min for general API)
+// Rate Limiting (200 requests per 15 min for general API; strict 20/15min for auth)
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
@@ -72,7 +80,21 @@ const limiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: {
+    success: false,
+    error: {
+      code: 'TOO_MANY_AUTH_ATTEMPTS',
+      message: 'Too many authentication attempts. Please wait 15 minutes and try again.',
+    },
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 app.use('/api/', limiter);
+app.use('/api/v1/auth/', authLimiter);
 
 // Request parsing
 app.use(express.json({ limit: '10mb' }));
@@ -82,16 +104,16 @@ app.use(express.urlencoded({ extended: true }));
 const healthHandler = (_req: Request, res: Response) => {
   sendSuccess(res, {
     status: 'healthy',
-    platform: 'Quicker',
+    platform: 'Quiker ERP',
     service: 'quicker-backend',
     active_store: {
       id: 'QUICKER_MAIN',
-      name: 'Quicker Store',
+      name: 'Quiker ERP',
     },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     environment: ENV.NODE_ENV,
-  }, 'Quicker Shared Backend API is operational (Active Store: Quicker Store)');
+  }, 'Quiker ERP Backend API is operational');
 };
 
 app.get('/health', healthHandler);

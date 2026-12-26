@@ -40,7 +40,7 @@ export const BANNER_PRESETS = [
   },
   {
     title: 'Superfast 15-Minute Express Delivery',
-    subtitle: 'Direct from Quicker Store counter to your doorstep',
+    subtitle: 'Direct from Quiker ERP counter to your doorstep',
     image_url: 'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=1200&q=80',
     link_type: 'CATEGORY' as const,
     link_target: 'Milk'

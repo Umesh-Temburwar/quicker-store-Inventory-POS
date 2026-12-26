@@ -128,7 +128,7 @@ export const SupplierReturnModal: React.FC<SupplierReturnModalProps> = ({
 
     return {
       title: `Supplier Return Debit Note (${completedReturn.return_no})`,
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: `${'Debit Note No.'}: ${completedReturn.return_no} | ${'Date'}: ${completedReturn.return_date}`,
       language,
       kpis: [
@@ -165,7 +165,7 @@ export const SupplierReturnModal: React.FC<SupplierReturnModalProps> = ({
           ''
         ]
       },
-      notes: 'Supplier Signature: ___________________ | Authorized Signatory: Quicker Store. Debit note amount to be adjusted in next bill or refunded to bank.'
+      notes: 'Supplier Signature: ___________________ | Authorized Signatory: Quiker ERP. Debit note amount to be adjusted in next bill or refunded to bank.'
     };
   };
 

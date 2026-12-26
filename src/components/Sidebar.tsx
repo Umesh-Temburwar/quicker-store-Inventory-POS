@@ -4,6 +4,8 @@ import { hasCustomStoreLogo, useActiveStoreProfile } from '../services/storeProf
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { useUnsavedChangesContext } from './Settings/hooks/useUnsavedChanges';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView, getWorkerDisplayRole } from '../lib/permissions';
 import { MAIN_SCROLL_CONTAINER_ID } from '../utils/scrollUtils';
 import {
@@ -33,7 +35,9 @@ import {
   EyeOff,
   FileSpreadsheet,
   ShoppingBag,
-  HelpCircle
+  HelpCircle,
+  Building2,
+  Plus,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -81,9 +85,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenHelp
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
+  const { guardNavigation } = useUnsavedChangesContext();
   const { t, tr } = useLanguage();
   const activeStore = useActiveStoreProfile();
   const { user, role, workerProfile, setRole, signOut, avatarUrl, ownerAvatarUrl } = useAuth();
+  const { workspaces, activeWorkspace, isSwitching, switchWorkspace, openWorkspacesPage, openOnboardingWizard } = useWorkspace();
 
   // Collapsible group state persisted in localStorage
   // Default: all open on desktop (>=1024px); only active route's group open on mobile
@@ -360,10 +366,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [t, tr, expiringActionCount, metrics.expiredBatchesCount, metrics.lowStockCount, metrics.pendingOnlineOrdersCount, onOpenPhotoDatabase, userAccess]);
 
   const handleNavigate = (view: AppView, isMobileDrawer: boolean) => {
-    setActiveView(view);
-    setIsProfilePopoverOpen(false);
-    setConfirmSignOut(false);
-    if (isMobileDrawer) onCloseMobile();
+    const go = () => {
+      setActiveView(view);
+      setIsProfilePopoverOpen(false);
+      setConfirmSignOut(false);
+      if (isMobileDrawer) onCloseMobile();
+    };
+    if (view !== activeView) {
+      guardNavigation(go);
+    } else {
+      go();
+    }
   };
 
   // Touch swipe-left to close mobile drawer
@@ -793,15 +806,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </button>
 
-            {/* Profile Popover (Role Switcher + Separated Confirmed Sign Out) */}
+            {/* Profile Popover (Business Switcher + Role Switcher + Separated Confirmed Sign Out) */}
             {isProfilePopoverOpen && (
               <div
                 role="menu"
                 aria-label={'Account and role menu'}
                 className={`absolute z-[60] bottom-[calc(100%+8px)] ${
-                  rail ? 'left-0 w-60' : 'left-0 right-0'
+                  rail ? 'left-0 w-64' : 'left-0 right-0'
                 } rounded-2xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] shadow-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none`}
               >
+                {workspaces.length > 1 && (
+                  <div className="space-y-1 pb-1.5 border-b border-slate-200/80 dark:border-[#24352F]">
+                    <div className="px-2 pt-0.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#7E968C]">
+                      <span>Switch Business</span>
+                      <span>{workspaces.length}</span>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-1">
+                      {workspaces.map((ws) => {
+                        const isCurrent = activeWorkspace?.store_id === ws.store_id;
+                        const isSuspended = ws.status === 'suspended' || ws.membership_status === 'suspended';
+                        return (
+                          <button
+                            key={ws.store_id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isCurrent}
+                            disabled={isSwitching || isSuspended}
+                            onClick={() => {
+                              setIsProfilePopoverOpen(false);
+                              setConfirmSignOut(false);
+                              if (isMobileDrawer) onCloseMobile();
+                              if (!isCurrent) {
+                                guardNavigation(() => void switchWorkspace(ws.store_id));
+                              }
+                            }}
+                            className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                              isCurrent
+                                ? 'bg-emerald-500/[0.12] dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
+                                : 'text-slate-700 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <Building2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              <span className="truncate">{ws.name}</span>
+                            </span>
+                            {isCurrent && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {isOwnerUser && (
+                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsProfilePopoverOpen(false);
+                            if (isMobileDrawer) onCloseMobile();
+                            guardNavigation(() => openWorkspacesPage());
+                          }}
+                          className="h-7 rounded-lg border border-slate-200 dark:border-[#24352F] text-[10px] font-bold text-slate-600 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] cursor-pointer"
+                        >
+                          All Businesses
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsProfilePopoverOpen(false);
+                            if (isMobileDrawer) onCloseMobile();
+                            openOnboardingWizard(false);
+                          }}
+                          className="h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>New</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {isOwnerUser && (
                   <>
                     <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#7E968C]">
@@ -899,7 +982,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             setConfirmSignOut(false);
                             setIsProfilePopoverOpen(false);
                             if (isMobileDrawer) onCloseMobile();
-                            signOut();
+                            guardNavigation(() => void signOut());
                           }}
                           className="h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
                         >

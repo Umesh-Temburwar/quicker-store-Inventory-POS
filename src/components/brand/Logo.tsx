@@ -54,7 +54,7 @@ export const Logo: React.FC<LogoProps> = ({
     ? 'var(--logo-on-brand-accent, var(--brand-accent, #34D399))'
     : 'var(--logo-accent, var(--brand-primary, currentColor))';
 
-  const titleText = appMeta ? `${appMeta.name} — Quiker` : 'Quiker';
+  const titleText = appMeta ? appMeta.name : 'Quiker ERP';
 
   if (variant === 'symbol') {
     return (

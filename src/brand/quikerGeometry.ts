@@ -72,10 +72,10 @@ export const QUIKER_APP_META: Record<
   { name: string; tag: string; accentColor: string; tagline: string }
 > = {
   store: {
-    name: 'Inventory ERP & POS Billing',
-    tag: 'POS',
+    name: 'Quiker ERP',
+    tag: 'ERP',
     accentColor: '#10B981',
-    tagline: 'Inventory ERP, POS Billing & Quick-Commerce Operations',
+    tagline: 'Quiker ERP — Inventory, POS Billing & Multi-Business Operations',
   },
   customer: {
     name: 'Quiker Customer',
