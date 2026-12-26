@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { VolumeX } from 'lucide-react';
 import { ViewFallbackSkeleton, DelayedPageLoader } from './components/ui/Skeleton';
 import { QLoader } from './components/brand/QLoader';
@@ -666,6 +666,7 @@ const AppRoot: React.FC = () => {
   const { needsCheckout } = useSubscription();
   const { screenMode, routeDecision, envelope } = useWorkspace();
   const [isSplashComplete, setIsSplashComplete] = useState(false);
+  const handleSplashFinished = useCallback(() => setIsSplashComplete(true), []);
   const [workspaceWaitTimedOut, setWorkspaceWaitTimedOut] = useState(false);
 
   const userAccess = getEffectiveUserAccess(role, workerProfile);
@@ -899,7 +900,7 @@ const AppRoot: React.FC = () => {
       {!isSplashComplete && (
         <SplashScreen
           isAppReady={!isLoading}
-          onFinished={() => setIsSplashComplete(true)}
+          onFinished={handleSplashFinished}
           minDurationMs={220}
         />
       )}
