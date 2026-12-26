@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useCallback, useDeferredValue, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useDeferredValue, useEffect, useRef } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Product, ProductBatch, PaymentMode, SaleItem, CustomerGender, CustomerAgeGroup } from '../../types';
 import { computeExpiryStatus } from '../../lib/shelfLifeUtils';
@@ -8,6 +9,15 @@ import { sanitizePostgrestSearch } from '../../lib/sanitize';
 import { subscribeToCategoryChanges } from '../../services/categoryService';
 import { useUserCategories } from '../../utils/userCategories';
 import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
+import { getEffectiveUserAccess } from '../../lib/permissions';
+import {
+  buildPosCartScopeKey,
+  clearScopedPosDraftCart,
+  computePosCartSummary,
+  readScopedPosDraftCart,
+  resolveProductPosStockAndPrice,
+  writeScopedPosDraftCart
+} from '../../utils/posScannerUtils';
 import { 
   Search, 
   ShoppingCart, 
@@ -42,7 +52,7 @@ import { QLoader } from '../brand/QLoader';
 import { FilterChip, ChipRow, SearchBar, StatusBadge, StickyActionBar, BrandFilterSheet } from '../Common/UI';
 import { supabase } from '../../lib/supabase';
 import { exportReportToPDF, printReport, downloadReportPDF, viewReportPDF } from '../../lib/exportUtils';
-import { BarcodeScannerModal } from '../Scanner/BarcodeScannerModal';
+import { ContinuousPosScannerModal } from './ContinuousPosScannerModal';
 import { QuickProductRegisterModal } from '../Scanner/QuickProductRegisterModal';
 import { ProductImage } from '../Common/ProductImage';
 import { HoldableImageBox } from '../Common/HoldableImageBox';
@@ -56,7 +66,7 @@ import {
 import { requestMotionPermission, isMobileDevice } from '../../hooks/useShakeDetector';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import confetti from 'canvas-confetti';
-import { playSuccessChime, playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
+import { playSuccessChime, playBeepSound, playWarningBeep, unlockAudioFeedback } from '../../utils/audioUtils';
 import { useAuth } from '../../context/AuthContext';
 import { formatSaleDateTime, formatSaleDate, formatSaleTime } from '../../lib/dateUtils';
 
@@ -323,7 +333,10 @@ export const BillingCounter: React.FC = () => {
   } = useStore();
   const { t, language, tr } = useLanguage();
   const { role, adminSlot, user, workerProfile, ownerAvatarUrl } = useAuth();
+  const { activeWorkspace, activeBranch } = useWorkspace();
   const activeStore = useActiveStoreProfile();
+  const userAccess = getEffectiveUserAccess(role, workerProfile);
+  const canQuickRegisterProduct = userAccess.hasOwnerUiAccess || userAccess.permissions.inventory_edit;
   const [previewImageProduct, setPreviewImageProduct] = useState<Product | null>(null);
   const [categoryPhotos, setCategoryPhotos] = useState<Record<string, string>>({});
 
@@ -376,23 +389,76 @@ export const BillingCounter: React.FC = () => {
   // Mobile responsive tab (Products vs Cart/Checkout)
   const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products');
 
-  // Cart state
-  const [cart, setCart] = useState<SaleItem[]>([]);
+  // Scoped draft cart state (strictly isolated per user + business/store + branch + counter)
+  const cartScopeKey = useMemo(
+    () =>
+      buildPosCartScopeKey({
+        userId: user?.id,
+        storeId: activeWorkspace?.store_id || workerProfile?.storeId || activeStore?.id,
+        branchId: activeBranch?.id || activeWorkspace?.default_branch_id,
+        counterName: activeOperator.counter,
+      }),
+    [
+      user?.id,
+      activeWorkspace?.store_id,
+      workerProfile?.storeId,
+      activeStore?.id,
+      activeBranch?.id,
+      activeWorkspace?.default_branch_id,
+      activeOperator.counter,
+    ]
+  );
+  const activeCartScopeRef = useRef<string>('');
+  const [cart, setCart] = useState<SaleItem[]>(() => readScopedPosDraftCart(cartScopeKey)?.items || []);
   const cartQtyMap = useMemo(() => new Map(cart.map(c => [c.product_id, c.quantity])), [cart]);
-  const [lastAddedHistory, setLastAddedHistory] = useState<Array<{ productId: string; qty: number }>>([]);
+  const [lastAddedHistory, setLastAddedHistory] = useState<Array<{ productId: string; qty: number }>>(
+    () => readScopedPosDraftCart(cartScopeKey)?.lastAddedHistory || []
+  );
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
   const [customerGender, setCustomerGender] = useState<CustomerGender>('Male');
   const [customerAgeGroup, setCustomerAgeGroup] = useState<CustomerAgeGroup>('Adults (26-45)');
   const [customerAge, setCustomerAge] = useState<string>('');
-  const [discount, setDiscount] = useState<number>(0);
+  const [discount, setDiscount] = useState<number>(() => readScopedPosDraftCart(cartScopeKey)?.discount || 0);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [tenderedCash, setTenderedCash] = useState<number>(0);
   const [splitCashAmount, setSplitCashAmount] = useState<number>(0);
   const [splitOnlineAmount, setSplitOnlineAmount] = useState<number>(0);
   const [showCustomerDetails, setShowCustomerDetails] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const hardwarePosBufferRef = useRef('');
+  const hardwarePosLastKeyAtRef = useRef(0);
+
+  // Restore scoped draft cart ONLY for the current user + store + branch (never leaks across users/businesses)
+  useEffect(() => {
+    if (activeCartScopeRef.current === cartScopeKey) return;
+    activeCartScopeRef.current = cartScopeKey;
+    const saved = readScopedPosDraftCart(cartScopeKey);
+    setCart(saved?.items || []);
+    setLastAddedHistory(saved?.lastAddedHistory || []);
+    setDiscount(saved?.discount || 0);
+    setCheckoutError(null);
+  }, [cartScopeKey]);
+
+  // Persist draft cart continuously across scanner open/close, bill review, & reloads
+  useEffect(() => {
+    if (!cartScopeKey) return;
+    writeScopedPosDraftCart(
+      cartScopeKey,
+      { items: cart, discount, lastAddedHistory },
+      activeWorkspace?.store_id || workerProfile?.storeId || activeStore?.id || null
+    );
+  }, [
+    cartScopeKey,
+    cart,
+    discount,
+    lastAddedHistory,
+    activeWorkspace?.store_id,
+    workerProfile?.storeId,
+    activeStore?.id,
+  ]);
 
   // Modals & Confirmation
   const [showQrModal, setShowQrModal] = useState(false);
@@ -646,12 +712,19 @@ export const BillingCounter: React.FC = () => {
     return result.slice(0, 30);
   }, [products, deferredSearchQuery, selectedBrand, selectedCategory, onlineSearchedProduct, onlineSearchResults]);
 
-  // Fast thumbnail and category lookup map for Cart items
+  // Fast thumbnail, barcode & category lookup map for Cart items
   const productThumbMap = useMemo(() => {
-    const map = new Map<string, { image_url?: string; category?: string }>();
-    products.forEach(p => map.set(p.id, { image_url: p.image_url, category: p.category }));
-    onlineSearchResults.forEach(p => map.set(p.id, { image_url: p.image_url, category: p.category }));
-    if (onlineSearchedProduct) map.set(onlineSearchedProduct.id, { image_url: onlineSearchedProduct.image_url, category: onlineSearchedProduct.category });
+    const map = new Map<string, { image_url?: string; category?: string; barcode?: string; brand?: string }>();
+    products.forEach(p => map.set(p.id, { image_url: p.image_url, category: p.category, barcode: p.barcode, brand: p.brand }));
+    onlineSearchResults.forEach(p => map.set(p.id, { image_url: p.image_url, category: p.category, barcode: p.barcode, brand: p.brand }));
+    if (onlineSearchedProduct) {
+      map.set(onlineSearchedProduct.id, {
+        image_url: onlineSearchedProduct.image_url,
+        category: onlineSearchedProduct.category,
+        barcode: onlineSearchedProduct.barcode,
+        brand: onlineSearchedProduct.brand
+      });
+    }
     return map;
   }, [products, onlineSearchResults, onlineSearchedProduct]);
 
@@ -666,61 +739,148 @@ export const BillingCounter: React.FC = () => {
     return prod.name;
   }, []);
 
-  // Add item to cart (with FEFO non-expired safety check)
-  const addToCart = useCallback((product: Product, quantityToAdd: number = 1) => {
-    const prodBatches = batches.filter(b => b.product_id === product.id && b.qty_remaining > 0);
-    const validBatches = prodBatches.filter(b => computeExpiryStatus(b.expiry_date).status !== 'EXPIRED');
-    const availableNonExpiredStock = prodBatches.length > 0 
-      ? validBatches.reduce((sum, b) => sum + b.qty_remaining, 0)
-      : product.stock_quantity;
+  // Add item to cart safely (with FEFO non-expired & stock cap checks)
+  const addToCart = useCallback(
+    (
+      product: Product,
+      quantityToAdd: number = 1,
+      options?: { silent?: boolean }
+    ): { ok: boolean; newQty?: number; reason?: 'out_of_stock' | 'max_stock' | 'missing_price' } => {
+      const { availableStock, unitPrice, purchaseCost, hasExpiredOnly } =
+        resolveProductPosStockAndPrice(product, batches);
 
-    if (availableNonExpiredStock <= 0) {
-      alert('This item is out of stock or expired and cannot be billed!');
-      return;
-    }
-
-    const displayName = getProductDisplayName(product);
-
-    // Dynamic Batch Pricing: Use earliest non-expired batch selling price if defined
-    const earliestValidBatch = [...validBatches].sort((a, b) => new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime())[0];
-    const unitPriceToUse = (earliestValidBatch && earliestValidBatch.selling_price && earliestValidBatch.selling_price > 0)
-      ? earliestValidBatch.selling_price
-      : product.selling_price;
-    const purchaseCostToUse = (earliestValidBatch && earliestValidBatch.purchase_price && earliestValidBatch.purchase_price > 0)
-      ? earliestValidBatch.purchase_price
-      : product.purchase_price;
-
-    setCart(prev => {
-      const existing = prev.find(item => item.product_id === product.id);
-      if (existing) {
-        const newQty = Number((existing.quantity + quantityToAdd).toFixed(2));
-        const gross = Number((newQty * existing.unit_price).toFixed(2));
-        const clampedDisc = Math.min(gross, Math.max(0, Number(existing.discount || 0)));
-        return prev.map(item => item.product_id === product.id 
-          ? {
-              ...item,
-              quantity: newQty,
-              discount: clampedDisc,
-              total_price: Number((gross - clampedDisc).toFixed(2))
-            }
-          : item
-        );
-      } else {
-        return [...prev, {
-          id: 'item-' + Date.now(),
-          product_id: product.id,
-          product_name: displayName,
-          quantity: quantityToAdd,
-          unit: product.unit,
-          unit_price: unitPriceToUse,
-          purchase_cost: purchaseCostToUse,
-          discount: 0,
-          total_price: Number((quantityToAdd * unitPriceToUse).toFixed(2))
-        }];
+      if (hasExpiredOnly || availableStock <= 0) {
+        if (!options?.silent) {
+          alert('This item is out of stock or expired and cannot be billed!');
+        }
+        return { ok: false, reason: 'out_of_stock' };
       }
-    });
-    setLastAddedHistory(prev => [...prev, { productId: product.id, qty: quantityToAdd }]);
-  }, [batches, language, getProductDisplayName]);
+
+      if (unitPrice <= 0) {
+        if (!options?.silent) {
+          alert(`Selling price is ₹0 for "${product.name}". Please set a price first.`);
+        }
+        return { ok: false, reason: 'missing_price' };
+      }
+
+      const currentExistingQty = cart.find((item) => item.product_id === product.id)?.quantity || 0;
+      if (currentExistingQty + quantityToAdd > availableStock + 0.0001) {
+        if (!options?.silent) {
+          alert(`Only ${availableStock} ${product.unit} available in stock for "${product.name}".`);
+        }
+        return { ok: false, reason: 'max_stock' };
+      }
+
+      const displayName = getProductDisplayName(product);
+      const nextQtyEstimate = Number((currentExistingQty + quantityToAdd).toFixed(2));
+      setCheckoutError(null);
+
+      setCart((prev) => {
+        const existing = prev.find((item) => item.product_id === product.id);
+        if (existing) {
+          const newQty = Math.min(availableStock, Number((existing.quantity + quantityToAdd).toFixed(2)));
+          const gross = Number((newQty * existing.unit_price).toFixed(2));
+          const clampedDisc = Math.min(gross, Math.max(0, Number(existing.discount || 0)));
+          return prev.map((item) =>
+            item.product_id === product.id
+              ? {
+                  ...item,
+                  quantity: newQty,
+                  discount: clampedDisc,
+                  total_price: Number((gross - clampedDisc).toFixed(2)),
+                }
+              : item
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            product_id: product.id,
+            product_name: displayName,
+            quantity: quantityToAdd,
+            unit: product.unit,
+            unit_price: unitPrice,
+            purchase_cost: purchaseCost,
+            discount: 0,
+            total_price: Number((quantityToAdd * unitPrice).toFixed(2)),
+          },
+        ];
+      });
+      setLastAddedHistory((prev) => [...prev, { productId: product.id, qty: quantityToAdd }]);
+      return { ok: true, newQty: nextQtyEstimate };
+    },
+    [batches, cart, getProductDisplayName]
+  );
+
+  // Hardware USB/Bluetooth keyboard-wedge scanner on Bill Review screen (when modal scanner is closed)
+  useEffect(() => {
+    if (showBarcodeScanner || showQuickRegisterModal || isSuccessModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      const now = Date.now();
+      if (e.key === 'Enter') {
+        const scanned = normalizeBarcodeInput(hardwarePosBufferRef.current);
+        hardwarePosBufferRef.current = '';
+        if (scanned.length >= 4) {
+          e.preventDefault();
+          unlockAudioFeedback();
+          const candidates = getBarcodeCandidates(scanned);
+          const localMatch = products.find(
+            (p) => p.is_active && productBelongsToBarcode(p.barcode, candidates)
+          );
+          if (localMatch) {
+            const res = addToCart(localMatch, 1, { silent: true });
+            if (res.ok) playBeepSound();
+            else {
+              playWarningBeep();
+              setCheckoutError(`"${localMatch.name}" cannot be added (${res.reason?.replace(/_/g, ' ')}).`);
+            }
+            return;
+          }
+          void searchProductByBarcodeOnline(scanned).then((onlineRes) => {
+            if (onlineRes.found && onlineRes.product && onlineRes.source !== 'catalogue' && onlineRes.product.stock_quantity > 0) {
+              const res = addToCart(onlineRes.product, 1, { silent: true });
+              if (res.ok) playBeepSound();
+            } else {
+              playWarningBeep();
+              if (canQuickRegisterProduct && !onlineRes.found) {
+                setQuickRegisterBarcode(scanned);
+                setShowQuickRegisterModal(true);
+              } else {
+                setCheckoutError(
+                  onlineRes.source === 'catalogue'
+                    ? `"${onlineRes.product?.name}" has 0 local shop stock. Receive stock in Inventory first.`
+                    : `Scanned barcode ${scanned} not found or out of stock.`
+                );
+              }
+            }
+          });
+        }
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (now - hardwarePosLastKeyAtRef.current > 100) {
+          hardwarePosBufferRef.current = '';
+        }
+        hardwarePosBufferRef.current += e.key;
+        hardwarePosLastKeyAtRef.current = now;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    showBarcodeScanner,
+    showQuickRegisterModal,
+    isSuccessModalOpen,
+    products,
+    addToCart,
+    canQuickRegisterProduct,
+  ]);
 
   const handleQuickCalc = useCallback((product: Product) => {
     setQuickCalcProduct(product);
@@ -808,12 +968,14 @@ export const BillingCounter: React.FC = () => {
     }
   };
 
-  const clearCart = () => {
+  const clearCart = useCallback(() => {
     setCart([]);
     setLastAddedHistory([]);
     setDiscount(0);
     setTenderedCash(0);
-  };
+    setCheckoutError(null);
+    clearScopedPosDraftCart(cartScopeKey);
+  }, [cartScopeKey]);
 
   // Saved credit & historical customers for quick Udhar/Billing autocomplete search
   const savedCustomerSuggestions = useMemo(() => {
@@ -883,34 +1045,27 @@ export const BillingCounter: React.FC = () => {
       .slice(0, 6);
   }, [savedCustomerSuggestions, customerName, customerPhone]);
 
-  // Calculations
-  const grossSubtotal = useMemo(() => {
-    return Number(cart.reduce((acc, item) => acc + item.quantity * item.unit_price, 0).toFixed(2));
-  }, [cart]);
+  // Authoritative Calculations (powered by taxInvoiceUtils calculateInvoiceTotals)
+  const cartSummary = useMemo(
+    () =>
+      computePosCartSummary({
+        cart,
+        billDiscount: discount,
+        businessSettings: activeWorkspace?.settings,
+        businessStateName: activeStore.state || activeWorkspace?.state,
+      }),
+    [cart, discount, activeWorkspace?.settings, activeStore.state, activeWorkspace?.state]
+  );
 
-  const itemDiscountsTotal = useMemo(() => {
-    return Number(cart.reduce((acc, item) => acc + (item.discount || 0), 0).toFixed(2));
-  }, [cart]);
-
+  const grossSubtotal = cartSummary.subtotal;
+  const itemDiscountsTotal = cartSummary.itemDiscountsTotal;
   const subtotal = useMemo(() => {
     return Number(cart.reduce((acc, item) => acc + item.total_price, 0).toFixed(2));
   }, [cart]);
-
-  const extraBillDiscount = useMemo(() => {
-    return Math.max(0, Math.min(subtotal, Number((discount || 0).toFixed(2))));
-  }, [subtotal, discount]);
-
-  const totalCombinedDiscount = useMemo(() => {
-    return Number((itemDiscountsTotal + extraBillDiscount).toFixed(2));
-  }, [itemDiscountsTotal, extraBillDiscount]);
-
-  const netTotal = useMemo(() => {
-    return Math.max(0, Number((subtotal - extraBillDiscount).toFixed(2)));
-  }, [subtotal, extraBillDiscount]);
-
-  const totalCartUnits = useMemo(() => {
-    return Number(cart.reduce((acc, item) => acc + item.quantity, 0).toFixed(2));
-  }, [cart]);
+  const extraBillDiscount = cartSummary.billDiscount;
+  const totalCombinedDiscount = cartSummary.totalDiscount;
+  const netTotal = cartSummary.netPayable;
+  const totalCartUnits = cartSummary.totalUnits;
 
   const lastAddedItemName = useMemo(() => {
     for (let i = lastAddedHistory.length - 1; i >= 0; i--) {
@@ -934,13 +1089,49 @@ export const BillingCounter: React.FC = () => {
     setCalcRupees('');
   };
 
-  // Process checkout with double-submit guard & atomic transaction
+  // Process checkout with pre-sale stock/store/payment validation, double-submit guard & immutable tax snapshot
   const handleCheckout = async () => {
     if (cart.length === 0 || isCheckingOut) return;
+    setCheckoutError(null);
+
+    const activeStoreId = activeWorkspace?.store_id || workerProfile?.storeId || activeStore?.id;
+    if (!activeStoreId) {
+      setCheckoutError('No active authorized store selected. Please refresh workspace.');
+      return;
+    }
 
     if (paymentMode === 'Udhar' && !customerName.trim()) {
-      alert('Please enter customer name for credit/udhar sale!');
+      setCheckoutError('Please enter customer name for Credit / Udhar sale!');
       return;
+    }
+
+    // Revalidate every line item against non-expired FEFO stock & positive pricing right before checkout
+    for (const line of cart) {
+      if (!Number.isFinite(line.quantity) || line.quantity <= 0) {
+        setCheckoutError(`Invalid quantity for "${line.product_name}".`);
+        return;
+      }
+      const liveProd = products.find((p) => p.id === line.product_id);
+      if (liveProd) {
+        const { availableStock, hasExpiredOnly } = resolveProductPosStockAndPrice(liveProd, batches);
+        if (hasExpiredOnly || line.quantity > availableStock + 0.0001) {
+          setCheckoutError(
+            hasExpiredOnly
+              ? `"${line.product_name}" has only expired batches and cannot be billed.`
+              : `Insufficient stock for "${line.product_name}": requested ${line.quantity}, available ${availableStock}.`
+          );
+          return;
+        }
+      }
+    }
+
+    if (paymentMode === 'Split') {
+      const cashAmt = Math.max(0, Number(splitCashAmount) || 0);
+      const onlineAmt = splitOnlineAmount > 0 ? Number(splitOnlineAmount) : Math.max(0, Number((netTotal - cashAmt).toFixed(2)));
+      if (Math.abs(cashAmt + onlineAmt - netTotal) > 1) {
+        setCheckoutError(`Split Cash + UPI total (₹${(cashAmt + onlineAmt).toFixed(2)}) must equal Net Payable (₹${netTotal.toFixed(2)}).`);
+        return;
+      }
     }
 
     setIsCheckingOut(true);
@@ -957,8 +1148,8 @@ export const BillingCounter: React.FC = () => {
       } else if (paymentMode === 'Udhar') {
         udharAmount = netTotal;
       } else if (paymentMode === 'Split') {
-        cashAmount = splitCashAmount;
-        onlineAmount = splitOnlineAmount || (netTotal - splitCashAmount);
+        cashAmount = Math.max(0, Number(splitCashAmount) || 0);
+        onlineAmount = splitOnlineAmount || Math.max(0, Number((netTotal - cashAmount).toFixed(2)));
       }
 
       const defaultCustomerName = 'Counter Customer';
@@ -984,12 +1175,32 @@ export const BillingCounter: React.FC = () => {
         items: cart
       });
 
+      // Best-effort immutable GST tax snapshot (SQL 121) without breaking offline sales
+      if (supabase && cartSummary.isGstRegistered && navigator.onLine) {
+        const taxCfg = (activeWorkspace?.settings?.tax_settings || {}) as Record<string, unknown>;
+        const stateCode = cartSummary.taxResult.isInterState ? undefined : undefined;
+        void stateCode;
+        void supabase.rpc('fn_record_sale_tax_snapshot', {
+          p_sale_id: sale.id,
+          p_taxable_value: cartSummary.taxableValue,
+          p_cgst_amount: cartSummary.cgst,
+          p_sgst_amount: cartSummary.sgst,
+          p_igst_amount: cartSummary.igst,
+          p_round_off_amount: cartSummary.roundOff,
+          p_pricing_mode: taxCfg.pricing_mode === 'exclusive' ? 'exclusive' : 'inclusive',
+          p_business_gstin: (taxCfg.gstin as string) || activeStore.gst_number || null,
+          p_business_state_code: null,
+          p_place_of_supply_code: null,
+          p_is_gst_invoice: true,
+        });
+      }
+
       setLastCompletedSale(sale);
       setIsSuccessModalOpen(true);
       playSuccessChime();
       confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
 
-      // Reset Form
+      // Clear draft cart ONLY after checkout succeeds!
       clearCart();
       setMobileTab('products');
       setCustomerName('');
@@ -999,6 +1210,9 @@ export const BillingCounter: React.FC = () => {
       setCustomerAge('');
     } catch (err) {
       console.error('Checkout error:', err);
+      setCheckoutError(
+        err instanceof Error ? err.message : 'Checkout failed. Your current bill items were preserved safely.'
+      );
     } finally {
       setIsCheckingOut(false);
     }
@@ -1546,40 +1760,71 @@ export const BillingCounter: React.FC = () => {
       <div className={`lg:col-span-5 flex flex-col bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/90 dark:border-[#24352F] shadow-sm p-4 sm:p-5 justify-between transition-colors ${mobileTab === 'products' ? 'hidden lg:flex' : 'flex'} pb-24 sm:pb-5`}>
         <div className="space-y-4">
           
-          {/* Header & Clear */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#24352F]">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMobileTab('products')}
-                className="lg:hidden p-1.5 rounded-xl bg-slate-100 dark:bg-[#1A2A25] text-slate-700 dark:text-[#8FA69C] hover:text-slate-900 flex items-center gap-1 text-xs font-bold"
-                title={'Back to products'}
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">{'Products'}</span>
-              </button>
+          {/* Header, Draft Bill Metadata, Scan More Products & Clear */}
+          <div className="space-y-2.5 pb-3 border-b border-slate-100 dark:border-[#24352F]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('products')}
+                  className="lg:hidden p-1.5 rounded-xl bg-slate-100 dark:bg-[#1A2A25] text-slate-700 dark:text-[#8FA69C] hover:text-slate-900 flex items-center gap-1 text-xs font-bold shrink-0"
+                  title={'Back to products'}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span className="hidden sm:inline">{'Products'}</span>
+                </button>
 
-              <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400">
-                <ShoppingCart className="w-5 h-5" />
+                <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 shrink-0">
+                  <ShoppingCart className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-bold text-slate-900 dark:text-white text-base truncate">
+                      {t('currentBill')}
+                    </h3>
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                      Draft Bill
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-[#8FA69C] block truncate">
+                    {activeStore.name || 'Quiker Store'} &bull; {activeOperator.name} ({activeOperator.counter})
+                  </span>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                  {t('currentBill')}
-                </h3>
-                <span className="text-xs text-slate-500 dark:text-[#8FA69C]">
-                  {cart.length} {cart.length === 1 ? 'product' : 'products'} &bull; {totalCartUnits} {'qty'}
-                </span>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudioFeedback();
+                    setShowBarcodeScanner(true);
+                  }}
+                  className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs active:scale-95 transition cursor-pointer"
+                >
+                  <Barcode className="w-4 h-4" />
+                  <span>Scan More Products</span>
+                </button>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="h-9 px-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
+                    title={t('emptyCart')}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
-            {cart.length > 0 && (
-              <button
-                onClick={clearCart}
-                className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 flex items-center gap-1"
+            {checkoutError && (
+              <div
+                role="alert"
+                className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-start gap-2"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t('emptyCart')}</span>
-              </button>
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{checkoutError}</span>
+              </div>
             )}
           </div>
 
@@ -1609,12 +1854,17 @@ export const BillingCounter: React.FC = () => {
                         />
                       </div>
 
-                      {/* Name & Rate */}
+                      {/* Name, Barcode & Rate */}
                       <div className="min-w-0 flex-1">
                         <h5 className="text-xs font-bold text-slate-900 dark:text-[#E7F0EC] truncate leading-tight">
                           {item.product_name}
                         </h5>
                         <div className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-semibold mt-0.5 flex items-center gap-1 flex-wrap">
+                          {prodThumb?.barcode && (
+                            <span className="font-mono text-[10px] px-1 rounded bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
+                              {prodThumb.barcode}
+                            </span>
+                          )}
                           <span>₹{item.unit_price}</span>
                           <span>&times;</span>
                           <span className="font-bold text-slate-700 dark:text-slate-300">{item.quantity} {item.unit}</span>
@@ -1795,6 +2045,49 @@ export const BillingCounter: React.FC = () => {
               </div>
             </div>
 
+            {/* GST Breakdown (displayed cleanly only when GST registration is active in settings) */}
+            {cartSummary.isGstRegistered && (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#24352F] space-y-1 text-[11px] text-slate-600 dark:text-[#8FA69C]">
+                <div className="flex justify-between">
+                  <span>Taxable Value</span>
+                  <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                    ₹{cartSummary.taxableValue.toFixed(2)}
+                  </span>
+                </div>
+                {cartSummary.taxResult.isInterState ? (
+                  <div className="flex justify-between">
+                    <span>IGST</span>
+                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                      ₹{cartSummary.igst.toFixed(2)}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between">
+                      <span>CGST</span>
+                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                        ₹{cartSummary.cgst.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>SGST</span>
+                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                        ₹{cartSummary.sgst.toFixed(2)}
+                      </span>
+                    </div>
+                  </>
+                )}
+                {cartSummary.roundOff !== 0 && (
+                  <div className="flex justify-between">
+                    <span>Rounding</span>
+                    <span className="font-bold tabular-nums">
+                      {cartSummary.roundOff > 0 ? `+₹${cartSummary.roundOff.toFixed(2)}` : `-₹${Math.abs(cartSummary.roundOff).toFixed(2)}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Net Total Display Banner */}
             <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/10 dark:from-emerald-950/40 dark:via-[#1A2A25] dark:to-emerald-950/40 border border-emerald-500/30 flex items-center justify-between shadow-2xs">
               <div>
@@ -1802,7 +2095,7 @@ export const BillingCounter: React.FC = () => {
                   {'Net Payable Amount'}
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
-                  {cart.length} {cart.length === 1 ? 'product' : 'products'} &bull; {totalCartUnits} {'qty'}
+                  {cart.length} {cart.length === 1 ? 'unique product' : 'unique products'} &bull; {totalCartUnits} {'units'}
                   {totalCombinedDiscount > 0 ? ` • Saved ₹${totalCombinedDiscount.toFixed(0)}` : ''}
                 </span>
               </div>
@@ -2591,75 +2884,35 @@ export const BillingCounter: React.FC = () => {
       </div>
     )}
 
-      {/* Barcode Scanner Camera Modal */}
-      <BarcodeScannerModal
+      {/* Continuous POS Barcode Scanner & Slide-to-Billing Modal */}
+      <ContinuousPosScannerModal
         isOpen={showBarcodeScanner}
+        storeId={activeWorkspace?.store_id || workerProfile?.storeId || activeStore?.id || null}
+        storeName={activeStore.name || activeWorkspace?.name || t('shopName')}
+        counterName={activeOperator.counter}
+        stateName={activeStore.state || activeWorkspace?.state || null}
+        businessSettings={activeWorkspace?.settings || null}
+        products={products}
+        batches={batches}
+        cart={cart}
+        billDiscount={discount}
+        canQuickRegisterProduct={canQuickRegisterProduct}
+        onAddProductToCart={(prod, qty) => addToCart(prod, qty ?? 1, { silent: true })}
+        onUpdateCartQuantity={updateQuantity}
+        onRemoveFromCart={removeFromCart}
+        onRequestQuickRegister={(code) => {
+          setQuickRegisterBarcode(code);
+          setShowQuickRegisterModal(true);
+        }}
+        onRequestManualSearch={(q) => {
+          setSearchQuery(q);
+          setMobileTab('products');
+        }}
+        onSlideToBillingComplete={() => {
+          setShowBarcodeScanner(false);
+          setMobileTab('cart');
+        }}
         onClose={() => setShowBarcodeScanner(false)}
-        mode="pos"
-        onProductSelected={(prod) => {
-          playBeepSound();
-          if (prod.stock_quantity > 0) {
-            addToCart(prod, 1);
-            setShowBarcodeScanner(false);
-          } else {
-            const confirmBill = confirm(
-              `Product found: "${prod.name}", but stock is 0 in system. Add 1 unit to the bill anyway?`
-            );
-            if (confirmBill) {
-              addToCart({ ...prod, stock_quantity: 999 }, 1);
-              setShowBarcodeScanner(false);
-            }
-          }
-        }}
-        onBarcodeScanned={async (code) => {
-          playBeepSound();
-          setSearchQuery(code);
-          const clean = normalizeBarcodeInput(code);
-          const candidates = getBarcodeCandidates(clean);
-
-          // 1. Instant local products cache lookup (0ms latency)
-          const localMatch = products.find((p) => productBelongsToBarcode(p.barcode, candidates));
-          if (localMatch) {
-            if (localMatch.stock_quantity > 0) {
-              addToCart(localMatch, 1);
-              setShowBarcodeScanner(false);
-              return;
-            } else {
-              const confirmBill = confirm(
-                `Product found: "${localMatch.name}", but stock is 0 in system. Add 1 unit to the bill anyway?`
-              );
-              if (confirmBill) {
-                addToCart({ ...localMatch, stock_quantity: 999 }, 1);
-                setShowBarcodeScanner(false);
-              }
-              return;
-            }
-          }
-
-          // 2. Supabase Online Catalogue fallback
-          try {
-            const res = await searchProductByBarcodeOnline(clean);
-            if (res.found && res.product) {
-              if (res.product.stock_quantity > 0) {
-                addToCart(res.product, 1);
-                setShowBarcodeScanner(false);
-              } else {
-                const confirmBill = confirm(
-                  `Product found: "${res.product.name}", but stock is 0 in system. Add 1 unit to the bill anyway?`
-                );
-                if (confirmBill) {
-                  addToCart({ ...res.product, stock_quantity: 999 }, 1);
-                  setShowBarcodeScanner(false);
-                }
-              }
-            } else {
-              // Not found online either -> Auto open Quick Register Modal
-              setQuickRegisterBarcode(clean);
-              setShowQuickRegisterModal(true);
-              setShowBarcodeScanner(false);
-            }
-          } catch (e) {}
-        }}
       />
 
       {/* Quick Register Modal for Unknown Barcodes */}

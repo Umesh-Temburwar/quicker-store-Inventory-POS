@@ -28,6 +28,7 @@ import { fetchActiveStoreProfile, clearCachedActiveStoreProfile } from '../servi
 import { clearCategoriesCache } from '../services/categoryService';
 import { clearBannersCache } from '../services/bannerService';
 import { clearStateCatalogueCache } from '../lib/barcodeService';
+import { hasActivePosCartForStore } from '../utils/posScannerUtils';
 import type {
   OnboardingDraftRecord,
   OnboardingPayload,
@@ -267,6 +268,20 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const switchWorkspace = useCallback(
     async (storeId: string, branchId?: string | null) => {
       if (!user?.id) return { success: false, error: 'Not signed in.' };
+      if (
+        activeStoreId &&
+        activeStoreId !== storeId &&
+        hasActivePosCartForStore(activeStoreId) &&
+        typeof window !== 'undefined' &&
+        typeof window.confirm === 'function'
+      ) {
+        const proceed = window.confirm(
+          'You have an active POS draft bill in this workspace. It stays saved under this workspace only and will not carry over to another workspace. Switch workspace anyway?'
+        );
+        if (!proceed) {
+          return { success: false, error: 'Workspace switch cancelled to preserve active draft bill.' };
+        }
+      }
       setIsSwitching(true);
       try {
         const res = await switchActiveWorkspaceServer(user.id, storeId, branchId);
@@ -311,7 +326,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setIsSwitching(false);
       }
     },
-    [user?.id, loadWorkspaces, setScreenMode]
+    [user?.id, activeStoreId, loadWorkspaces, setScreenMode]
   );
 
   const switchBranch = useCallback(
@@ -372,7 +387,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       );
       return { success: true, storeId: res.storeId };
     },
-    [user?.id, loadWorkspaces, setScreenMode]
+    [user?.id, activeStoreId, loadWorkspaces, setScreenMode]
   );
 
   const acceptInvitation = useCallback(
@@ -388,7 +403,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       setScreenMode('dashboard');
       return { success: true };
     },
-    [user?.id, loadWorkspaces, setScreenMode]
+    [user?.id, activeStoreId, loadWorkspaces, setScreenMode]
   );
 
   const dismissGettingStartedChecklist = useCallback(async () => {
