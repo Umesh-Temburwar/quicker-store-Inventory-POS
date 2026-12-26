@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -844,12 +845,12 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       ? 'border-rose-500 shadow-[0_0_24px_rgba(244,63,94,0.75)]'
       : 'border-emerald-400/75';
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Quiker Continuous POS Scanner"
-      className="fixed inset-0 h-[100dvh] max-h-[100dvh] z-[125] bg-slate-50 dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] flex flex-col overflow-hidden"
+      className="fixed inset-0 h-[100dvh] max-h-[100dvh] z-[200] bg-slate-50 dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] flex flex-col overflow-hidden"
     >
       {/* 1. SCANNER HEADER */}
       <header className="shrink-0 px-3 sm:px-5 py-2 bg-white dark:bg-[#131F1B] border-b border-slate-200 dark:border-[#24352F] flex items-center justify-between gap-2 shadow-2xs">
@@ -897,15 +898,15 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
         </div>
       </header>
 
-      {/* 2. RESPONSIVE BODY (Mobile: vertical stacked; Desktop: 2-column POS console) */}
-      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:gap-4 lg:p-4 overflow-hidden max-w-7xl w-full mx-auto">
+      {/* 2. RESPONSIVE BODY (Mobile: vertical stacked; Desktop: 2-column POS console locked to viewport height) */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:p-4 overflow-hidden max-w-7xl w-full mx-auto">
         {/* LEFT SIDE: LIVE CAMERA PREVIEW + MANUAL ENTRY + HARDWARE WEDGE STATUS */}
         <section
           aria-label="Camera and Barcode Input"
-          className="shrink-0 lg:col-span-5 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl border-b lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
+          className="shrink-0 lg:col-span-5 lg:h-full lg:min-h-0 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl border-b lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
         >
-          {/* Compact on mobile (h-36 sm:h-44) so Scanned Products + Slide to Billing stay completely visible! */}
-          <div className="relative bg-slate-950 h-36 sm:h-44 lg:flex-1 lg:min-h-[260px] flex items-center justify-center overflow-hidden">
+          {/* Compact on mobile (h-32 sm:h-40) so Scanned Products + Slide to Billing stay completely visible! */}
+          <div className="relative bg-slate-950 h-32 sm:h-40 lg:flex-1 lg:min-h-[220px] flex items-center justify-center overflow-hidden">
             <video
               ref={videoRef}
               className="w-full h-full object-cover"
@@ -1049,7 +1050,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
         {/* RIGHT SIDE: SCAN FEEDBACK + LIVE SCANNED LIST + STICKY SUMMARY + SLIDE TO BILLING */}
         <section
           aria-label="Scanned Products and Slide to Billing"
-          className="flex-1 min-h-0 lg:col-span-7 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
+          className="flex-1 min-h-0 lg:h-full lg:col-span-7 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
         >
           {/* Single Non-Spamming Live Feedback Banner */}
           {feedback && (
@@ -1305,4 +1306,6 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
