@@ -3,7 +3,7 @@ import { PLATFORM_BRANDING } from '../../config/branding';
 export type LegalDocKey = 'privacy' | 'terms' | 'data-deletion' | 'about';
 
 export interface PermissionDisclosureItem {
-  id: 'camera' | 'notifications' | 'storage' | 'biometric' | 'network';
+  id: 'camera' | 'microphone' | 'notifications' | 'storage' | 'biometric' | 'network';
   title: string;
   androidPermission: string;
   requiredLabel: 'Optional' | 'Essential';
@@ -32,6 +32,14 @@ export const PERMISSION_DISCLOSURES: readonly PermissionDisclosureItem[] = [
     requiredLabel: 'Optional',
     summary: 'Scan product barcodes, batch QR labels, and capture product catalog images.',
     usage: 'Activated only when you open the POS Scanner, Barcode Lookup, or Product Photo capture. No background photos or videos are ever recorded.',
+  },
+  {
+    id: 'microphone',
+    title: 'Microphone Access',
+    androidPermission: 'android.permission.RECORD_AUDIO',
+    requiredLabel: 'Optional',
+    summary: 'Use voice input to add products and fill stock or billing details faster.',
+    usage: 'Activated only when you tap a Microphone button for voice product entry. No background audio is ever recorded or stored.',
   },
   {
     id: 'notifications',
@@ -115,6 +123,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocumentSpec> = {
         ],
         bullets: [
           'Camera (CAMERA): Used exclusively to scan EAN/UPC barcodes, batch labels, and product packshots. Camera frames are processed locally for barcode recognition or uploaded only when you save a product image.',
+          'Microphone (RECORD_AUDIO): Used only when you actively tap the Microphone button for voice product search or form entry. Voice audio is processed for speech-to-text and is never recorded in the background.',
           'Notifications (POST_NOTIFICATIONS): Used to deliver real-time alerts for incoming online orders and near-expiry inventory batches.',
           'Biometric Verification: Optional POS screen unlock uses your device hardware WebAuthn/biometric API; biometric data is never accessible to or stored by Quiker.',
         ],

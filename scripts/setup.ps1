@@ -1,4 +1,4 @@
-﻿# Quiker ERP — Safe Local Setup Script (Windows PowerShell)
+# Quiker ERP — Safe Local Setup Script (Windows PowerShell)
 # Does NOT overwrite existing .env files, push to GitHub, deploy, or run production SQL.
 
 $ErrorActionPreference = "Stop"
