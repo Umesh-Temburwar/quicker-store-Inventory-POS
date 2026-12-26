@@ -286,7 +286,7 @@ export const ShopOnlineStoreSection: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
-              Shop Name (Shown on Bills, PDFs &amp; Receipts) *
+              Business / Shop Name (Shown on Bills, PDFs &amp; Receipts) *
             </label>
             <div className="relative">
               <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
