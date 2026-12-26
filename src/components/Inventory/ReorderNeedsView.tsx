@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useUserCategories } from '../../utils/userCategories';
 import { Product } from '../../types';
 import {
   AlertTriangle,
@@ -184,17 +185,14 @@ export const ReorderNeedsView: React.FC = () => {
     [itemsNeedingRestock]
   );
 
+  const { categories: userCategories } = useUserCategories();
+
   const categories = useMemo(
     () => [
       { id: 'All', label: 'All Categories' },
-      { id: 'Milk', label: t('catMilk') },
-      { id: 'Paneer & Butter', label: t('catPaneer') },
-      { id: 'Curd & Chaas', label: t('catCurd') },
-      { id: 'Ghee', label: t('catGhee') },
-      { id: 'Sweets/Mithai', label: t('catSweets') },
-      { id: 'Bakery & Extras', label: t('catBakery') }
+      ...userCategories.map((c) => ({ id: c.id, label: c.label }))
     ],
-    [t]
+    [userCategories]
   );
 
   const filterChips: Array<{ id: ReorderFilterTab; label: string; count: number }> = [

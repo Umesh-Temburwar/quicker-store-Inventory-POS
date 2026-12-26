@@ -6,14 +6,7 @@ import { z } from 'zod';
 export const ProductSchema = z.object({
   name: z.string().min(2, 'Product name must be at least 2 characters'),
   brand: z.string().optional(),
-  category: z.enum([
-    'Milk',
-    'Curd & Chaas',
-    'Paneer & Butter',
-    'Ghee',
-    'Sweets/Mithai',
-    'Bakery & Extras'
-  ]),
+  category: z.string().trim().min(1, 'Product category is required'),
   unit: z.enum([
     'Litre',
     'Kg',

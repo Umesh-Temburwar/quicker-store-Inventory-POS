@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
+import { useUserCategories } from '../../utils/userCategories';
 import { Product, ProductCategory, ProductUnit } from '../../types';
 import { getShelfLifeNote } from '../../lib/shelfLifeUtils';
 import {
@@ -86,13 +87,14 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
   const { addProduct, updateProduct } = useStore();
   const { t, language, tr } = useLanguage();
   const { user, role } = useAuth();
+  const { categories: userCategories, defaultCategory, ensureCategoryIncluded } = useUserCategories();
   const isAdmin = Boolean(user) && (role === 'Owner' || role === 'Admin');
 
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
   const [hindiName, setHindiName] = useState('');
   const [marathiName, setMarathiName] = useState('');
-  const [category, setCategory] = useState<ProductCategory>('Milk');
+  const [category, setCategory] = useState<ProductCategory>(defaultCategory);
   const [unit, setUnit] = useState<ProductUnit>('Litre');
   const [purchasePrice, setPurchasePrice] = useState<string>('');
   const [sellingPrice, setSellingPrice] = useState<string>('');
@@ -189,7 +191,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
       setBrand('');
       setHindiName('');
       setMarathiName('');
-      setCategory('Milk');
+      setCategory(defaultCategory);
       setUnit('Litre');
       setPurchasePrice('');
       setSellingPrice('');
@@ -320,7 +322,12 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
         if (instant.englishName) {
           setName(instant.englishName);
           if (instant.detectedBrand) setBrand(instant.detectedBrand);
-          if (instant.detectedCategory) setCategory(instant.detectedCategory);
+          if (instant.detectedCategory) {
+            const matched = userCategories.find(
+              (c) => c.id.toLowerCase() === instant.detectedCategory!.toLowerCase()
+            );
+            if (matched) setCategory(matched.id);
+          }
           if (instant.detectedUnit) setUnit(instant.detectedUnit);
         }
       },
@@ -405,7 +412,10 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
         setHindiName(processed.hindiName);
 
         if (processed.detectedCategory) {
-          setCategory(processed.detectedCategory);
+          const matched = userCategories.find(
+            (c) => c.id.toLowerCase() === processed.detectedCategory!.toLowerCase()
+          );
+          if (matched) setCategory(matched.id);
         }
         if (processed.detectedUnit) {
           setUnit(processed.detectedUnit);
@@ -664,10 +674,10 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
               >
                 {productToEdit
                   ? 'Edit Product Details'
-                  : 'Add New Dairy Product'}
+                  : 'Add New Product'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-[#8FA69C] truncate mt-0.5">
-                {'Milk, Paneer, Ghee, Sweets or Dairy items'}
+                {'Manage product details, category, pricing & stock'}
               </p>
             </div>
           </div>
@@ -865,12 +875,11 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
                     onChange={(e) => setCategory(e.target.value as ProductCategory)}
                     className="w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-[#24352F] bg-white dark:bg-[#1A2A25] text-slate-900 dark:text-[#E7F0EC] text-base font-medium focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 transition"
                   >
-                    <option value="Milk">{t('catMilk')}</option>
-                    <option value="Curd & Chaas">{t('catCurd')}</option>
-                    <option value="Paneer & Butter">{t('catPaneer')}</option>
-                    <option value="Ghee">{t('catGhee')}</option>
-                    <option value="Sweets/Mithai">{t('catSweets')}</option>
-                    <option value="Bakery & Extras">{t('catBakery')}</option>
+                    {ensureCategoryIncluded(category).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

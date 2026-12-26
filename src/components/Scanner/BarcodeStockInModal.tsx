@@ -12,6 +12,7 @@ import { performBarcodeOcrFallback } from '../../utils/barcodeOcrFallback';
 import { validateBarcode, BarcodeValidationResult } from '../../utils/barcodeChecksum';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useUserCategories } from '../../utils/userCategories';
 import { Product, ProductCategory, ProductUnit } from '../../types';
 import { playBeepSound, playSuccessChime, unlockAudioFeedback } from '../../utils/audioUtils';
 import { supabase } from '../../lib/supabase';
@@ -73,6 +74,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
 }) => {
   const { products, addProduct, addBatch, adoptCatalogueProduct, publishProductToCatalogue } = useStore();
   const { language, tr, getProductDisplayName } = useLanguage();
+  const { categories: userCategories, defaultCategory } = useUserCategories();
 
   // Step 1: Scan | Step 2: Register New (if not found) | Step 3: Enter Stock Details | Step 4: Confirm Summary | Step 5: Success
   const [step, setStep] = useState<'scan' | 'register' | 'details' | 'confirm' | 'success'>('scan');
@@ -118,7 +120,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   // New Product Registration Form (Catalogue only, stock = 0)
   const [newProdName, setNewProdName] = useState('');
   const [newProdBrand, setNewProdBrand] = useState('Quiker ERP');
-  const [newProdCategory, setNewProdCategory] = useState<ProductCategory>('Bakery & Extras');
+  const [newProdCategory, setNewProdCategory] = useState<ProductCategory>(defaultCategory);
   const [newProdUnit, setNewProdUnit] = useState<ProductUnit>('Piece');
   const [newProdPackSize, setNewProdPackSize] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
@@ -190,7 +192,12 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         if (processed.englishName) {
           setNewProdName(processed.englishName);
           if (processed.detectedBrand) setNewProdBrand(processed.detectedBrand);
-          if (processed.detectedCategory) setNewProdCategory(processed.detectedCategory);
+          if (processed.detectedCategory) {
+            const matched = userCategories.find(
+              (c) => c.id.toLowerCase() === processed.detectedCategory!.toLowerCase()
+            );
+            if (matched) setNewProdCategory(matched.id);
+          }
           if (processed.detectedUnit) setNewProdUnit(processed.detectedUnit);
           if (processed.packSize) setNewProdPackSize(processed.packSize);
         }
@@ -201,7 +208,12 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         if (processed.englishName) {
           setNewProdName(processed.englishName);
           if (processed.detectedBrand) setNewProdBrand(processed.detectedBrand);
-          if (processed.detectedCategory) setNewProdCategory(processed.detectedCategory);
+          if (processed.detectedCategory) {
+            const matched = userCategories.find(
+              (c) => c.id.toLowerCase() === processed.detectedCategory!.toLowerCase()
+            );
+            if (matched) setNewProdCategory(matched.id);
+          }
           if (processed.detectedUnit) setNewProdUnit(processed.detectedUnit);
           if (processed.packSize) setNewProdPackSize(processed.packSize);
         }
@@ -272,6 +284,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setSelectedProduct(null);
     setNewProdName('');
     setNewProdBrand('Quiker ERP');
+    setNewProdCategory(defaultCategory);
     setQuantity('');
     setPurchasePrice('');
     setSellingPrice('');

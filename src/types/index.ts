@@ -1,10 +1,4 @@
-export type ProductCategory = 
-  | 'Milk' 
-  | 'Curd & Chaas' 
-  | 'Paneer & Butter' 
-  | 'Ghee' 
-  | 'Sweets/Mithai' 
-  | 'Bakery & Extras';
+export type ProductCategory = string;
 
 export interface CategoryRecord {
   id: string;

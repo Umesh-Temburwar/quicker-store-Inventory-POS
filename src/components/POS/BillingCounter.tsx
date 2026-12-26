@@ -6,6 +6,7 @@ import { Product, ProductBatch, PaymentMode, SaleItem, CustomerGender, CustomerA
 import { computeExpiryStatus } from '../../lib/shelfLifeUtils';
 import { sanitizePostgrestSearch } from '../../lib/sanitize';
 import { subscribeToCategoryChanges } from '../../services/categoryService';
+import { useUserCategories } from '../../utils/userCategories';
 import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import { 
   Search, 
@@ -512,16 +513,23 @@ export const BillingCounter: React.FC = () => {
     return inStockCount || products.filter(p => p.stock_quantity > 0).length;
   }, [inStockCount, products]);
 
+  const { categories: userCategories } = useUserCategories();
+
   const categories = useMemo(() => [
     { id: 'IN_STOCK', label: `In Stock (${realInStockCount})` },
     { id: 'All', label: 'All Products' },
-    { id: 'Milk', label: t('catMilk') },
-    { id: 'Paneer & Butter', label: t('catPaneer') },
-    { id: 'Curd & Chaas', label: t('catCurd') },
-    { id: 'Ghee', label: t('catGhee') },
-    { id: 'Sweets/Mithai', label: t('catSweets') },
-    { id: 'Bakery & Extras', label: t('catBakery') }
-  ], [realInStockCount, t]);
+    ...userCategories.map((c) => ({ id: c.id, label: c.label }))
+  ], [realInStockCount, userCategories]);
+
+  useEffect(() => {
+    if (
+      selectedCategory !== 'IN_STOCK' &&
+      selectedCategory !== 'All' &&
+      !userCategories.some((c) => c.id === selectedCategory)
+    ) {
+      setSelectedCategory('IN_STOCK');
+    }
+  }, [selectedCategory, userCategories]);
 
   // Unique brands available in inventory with product count
   const availableBrands = useMemo(() => {

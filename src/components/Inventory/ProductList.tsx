@@ -62,6 +62,7 @@ import {
 } from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
+import { useUserCategories } from '../../utils/userCategories';
 import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { supabase } from '../../lib/supabase';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
@@ -115,7 +116,8 @@ export const ProductList: React.FC<ProductListProps> = ({
     setIsBarcodeScannerOpen
   } = useStore();
   const { t, language, tr } = useLanguage();
-  // PHASE 110 — active business state drives the state catalogue label.
+  const { categories: userCategories } = useUserCategories();
+  // Active business state drives the state catalogue label.
   const activeStore = useActiveStoreProfile();
   const activeStateName = (activeStore?.state || '').trim();
 
@@ -1023,15 +1025,17 @@ export const ProductList: React.FC<ProductListProps> = ({
   const categories = useMemo(
     () => [
       { id: 'All', label: 'All Categories' },
-      { id: 'Milk', label: t('catMilk') },
-      { id: 'Paneer & Butter', label: t('catPaneer') },
-      { id: 'Curd & Chaas', label: t('catCurd') },
-      { id: 'Ghee', label: t('catGhee') },
-      { id: 'Sweets/Mithai', label: t('catSweets') },
-      { id: 'Bakery & Extras', label: t('catBakery') }
+      ...userCategories.map((c) => ({ id: c.id, label: c.label }))
     ],
-    [language, t]
+    [userCategories]
   );
+
+  // Reset selected category if user switches workspace or archives a category
+  useEffect(() => {
+    if (selectedCategory !== 'All' && !categories.some((c) => c.id === selectedCategory)) {
+      setSelectedCategory('All');
+    }
+  }, [categories, selectedCategory]);
 
   const expiryOptions = useMemo(
     () => [
