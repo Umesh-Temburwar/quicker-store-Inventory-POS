@@ -518,19 +518,28 @@ export async function listMaharashtraOutOfStockCatalogueProducts(input: {
   }
 }
 
-export async function getMaharashtraOutOfStockCatalogueCount(): Promise<number> {
-  if (!supabase) return 0;
+export async function fetchMaharashtraOutOfStockCatalogueCount(): Promise<{
+  count: number | null;
+  error?: string;
+}> {
+  if (!supabase) return { count: null, error: 'Database client unavailable' };
   try {
     const { data, error } = await supabase.rpc('fn_get_maharashtra_catalogue_out_of_stock_count');
     if (error) {
       console.warn('[BarcodeService] Maharashtra catalogue count failed:', error.message);
-      return 0;
+      return { count: null, error: error.message };
     }
-    return Number(data || 0);
+    return { count: Number(data ?? 0) };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to fetch Maharashtra catalogue count';
     console.warn('[BarcodeService] Maharashtra catalogue count error:', err);
-    return 0;
+    return { count: null, error: msg };
   }
+}
+
+export async function getMaharashtraOutOfStockCatalogueCount(): Promise<number> {
+  const res = await fetchMaharashtraOutOfStockCatalogueCount();
+  return res.count ?? 0;
 }
 
 /**
