@@ -72,11 +72,16 @@ export const BusinessOnboardingWizard: React.FC<BusinessOnboardingWizardProps> =
       typeof meta.country_code === 'string' ? meta.country_code : '+91'
     );
     if (!draft?.payload) return base;
+    const mergedLocation = { ...base.location, ...(draft.payload.location || {}) };
+    const rawCc = (mergedLocation.countryCode || '').trim().toUpperCase();
+    if (mergedLocation.country === 'India' && (rawCc === '' || rawCc === '+91' || rawCc === '91' || rawCc === 'IND' || rawCc === 'INDIA')) {
+      mergedLocation.countryCode = 'IN';
+    }
     return {
       ...base,
       ...draft.payload,
       owner: { ...base.owner, ...(draft.payload.owner || {}) },
-      location: { ...base.location, ...(draft.payload.location || {}) },
+      location: mergedLocation,
       tax: { ...base.tax, ...(draft.payload.tax || {}) },
       billingPreferences: { ...base.billingPreferences, ...(draft.payload.billingPreferences || {}) },
       regionalSettings: { ...base.regionalSettings, ...(draft.payload.regionalSettings || {}) },
