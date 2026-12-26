@@ -60,4 +60,13 @@ describe('Scan-only catalogue & GTIN normalization (Phase 126)', () => {
     // Shared DB rows (e.g., 17,991) must NOT be added to shop out-of-stock count
     expect(storeOutOfStockCount).not.toBe(2 + 17991);
   });
+
+  it('triggers shared DB lookup ONLY for barcode searches, never plain text browsing', () => {
+    const isBarcodeLookupQuery = (q: string) => /^\d{5,}$/.test(normalizeBarcodeInput(q));
+    expect(isBarcodeLookupQuery('milk')).toBe(false);
+    expect(isBarcodeLookupQuery('amul butter')).toBe(false);
+    expect(isBarcodeLookupQuery('1234')).toBe(false);
+    expect(isBarcodeLookupQuery('8901030865275')).toBe(true);
+    expect(isBarcodeLookupQuery('049-000-042566')).toBe(true);
+  });
 });

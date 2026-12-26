@@ -16,6 +16,8 @@ export interface InventoryCardItemProps {
   onEditProduct?: (product: Product) => void;
   onDeleteProduct?: (product: Product) => void;
   canEditStock?: boolean;
+  /** True when the item came ONLY from an exact barcode scan lookup against the shared DB (not in shop yet). */
+  isCatalogueMatch?: boolean;
   /** PHASE 107 — non-identifying regional availability label for catalogue items. */
   regionBadge?: string;
   /** PHASE 107 — report an incorrect catalogue product. */
@@ -53,13 +55,14 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
     onEditProduct,
     onDeleteProduct,
     canEditStock = true,
+    isCatalogueMatch = false,
     regionBadge,
     onReportProduct
   }) => {
     const { tr } = useLanguage();
     const status = getStockStatus(product);
-    const isOut = status === 'out';
-    const isLow = status === 'low';
+    const isOut = !isCatalogueMatch && status === 'out';
+    const isLow = !isCatalogueMatch && status === 'low';
     const [showMenu, setShowMenu] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -78,8 +81,8 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
       };
     }, [showMenu]);
 
-    const statusTone = isOut ? 'rose' : isLow ? 'amber' : 'emerald';
-    const statusLabel = isOut ? 'Out of stock' : isLow ? 'Low stock' : 'In stock';
+    const statusTone = isCatalogueMatch ? 'blue' : isOut ? 'rose' : isLow ? 'amber' : 'emerald';
+    const statusLabel = isCatalogueMatch ? 'DB · Stock In' : isOut ? 'Out of stock' : isLow ? 'Low stock' : 'In stock';
 
     return (
       <div
@@ -241,43 +244,63 @@ export const InventoryProductCard: React.FC<InventoryCardItemProps> = React.memo
         {/* Row: Stock on Left (bold, colored by status) and Price on Right */}
         <div className="mt-2 space-y-2">
           <div className="flex items-baseline justify-between gap-1 pt-1 border-t border-slate-100 dark:border-[#24352F]">
-            <div className="min-w-0 truncate">
-              <span
-                className={`text-sm sm:text-base font-extrabold tabular-nums leading-none ${
-                  isOut
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : isLow
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
-                }`}
-              >
-                {product.stock_quantity}
-              </span>
-              <span className="ml-1 text-[11px] font-medium text-slate-500 dark:text-[#8FA69C]">
-                {formatCompactUnit(product.unit)}
-              </span>
-            </div>
-
-            {/* Price or "Set price" badge if ₹0 */}
-            {sellingPrice <= 0 ? (
-              <span
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (onEditProduct) onEditProduct(product);
-                }}
-                className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[10px] font-bold cursor-pointer"
-              >
-                Set price
+            {isCatalogueMatch ? (
+              <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300 truncate">
+                Not in shop yet
               </span>
             ) : (
-              <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white tabular-nums shrink-0">
-                ₹{sellingPrice}
-              </span>
+              <>
+                <div className="min-w-0 truncate">
+                  <span
+                    className={`text-sm sm:text-base font-extrabold tabular-nums leading-none ${
+                      isOut
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : isLow
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
+                    {product.stock_quantity}
+                  </span>
+                  <span className="ml-1 text-[11px] font-medium text-slate-500 dark:text-[#8FA69C]">
+                    {formatCompactUnit(product.unit)}
+                  </span>
+                </div>
+
+                {/* Price or "Set price" badge if ₹0 */}
+                {sellingPrice <= 0 ? (
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (onEditProduct) onEditProduct(product);
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[10px] font-bold cursor-pointer"
+                  >
+                    Set price
+                  </span>
+                ) : (
+                  <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white tabular-nums shrink-0">
+                    ₹{sellingPrice}
+                  </span>
+                )}
+              </>
             )}
           </div>
 
-          {/* Bottom Compact Stepper (- +) h-10 */}
-          {canEditStock && (
+          {/* Bottom Action: Full-width Add & Stock In for scanned DB item, or stepper (- +) for shop item */}
+          {canEditStock && isCatalogueMatch ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => onOpenDetail(product, 'in')}
+                aria-label={`Add to shop and stock in ${displayName}`}
+                className="w-full h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add &amp; Stock In</span>
+              </button>
+            </div>
+          ) : canEditStock && (
             <div className="grid grid-cols-2 gap-1.5" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
@@ -324,12 +347,13 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
     onEditProduct,
     onDeleteProduct,
     canEditStock = true,
+    isCatalogueMatch = false,
     regionBadge,
     onReportProduct
   }) => {
     const status = getStockStatus(product);
-    const isOut = status === 'out';
-    const isLow = status === 'low';
+    const isOut = !isCatalogueMatch && status === 'out';
+    const isLow = !isCatalogueMatch && status === 'low';
 
     return (
       <div
@@ -366,7 +390,7 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
           />
           <span
             className={`absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ring-white ${
-              isOut ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500'
+              isCatalogueMatch ? 'bg-sky-500' : isOut ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500'
             }`}
           />
         </button>
@@ -392,23 +416,31 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
             </span>
           )}
           <div className="mt-0.5 flex items-baseline gap-2.5">
-            <span
-              className={`text-[15px] font-bold tabular-nums ${
-                isOut
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : isLow
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-slate-900 dark:text-white'
-              }`}
-            >
-              {product.stock_quantity}{' '}
-              <span className="text-[11px] font-medium text-slate-500 dark:text-[#8FA69C]">
-                {formatCompactUnit(product.unit)}
+            {isCatalogueMatch ? (
+              <span className="text-[12px] font-bold text-sky-700 dark:text-sky-300">
+                Database match · Not in shop yet
               </span>
-            </span>
-            <span className="text-[13px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              ₹{sellingPrice}
-            </span>
+            ) : (
+              <>
+                <span
+                  className={`text-[15px] font-bold tabular-nums ${
+                    isOut
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : isLow
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {product.stock_quantity}{' '}
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-[#8FA69C]">
+                    {formatCompactUnit(product.unit)}
+                  </span>
+                </span>
+                <span className="text-[13px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  ₹{sellingPrice}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -444,7 +476,7 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
               <Pencil className="w-4 h-4" />
             </button>
           )}
-          {/* PHASE 107 — report an incorrect catalogue product for moderation */}
+          {/* Report Incorrect Product */}
           {onReportProduct && (
             <button
               type="button"
@@ -459,7 +491,20 @@ export const InventoryListRow: React.FC<InventoryCardItemProps> = React.memo(
               <Flag className="w-4 h-4" />
             </button>
           )}
-          {canEditStock && (
+          {canEditStock && isCatalogueMatch ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail(product, 'in');
+              }}
+              aria-label={`Add to shop and stock in ${displayName}`}
+              className="h-11 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white text-xs font-bold flex items-center justify-center gap-1 transition-transform duration-150 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Stock In</span>
+            </button>
+          ) : canEditStock && (
             <>
               <button
                 type="button"

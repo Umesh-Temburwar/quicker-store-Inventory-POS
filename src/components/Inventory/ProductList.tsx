@@ -54,7 +54,11 @@ import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
 import {
-  GlobalCatalogueProduct
+  GlobalCatalogueProduct,
+  getBarcodeCandidates,
+  normalizeBarcodeInput,
+  productBelongsToBarcode,
+  searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
@@ -154,9 +158,11 @@ export const ProductList: React.FC<ProductListProps> = ({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Online Search State (300ms debounced)
+  // Online Barcode Search State (exact barcode scan/search ONLY — never lists the full DB)
   const [onlineSearchedProduct, setOnlineSearchedProduct] = useState<Product | null>(null);
   const [onlineSearchResults, setOnlineSearchResults] = useState<Product[]>([]);
+  const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false);
+  const barcodeSearchSeqRef = useRef<number>(0);
 
   // Server-side Paginated State (50/page for THIS SHOP's own OUT_OF_STOCK products only)
   // Shared state catalogue products are NEVER listed here — they appear ONLY on barcode scan.
@@ -196,11 +202,57 @@ export const ProductList: React.FC<ProductListProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Shared-catalogue results are cleared on search changes; discovery happens through the scanner.
+  // Shared-catalogue lookup runs ONLY for exact barcode scans/searches (never text browsing!).
   useEffect(() => {
-    setOnlineSearchedProduct(null);
-    setOnlineSearchResults([]);
-  }, [debouncedQuery]);
+    const seq = ++barcodeSearchSeqRef.current;
+    const normalized = normalizeBarcodeInput(debouncedQuery);
+    const isBarcodeQuery = /^\d{5,}$/.test(normalized);
+
+    if (!isBarcodeQuery) {
+      setOnlineSearchedProduct(null);
+      setOnlineSearchResults([]);
+      setIsLookingUpBarcode(false);
+      return;
+    }
+
+    const candidates = getBarcodeCandidates(normalized);
+    const localMatch = products.find((p) => productBelongsToBarcode(p.barcode, candidates));
+    if (localMatch) {
+      setOnlineSearchedProduct(null);
+      setOnlineSearchResults([]);
+      setIsLookingUpBarcode(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLookingUpBarcode(true);
+    void searchProductByBarcodeOnline(normalized)
+      .then((res) => {
+        if (cancelled || barcodeSearchSeqRef.current !== seq || lastScopeKeyRef.current !== countScopeKey) return;
+        if (res.found && res.product) {
+          setOnlineSearchedProduct(res.product);
+          setOnlineSearchResults([res.product]);
+        } else {
+          setOnlineSearchedProduct(null);
+          setOnlineSearchResults([]);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && barcodeSearchSeqRef.current === seq) {
+          setOnlineSearchedProduct(null);
+          setOnlineSearchResults([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled && barcodeSearchSeqRef.current === seq) {
+          setIsLookingUpBarcode(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQuery, products, countScopeKey]);
 
   const isServerPagedTab = activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
 
@@ -444,12 +496,8 @@ export const ProductList: React.FC<ProductListProps> = ({
 
       if (onlineSearchedProduct) {
         const fresh = products.find((p) => p.id === onlineSearchedProduct.id) || onlineSearchedProduct;
-        const matchesBrand =
-          selectedBrand === 'All' ||
-          (fresh.brand || '').trim().toLowerCase() === selectedBrand.toLowerCase();
-        const matchesCategory =
-          selectedCategory === 'All' || fresh.category === selectedCategory;
-        if (!existingIds.has(fresh.id) && matchesCategory && matchesBrand) {
+        if (!existingIds.has(fresh.id)) {
+          existingIds.add(fresh.id);
           merged.unshift(fresh);
         }
       }
@@ -1323,6 +1371,13 @@ export const ProductList: React.FC<ProductListProps> = ({
             <span>Retry Loading</span>
           </button>
         </div>
+      ) : isLookingUpBarcode && visibleProducts.length === 0 ? (
+        <div className="bg-white dark:bg-[#131F1B] rounded-2xl p-8 border border-slate-200 dark:border-[#24352F] text-center flex flex-col items-center justify-center gap-2">
+          <QLoader variant="inline" size="sm" label="Searching barcode in database" />
+          <p className="text-xs font-semibold text-slate-600 dark:text-[#8FA69C]">
+            Searching barcode in shop &amp; database...
+          </p>
+        </div>
       ) : visibleProducts.length === 0 ? (
         <div className="bg-white dark:bg-[#131F1B] rounded-2xl p-8 sm:p-12 border border-dashed border-slate-200 dark:border-[#24352F] text-center flex flex-col items-center justify-center">
           <Package className="w-11 h-11 text-slate-300 dark:text-[#354E45] mb-2.5" />
@@ -1398,10 +1453,11 @@ export const ProductList: React.FC<ProductListProps> = ({
                 sellingPrice={getEffectiveSellingPrice(prod)}
                 hasExpiringSoon={expiringProductIds.has(prod.id)}
                 isFlashing={flashingProductId === prod.id}
-                onOpenDetail={handleOpenDetail}
+                isCatalogueMatch={!isOwnProduct}
+                onOpenDetail={isOwnProduct ? handleOpenDetail : (p) => { void openStockInForProduct(p); }}
                 onPreviewImage={setPreviewImageProduct}
-                onEditProduct={canEditStock ? onEditProduct : undefined}
-                onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+                onEditProduct={canEditStock && isOwnProduct ? onEditProduct : undefined}
+                onDeleteProduct={canEditStock && isOwnProduct ? handleDeleteProduct : undefined}
                 canEditStock={canEditStock}
                 regionBadge={getRegionBadge(prod)}
                 onReportProduct={isOwnProduct ? undefined : handleReportProduct}
@@ -1421,10 +1477,11 @@ export const ProductList: React.FC<ProductListProps> = ({
                 sellingPrice={getEffectiveSellingPrice(prod)}
                 hasExpiringSoon={expiringProductIds.has(prod.id)}
                 isFlashing={flashingProductId === prod.id}
-                onOpenDetail={handleOpenDetail}
+                isCatalogueMatch={!isOwnProduct}
+                onOpenDetail={isOwnProduct ? handleOpenDetail : (p) => { void openStockInForProduct(p); }}
                 onPreviewImage={setPreviewImageProduct}
-                onEditProduct={canEditStock ? onEditProduct : undefined}
-                onDeleteProduct={canEditStock ? handleDeleteProduct : undefined}
+                onEditProduct={canEditStock && isOwnProduct ? onEditProduct : undefined}
+                onDeleteProduct={canEditStock && isOwnProduct ? handleDeleteProduct : undefined}
                 canEditStock={canEditStock}
                 regionBadge={getRegionBadge(prod)}
                 onReportProduct={isOwnProduct ? undefined : handleReportProduct}
@@ -1449,6 +1506,7 @@ export const ProductList: React.FC<ProductListProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#24352F]">
                 {visibleProducts.map((prod) => {
+                  const isOwnProduct = products.some((p) => p.id === prod.id);
                   const isOutOfStock = prod.stock_quantity <= 0;
                   const isLowStock = prod.stock_quantity <= prod.min_stock_alert && !isOutOfStock;
                   const displayName = getProductDisplayName(prod);
@@ -1457,7 +1515,7 @@ export const ProductList: React.FC<ProductListProps> = ({
                   return (
                     <tr
                       key={prod.id}
-                      onClick={() => handleOpenDetail(prod)}
+                      onClick={() => (isOwnProduct ? handleOpenDetail(prod) : void openStockInForProduct(prod))}
                       className="hover:bg-slate-50/80 dark:hover:bg-[#1A2A25]/60 transition-colors cursor-pointer"
                     >
                       <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
@@ -1494,26 +1552,30 @@ export const ProductList: React.FC<ProductListProps> = ({
                         <div className="flex flex-col items-center gap-1">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${
-                              isOutOfStock
+                              !isOwnProduct
+                                ? 'bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300'
+                                : isOutOfStock
                                 ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
                                 : isLowStock
                                 ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
                                 : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
                             }`}
                           >
-                            {prod.stock_quantity} {prod.unit}
+                            {!isOwnProduct ? 'Database · Stock In' : `${prod.stock_quantity} ${prod.unit}`}
                           </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedProductForBatches(prod);
-                            }}
-                            className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                          >
-                            <Layers className="w-3 h-3" />
-                            <span>{prodBatchesCount}</span>
-                          </button>
+                          {isOwnProduct && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedProductForBatches(prod);
+                              }}
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              <Layers className="w-3 h-3" />
+                              <span>{prodBatchesCount}</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                       {canEditStock && (
@@ -1522,23 +1584,35 @@ export const ProductList: React.FC<ProductListProps> = ({
                           className="inline-flex items-center gap-1"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            disabled={isOutOfStock}
-                            onClick={() => handleConfirmStockAdjust(prod, -1)}
-                            aria-label={`Remove 1 ${displayName}`}
-                            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-[#8FA69C] disabled:opacity-30 cursor-pointer"
-                          >
-                            <MinusCircle className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDetail(prod, 'in')}
-                            aria-label={`Stock in ${displayName}`}
-                            className="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 cursor-pointer"
-                          >
-                            <PlusCircle className="w-4 h-4" />
-                          </button>
+                          {isOwnProduct ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isOutOfStock}
+                                onClick={() => handleConfirmStockAdjust(prod, -1)}
+                                aria-label={`Remove 1 ${displayName}`}
+                                className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-[#8FA69C] disabled:opacity-30 cursor-pointer"
+                              >
+                                <MinusCircle className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDetail(prod, 'in')}
+                                aria-label={`Stock in ${displayName}`}
+                                className="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                              >
+                                <PlusCircle className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => { void openStockInForProduct(prod); }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              + Stock In
+                            </button>
+                          )}
                         </div>
                       </td>
                       )}
@@ -1547,26 +1621,30 @@ export const ProductList: React.FC<ProductListProps> = ({
                           className="px-4 py-2.5 text-right space-x-1 whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => onEditProduct(prod)}
-                            aria-label={`Edit ${displayName}`}
-                            className="p-1.5 rounded-lg text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete "${displayName}"?`)) {
-                                handleDeleteProduct(prod);
-                              }
-                            }}
-                            aria-label={`Delete ${displayName}`}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {isOwnProduct && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onEditProduct(prod)}
+                                aria-label={`Edit ${displayName}`}
+                                className="p-1.5 rounded-lg text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`Delete "${displayName}"?`)) {
+                                    handleDeleteProduct(prod);
+                                  }
+                                }}
+                                aria-label={`Delete ${displayName}`}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </td>
                       )}
                     </tr>
