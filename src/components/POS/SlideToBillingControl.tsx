@@ -27,7 +27,6 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
   netPayable,
   onComplete,
   label = 'Slide to Billing',
-  reviewButtonLabel = 'Review Bill',
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const completedRef = useRef(false);
@@ -261,19 +260,6 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
             )}
           </div>
         </div>
-
-        {/* Accessible Alternative Review Bill Button */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={finishGesture}
-          aria-label={`${reviewButtonLabel} (${itemCount} items)`}
-          className="h-14 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-[#192823] disabled:text-slate-400 text-white font-extrabold text-xs shrink-0 inline-flex items-center gap-1.5 shadow-md active:scale-[0.97] transition cursor-pointer disabled:cursor-not-allowed"
-        >
-          <span className="hidden sm:inline">{reviewButtonLabel}</span>
-          <span className="sm:hidden">Bill</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
       </div>
     </div>
   );

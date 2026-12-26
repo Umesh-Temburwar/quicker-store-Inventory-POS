@@ -292,8 +292,14 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
             className="relative w-14 h-14 rounded-full shrink-0 group focus:outline-none focus:ring-2 cursor-pointer disabled:opacity-70"
             style={{ ['--tw-ring-color' as string]: 'rgb(var(--primary-rgb) / 0.45)' }}
           >
-            <div className="w-full h-full rounded-full overflow-hidden border-2 border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40">
-              <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+            <div className="w-full h-full rounded-full overflow-hidden border-2 border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-lg font-black text-emerald-700 dark:text-emerald-300">
+                  {(displayName[0] || 'U').toUpperCase()}
+                </span>
+              )}
             </div>
             {isUploadingAvatar ? (
               <span className="absolute inset-0 rounded-full bg-black/55 flex items-center justify-center">

@@ -1709,7 +1709,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       )}
 
-      {/* FLOATING ACTION BUTTON (FAB): Barcode Scan (Bottom Right, above Mobile Bottom Nav) */}
+      {/* FLOATING ACTION BUTTON (FAB): Barcode Scan (Mobile Only, Bottom Right above Mobile Bottom Nav) */}
       <button
         type="button"
         onClick={() => {
@@ -1718,7 +1718,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         }}
         aria-label="Scan barcode for stock lookup or stock in"
         title="Scan Barcode"
-        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] lg:bottom-6 lg:right-6 z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+        className="lg:hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
       >
         <Barcode className="w-6 h-6 shrink-0" />
         <span className="hidden sm:inline">Scan</span>
