@@ -1486,10 +1486,10 @@ export const BillingCounter: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:min-h-[calc(100vh-8rem)]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         
-        {/* LEFT COLUMN: Product Catalog & Fast Selection */}
-        <div className={`lg:col-span-7 flex flex-col space-y-2.5 sm:space-y-3 ${mobileTab === 'cart' ? 'hidden lg:flex' : 'flex'}`}>
+        {/* LEFT COLUMN: Product Catalog & Fast Selection (Pinned viewport height on desktop so Slide-to-Billing box is always visible!) */}
+        <div className={`lg:col-span-7 flex flex-col space-y-2.5 sm:space-y-3 lg:h-[calc(100dvh-var(--nav-h)-5.75rem)] lg:min-h-[460px] lg:overflow-hidden ${mobileTab === 'cart' ? 'hidden lg:flex' : 'flex'}`}>
         
         {/* Desktop Search & Category Filter Pills */}
         <div className="hidden lg:block bg-white dark:bg-[#131F1B] p-3.5 rounded-2xl border border-slate-200/90 dark:border-[#24352F] shadow-xs space-y-2 transition-colors">
@@ -1654,11 +1654,7 @@ export const BillingCounter: React.FC = () => {
         </div>
 
         {/* Product Cards Grid */}
-        <div
-          className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 lg:overflow-y-auto lg:max-h-[calc(100vh-14rem)] lg:min-h-[420px] pr-1 ${
-            cart.length > 0 ? 'pb-48 lg:pb-2' : 'pb-24 lg:pb-2'
-          }`}
-        >
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-1 pb-48 lg:pb-2 content-start">
           {filteredProducts.length === 0 ? (
             /^\d{5,}$/.test(searchQuery.trim()) ? (
               <div className="col-span-full py-10 px-5 bg-gradient-to-br from-emerald-50 via-white to-teal-50 dark:from-emerald-950/20 dark:via-[#131F1B] dark:to-[#1A2A25] rounded-2xl border-2 border-dashed border-emerald-500/50 text-center flex flex-col items-center justify-center space-y-3 shadow-sm">
@@ -1719,7 +1715,7 @@ export const BillingCounter: React.FC = () => {
           )}
         </div>
 
-        {/* MOBILE FLOATING SCAN FAB (Positioned cleanly above Slide-to-Billing box when cart has items) */}
+        {/* MOBILE FLOATING SCAN FAB (Positioned cleanly above the always-visible Slide-to-Billing box) */}
         {mobileTab === 'products' && (
           <button
             type="button"
@@ -1729,19 +1725,15 @@ export const BillingCounter: React.FC = () => {
             }}
             aria-label="Scan barcode to add item to bill"
             title="Scan Barcode"
-            className={`lg:hidden fixed right-4 ${
-              cart.length > 0
-                ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+12.5rem)]'
-                : 'bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)]'
-            } z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer`}
+            className="lg:hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+12rem)] z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
           >
             <Barcode className="w-6 h-6 shrink-0" />
             <span className="hidden sm:inline">Scan</span>
           </button>
         )}
 
-        {/* DESKTOP BOTTOM ACTION BAR: Slide to Billing Box + Scan FAB */}
-        <div className="hidden lg:flex sticky bottom-2 z-20 items-stretch gap-3 pt-2">
+        {/* DESKTOP BOTTOM ACTION BAR: Always-visible Slide to Billing Box + Scan Button */}
+        <div className="hidden lg:flex shrink-0 items-stretch gap-3 pt-1">
           <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 dark:border-[#24352F] bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md p-2.5 shadow-lg shadow-slate-900/10 dark:shadow-black/40 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2 min-w-0">
@@ -2558,36 +2550,42 @@ export const BillingCounter: React.FC = () => {
 
       </div>
 
-      {/* Floating Slide-to-Billing Box on Mobile POS Products View */}
-      {cart.length > 0 && mobileTab === 'products' && (
-        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] left-3 right-3 z-30 animate-fadeIn">
-          <div className="w-full p-2.5 rounded-2xl bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md shadow-xl shadow-slate-900/20 dark:shadow-black/50 border border-emerald-500/40 dark:border-emerald-700/60 space-y-2">
+      {/* Floating Slide-to-Billing Box on Mobile POS Products View (Always visible so cashier can slide anytime!) */}
+      {mobileTab === 'products' && (
+        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.25rem)] left-3 right-3 z-30 animate-fadeIn">
+          <div className="w-full p-2 rounded-2xl bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md shadow-xl shadow-slate-900/20 dark:shadow-black/50 border border-emerald-500/40 dark:border-emerald-700/60 space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="min-w-[26px] h-[26px] px-1.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-black shrink-0 tabular-nums">
+                <div className={`min-w-[24px] h-[24px] px-1.5 rounded-full flex items-center justify-center text-xs font-black shrink-0 tabular-nums ${
+                  cart.length > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C]'
+                }`}>
                   {totalCartUnits}
                 </div>
                 <div className="min-w-0">
                   <span className="text-[11px] font-bold text-slate-700 dark:text-[#C5D6CE] block leading-tight truncate">
-                    {cart.length} {cart.length === 1 ? 'product' : 'products'} ({totalCartUnits} qty)
+                    {cart.length > 0
+                      ? `${cart.length} ${cart.length === 1 ? 'product' : 'products'} (${totalCartUnits} qty)`
+                      : 'Select or scan products to bill'}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    decrementLastAddedProduct();
-                  }}
-                  aria-label={lastAddedItemName ? `Remove last added ${lastAddedItemName}` : 'Remove last added product'}
-                  title={lastAddedItemName ? `Undo last: ${lastAddedItemName}` : 'Decrease last added product'}
-                  className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] active:scale-95 text-slate-700 dark:text-[#A3B8AF] flex items-center justify-center gap-1 text-[11px] font-bold border border-slate-200 dark:border-[#24352F] transition cursor-pointer"
-                >
-                  <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Undo</span>
-                </button>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      decrementLastAddedProduct();
+                    }}
+                    aria-label={lastAddedItemName ? `Remove last added ${lastAddedItemName}` : 'Remove last added product'}
+                    title={lastAddedItemName ? `Undo last: ${lastAddedItemName}` : 'Decrease last added product'}
+                    className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] active:scale-95 text-slate-700 dark:text-[#A3B8AF] flex items-center justify-center gap-1 text-[11px] font-bold border border-slate-200 dark:border-[#24352F] transition cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Undo</span>
+                  </button>
+                )}
                 <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 leading-tight tabular-nums">
                   ₹{netTotal.toFixed(2)}
                 </span>
