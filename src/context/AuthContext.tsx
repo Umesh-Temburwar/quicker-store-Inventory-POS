@@ -47,6 +47,8 @@ import { clearCategoriesCache } from '../services/categoryService';
 import { clearBannersCache } from '../services/bannerService';
 import { isValidUuid, normalizePhoneNumber } from '../lib/sanitize';
 import { validateProfileFields } from '../lib/taxInvoiceUtils';
+import { withTimeout } from '../utils/lazyWithRetry';
+import { clearCachedWorkspaceEnvelope } from '../services/workspaceService';
 
 export interface WorkerSessionProfile {
   storeId: string | null;
@@ -182,6 +184,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const hadCloudSessionRef = useRef<boolean>(false);
   // Single-flight circuit breaker to prevent infinite refresh/recovery loops
   const hasRecoveredInvalidSessionRef = useRef<boolean>(false);
+  // Deduplicate initial auth role/profile sync across onAuthStateChange + initializeAuth
+  const lastBootAppliedUserRef = useRef<string | null>(null);
 
   const clearSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(null);
@@ -344,7 +348,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     void fetchActiveStoreProfile(resolvedStoreId);
     setSecurityAccountContext(authUser.id, authUser.email);
-    await syncMasterPasscodeHashFromCloud(true);
+    await withTimeout(syncMasterPasscodeHashFromCloud(true), 4000, () => '');
     const lockEnabled = isMasterLockEnabled();
     setMasterLockEnabledState(lockEnabled);
     setUnlockMethodState(getMasterUnlockMethod());
@@ -366,6 +370,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [user, syncRoleAndWorkerProfileFromCloud]);
 
   const applyRoleForUser = useCallback((authUser: User) => {
+    if (lastBootAppliedUserRef.current === authUser.id) {
+      return;
+    }
+    lastBootAppliedUserRef.current = authUser.id;
     setSecurityAccountContext(authUser.id, authUser.email);
     setNeedsPasscodeSetup(needsMasterPasscodeSetup());
     void isSessionSecurityValid().then((valid) => {
@@ -572,6 +580,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           if (!mounted) return;
 
           if (event === 'SIGNED_OUT') {
+            lastBootAppliedUserRef.current = null;
             setSession(null);
             clearCachedActiveStoreProfile();
             clearSecurityAccountContext();
@@ -619,8 +628,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     async function initializeAuth() {
       try {
-        // 1. Verify if the counter was already unlocked via cryptographic passcode token
-        const secValid = await isSessionSecurityValid();
+        // 1. Verify if the counter was already unlocked via cryptographic passcode token (bounded timeout)
+        const secValid = await withTimeout(
+          isSessionSecurityValid(),
+          2500,
+          () => !isMasterLockEnabled()
+        );
         if (mounted) {
           setIsSecurityUnlocked(secValid);
         }
@@ -636,15 +649,32 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           return;
         }
 
-        // 2. Restore initial Supabase session ONCE and handle invalid refresh tokens gracefully
+        // 2. Restore initial Supabase session ONCE with timeout so stalled refresh never freezes the app
+        let sessionTimedOut = false;
         const {
           data: { session: initialSession },
           error: sessionError,
-        } = await supabase.auth.getSession();
+        } = await withTimeout(
+          supabase.auth.getSession(),
+          4000,
+          () => {
+            sessionTimedOut = true;
+            return { data: { session: null }, error: null };
+          }
+        );
 
         if (!mounted) return;
 
-        if (sessionError) {
+        if (sessionTimedOut) {
+          // Transient timeout — preserve cached local user if present and unblock UI;
+          // onAuthStateChange will still deliver any session that resolves slightly later.
+          try {
+            const storedLocal = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
+            if (storedLocal) {
+              setUser(JSON.parse(storedLocal));
+            }
+          } catch {}
+        } else if (sessionError) {
           if (isInvalidRefreshTokenError(sessionError)) {
             await recoverFromUnrecoverableSession();
           } else {
@@ -1007,12 +1037,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
         }
       }
+      const signingOutUserId = user?.id || null;
+      lastBootAppliedUserRef.current = null;
       setUser(null);
       setSession(null);
       setWorkerProfile(null);
       setCustomAvatarUrl(null);
       setCustomOwnerAvatarUrl(null);
       clearCachedActiveStoreProfile();
+      clearCachedWorkspaceEnvelope(signingOutUserId);
       clearCategoriesCache();
       clearBannersCache();
       clearSecurityAccountContext();

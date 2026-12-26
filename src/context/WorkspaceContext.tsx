@@ -18,6 +18,7 @@ import {
   getStoredLastWorkspace,
   invalidateWorkspaceCache,
   isChecklistDismissedLocal,
+  readCachedWorkspaceEnvelope,
   saveOnboardingDraft,
   setChecklistDismissedLocal,
   switchActiveWorkspaceServer,
@@ -168,6 +169,22 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         } else if (pathHint === '/onboarding/business' && !isWorkerAccount) {
           setScreenModeState(env.draft ? 'onboarding_wizard' : 'onboarding_welcome');
         }
+      } catch (err) {
+        console.warn('Workspace load warning:', err instanceof Error ? err.message : 'Unknown error');
+        setEnvelope((prev) =>
+          prev && prev.user_id === user.id
+            ? prev
+            : {
+                user_id: user.id,
+                is_super_admin: false,
+                active_store_id: null,
+                active_branch_id: null,
+                profile_role: isWorkerAccount ? 'Cashier' : 'Owner',
+                workspaces: [],
+                draft: null,
+                pending_invitations: [],
+              }
+        );
       } finally {
         setIsLoadingWorkspaces(false);
       }
@@ -178,8 +195,9 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   useEffect(() => {
     if (isAuthLoading) return;
     if (!user?.id) {
+      const prevUid = fetchedUserRef.current;
       fetchedUserRef.current = null;
-      invalidateWorkspaceCache();
+      invalidateWorkspaceCache(prevUid || undefined);
       setEnvelope(null);
       setActiveStoreId(null);
       setActiveBranchId(null);
@@ -189,8 +207,29 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     }
     if (fetchedUserRef.current === user.id) return;
     fetchedUserRef.current = user.id;
-    void loadWorkspaces(false);
-  }, [user?.id, isAuthLoading, loadWorkspaces]);
+
+    // Hydrate immediately from per-user cache so refreshes never flash a blank loader
+    const cached = readCachedWorkspaceEnvelope(user.id);
+    if (cached) {
+      setEnvelope(cached);
+      const last = getStoredLastWorkspace(user.id);
+      const decision = resolveSmartPostLoginRoute({
+        envelope: cached,
+        isWorkerAccount,
+        lastUsedStoreId: last.storeId,
+        lastUsedBranchId: last.branchId,
+      });
+      if (decision.targetStoreId || cached.active_store_id) {
+        setActiveStoreId(decision.targetStoreId || cached.active_store_id);
+      }
+      if (decision.targetBranchId || cached.active_branch_id) {
+        setActiveBranchId(decision.targetBranchId || cached.active_branch_id);
+      }
+      void loadWorkspaces(true);
+    } else {
+      void loadWorkspaces(false);
+    }
+  }, [user?.id, isAuthLoading, isWorkerAccount, loadWorkspaces]);
 
   const workspaces = useMemo(() => envelope?.workspaces ?? [], [envelope]);
 

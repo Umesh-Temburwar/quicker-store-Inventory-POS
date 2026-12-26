@@ -133,9 +133,14 @@ const callBackend = async <T>(
   if (backendCapability === false) return undefined;
   const token = await getAccessToken();
   if (!token) return undefined;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? globalThis.setTimeout(() => controller.abort(), 3500)
+    : null;
   try {
     const res = await fetch(`${BACKEND_BASE}/subscriptions${path}`, {
       method,
+      signal: controller?.signal,
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -157,6 +162,8 @@ const callBackend = async <T>(
     return (json?.data ?? null) as T;
   } catch {
     return undefined;
+  } finally {
+    if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
   }
 };
 

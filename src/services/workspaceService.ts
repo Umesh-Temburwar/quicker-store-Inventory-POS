@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { getApiBaseUrl } from '../lib/apiBase';
 import { clearStateCatalogueCache } from '../lib/barcodeService';
+import { withTimeout } from '../utils/lazyWithRetry';
 import {
   getBusinessTypeByCode,
   INVENTORY_MODULES,
@@ -18,7 +19,9 @@ import type {
 const LOCAL_DRAFT_PREFIX = 'quiker_onboarding_draft_v1_';
 const LAST_WORKSPACE_KEY = 'quiker_last_workspace_v1';
 const CHECKLIST_DISMISSED_PREFIX = 'quiker_checklist_dismissed_v1_';
+const WORKSPACE_ENVELOPE_CACHE_PREFIX = 'quiker_workspace_envelope_v1_';
 const WORKSPACE_CACHE_TTL_MS = 2 * 60 * 1000;
+const WORKSPACE_RPC_TIMEOUT_MS = 5000;
 
 let cachedEnvelope: WorkspacesEnvelope | null = null;
 let cachedUserId: string | null = null;
@@ -44,11 +47,62 @@ const isMissingPhase98Error = (err: unknown): boolean => {
   );
 };
 
-export const invalidateWorkspaceCache = (): void => {
+export const readCachedWorkspaceEnvelope = (userId: string): WorkspacesEnvelope | null => {
+  if (!userId || typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspacesEnvelope;
+    if (!parsed || typeof parsed !== 'object' || parsed.user_id !== userId) return null;
+    return {
+      ...parsed,
+      workspaces: Array.isArray(parsed.workspaces) ? parsed.workspaces : [],
+      pending_invitations: Array.isArray(parsed.pending_invitations) ? parsed.pending_invitations : [],
+    };
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedWorkspaceEnvelope = (userId: string, envelope: WorkspacesEnvelope): void => {
+  if (!userId || typeof window === 'undefined') return;
+  try {
+    if (envelope.user_id && envelope.user_id !== userId) return;
+    localStorage.setItem(
+      `${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`,
+      JSON.stringify({ ...envelope, user_id: userId })
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const clearCachedWorkspaceEnvelope = (userId?: string | null): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userId) {
+      localStorage.removeItem(`${WORKSPACE_ENVELOPE_CACHE_PREFIX}${userId}`);
+      return;
+    }
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(WORKSPACE_ENVELOPE_CACHE_PREFIX)) keysToRemove.push(k);
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const invalidateWorkspaceCache = (userId?: string | null): void => {
   cachedEnvelope = null;
   cachedUserId = null;
   cachedAt = 0;
   inFlightEnvelope = null;
+  if (userId !== undefined) {
+    clearCachedWorkspaceEnvelope(userId);
+  }
 };
 
 export const getStoredLastWorkspace = (userId: string): { storeId: string | null; branchId: string | null } => {
@@ -313,19 +367,38 @@ export const fetchMyWorkspaces = async (
   const loader = (async (): Promise<WorkspacesEnvelope> => {
     if (supabase) {
       try {
-        const { data, error } = await supabase.rpc('fn_get_my_workspaces');
-        if (!error && data && typeof data === 'object') {
+        let rpcTimedOut = false;
+        const rpcResult = await withTimeout(
+          Promise.resolve(supabase.rpc('fn_get_my_workspaces')),
+          WORKSPACE_RPC_TIMEOUT_MS,
+          () => {
+            rpcTimedOut = true;
+            return { data: null, error: null };
+          }
+        );
+        const { data, error } = rpcResult;
+        if (!rpcTimedOut && !error && data && typeof data === 'object') {
           const env = data as WorkspacesEnvelope;
           const localDraft = readLocalOnboardingDraft(userId);
           const merged: WorkspacesEnvelope = {
             ...env,
+            user_id: env.user_id || userId,
             workspaces: Array.isArray(env.workspaces) ? env.workspaces : [],
             pending_invitations: Array.isArray(env.pending_invitations) ? env.pending_invitations : [],
             draft: env.draft || localDraft || null,
           };
           cachedEnvelope = merged;
           cachedAt = Date.now();
+          writeCachedWorkspaceEnvelope(userId, merged);
           return merged;
+        }
+        if (rpcTimedOut) {
+          const persisted = readCachedWorkspaceEnvelope(userId);
+          if (persisted) {
+            cachedEnvelope = persisted;
+            cachedAt = Date.now();
+            return persisted;
+          }
         }
         if (error && !isMissingPhase98Error(error)) {
           console.warn('Workspace fetch notice:', error.message);
@@ -335,9 +408,26 @@ export const fetchMyWorkspaces = async (
       }
     }
 
-    const legacy = await buildLegacyEnvelope(userId);
+    const legacy = await withTimeout(
+      buildLegacyEnvelope(userId),
+      WORKSPACE_RPC_TIMEOUT_MS,
+      () =>
+        readCachedWorkspaceEnvelope(userId) || {
+          user_id: userId,
+          is_super_admin: false,
+          active_store_id: null,
+          active_branch_id: null,
+          profile_role: 'Owner',
+          workspaces: [],
+          draft: readLocalOnboardingDraft(userId),
+          pending_invitations: [],
+        }
+    );
     cachedEnvelope = legacy;
     cachedAt = Date.now();
+    if (legacy.workspaces.length > 0) {
+      writeCachedWorkspaceEnvelope(userId, legacy);
+    }
     return legacy;
   })();
 
