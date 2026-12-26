@@ -548,7 +548,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       }
 
       const track = stream.getVideoTracks()[0];
-      const focusCaps = await optimizeTrackForBarcode(track, 1.5);
+      const focusCaps = await optimizeTrackForBarcode(track, 1.0);
       if (sessionId !== cameraSessionRef.current) return;
       setHasTorch(focusCaps.hasTorch);
       setCameraZoom(focusCaps.zoom);
@@ -603,7 +603,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           if (hasNativeDetector) {
             rawDetectedInFrame = await detectWithNativeBarcodeDetector(videoElement);
           }
-          const shouldRunZxing = !rawDetectedInFrame && (!hasNativeDetector || tickCounter % 4 === 0);
+          const shouldRunZxing = !rawDetectedInFrame && (!hasNativeDetector || tickCounter % 2 === 0);
           if (shouldRunZxing && scanCtx && isLoopRunning) {
             rawDetectedInFrame = decodeVideoSingleStep(
               videoElement,
@@ -627,7 +627,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           // ignore transient frame read errors
         }
 
-        scheduleNextTick(hasNativeDetector ? 90 : 115);
+        scheduleNextTick(hasNativeDetector ? 35 : 50);
       };
 
       loopStopRef.current = stopLoop;
@@ -940,10 +940,10 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           aria-label="Camera and Barcode Input"
           className="shrink-0 lg:col-span-5 lg:h-full lg:min-h-0 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl border-b lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
         >
-          {/* Compact on mobile (h-32 sm:h-40) so Scanned Products + Slide to Billing stay completely visible! */}
+          {/* Compact on mobile (h-40 sm:h-48) so barcodes never get clipped while Scanned Products + Slide to Billing stay visible! */}
           <div
             onClick={handleCameraTapFocus}
-            className="relative bg-slate-950 h-32 sm:h-40 lg:flex-1 lg:min-h-[220px] flex items-center justify-center overflow-hidden cursor-crosshair"
+            className="relative bg-slate-950 h-40 sm:h-48 lg:flex-1 lg:min-h-[220px] flex items-center justify-center overflow-hidden cursor-crosshair"
           >
             <video
               ref={videoRef}

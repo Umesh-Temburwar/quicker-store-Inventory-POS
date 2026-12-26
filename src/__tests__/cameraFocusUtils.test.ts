@@ -39,7 +39,7 @@ describe('cameraFocusUtils', () => {
     expect(clampZoomValue(0.5, { min: 1, max: 4 })).toBe(1);
   });
 
-  it('optimizes active track with continuous focus, exposure, and initial 1.5x zoom', async () => {
+  it('optimizes active track with batched continuous focus/exposure and optional zoom', async () => {
     const appliedCalls: Array<Record<string, unknown>> = [];
     const mockTrack = {
       label: 'camera2 0, facing back',
@@ -64,9 +64,11 @@ describe('cameraFocusUtils', () => {
     expect(caps.supportsSingleShotFocus).toBe(true);
     expect(caps.zoom).toEqual({ min: 1, max: 5, step: 0.1, current: 1.5 });
     expect(appliedCalls).toEqual([
-      { focusMode: 'continuous' },
-      { exposureMode: 'continuous' },
-      { whiteBalanceMode: 'continuous' },
+      {
+        focusMode: 'continuous',
+        exposureMode: 'continuous',
+        whiteBalanceMode: 'continuous',
+      },
       { zoom: 1.5 },
     ]);
   });
