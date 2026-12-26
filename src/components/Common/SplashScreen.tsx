@@ -42,7 +42,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [forceReady, setForceReady] = useState<boolean>(false);
   const [isExiting, setIsExiting] = useState(false);
   const [isUnmounted, setIsUnmounted] = useState<boolean>(false);
-  const finishedRef = useRef(false);
+  const hasCompletedRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
 
   useEffect(() => {
     if (minIntroElapsed) return;
@@ -62,20 +65,31 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     return () => window.clearTimeout(safetyTimer);
   }, []);
 
+  // Only clear exitTimer on true unmount (and in React StrictMode dev remount,
+  // because hasCompletedRef is only flipped inside the timer callback, Mount 2 reschedules cleanly).
   useEffect(() => {
-    if ((!isAppReady && !forceReady) || !minIntroElapsed || finishedRef.current) return;
-    finishedRef.current = true;
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if ((!isAppReady && !forceReady) || !minIntroElapsed || hasCompletedRef.current) return;
+    if (exitTimerRef.current !== null) return;
     markSessionLoaded();
 
     setIsExiting(true);
     const exitDelay = warmStart ? 80 : 120;
-    const exitTimer = window.setTimeout(() => {
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      hasCompletedRef.current = true;
       setIsUnmounted(true);
-      onFinished?.();
+      onFinishedRef.current?.();
     }, exitDelay);
-
-    return () => window.clearTimeout(exitTimer);
-  }, [isAppReady, forceReady, minIntroElapsed, warmStart, onFinished]);
+  }, [isAppReady, forceReady, minIntroElapsed, warmStart]);
 
   if (isUnmounted) return null;
 
