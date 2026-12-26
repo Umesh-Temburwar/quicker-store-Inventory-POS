@@ -90,13 +90,17 @@ export async function setRegistrationSetting(
     try {
       const redirectTag = enabled ? 'dashboard:reg_on' : 'dashboard:reg_off';
       
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ 
-          default_redirect_view: redirectTag,
-          updated_at: new Date().toISOString()
-        })
-        .eq('role', 'Owner');
+      const { data: authData } = await supabase.auth.getUser();
+      const authUid = authData?.user?.id;
+      const { error: updateError } = authUid
+        ? await supabase
+            .from('profiles')
+            .update({
+              default_redirect_view: redirectTag,
+              updated_at: new Date().toISOString(),
+            })
+            .or(`id.eq.${authUid},auth_user_id.eq.${authUid}`)
+        : { error: { message: 'Authentication required' } };
 
       if (updateError) {
         console.warn('Failed to update registration setting in Supabase profiles:', updateError);

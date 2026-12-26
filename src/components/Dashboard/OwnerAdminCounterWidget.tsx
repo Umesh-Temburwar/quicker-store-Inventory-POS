@@ -392,7 +392,7 @@ export const OwnerAdminCounterWidget: React.FC = () => {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-slate-900 dark:text-white text-xs truncate">
-                        Quicker Store
+                        Quiker ERP
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
                         Total

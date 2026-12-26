@@ -1,0 +1,80 @@
+import React, { useMemo } from 'react';
+import { Image as ImageIcon, Layers, Tag, HeartPulse } from 'lucide-react';
+import { useStore } from '../../../context/StoreContext';
+import { SettingSection, SettingRow } from '../SettingsPrimitives';
+import { DataBackupRestore } from '../DataBackupRestore';
+
+interface DataPhotosSectionProps {
+  onOpenPhotoDatabase: () => void;
+  onOpenCategoryPhotos?: () => void;
+  onOpenBrandLogos?: () => void;
+  onOpenImageHealth?: () => void;
+}
+
+export const DataPhotosSection: React.FC<DataPhotosSectionProps> = ({
+  onOpenPhotoDatabase,
+  onOpenCategoryPhotos,
+  onOpenBrandLogos,
+  onOpenImageHealth,
+}) => {
+  const { products } = useStore();
+
+  // Count products missing or with invalid image URLs from existing store state (zero extra queries)
+  const imageIssueCount = useMemo(() => {
+    return products.reduce((count, prod) => {
+      const url = (prod.image_url || '').trim();
+      const hasValidUrl = /^https?:\/\//i.test(url);
+      return hasValidUrl ? count : count + 1;
+    }, 0);
+  }, [products]);
+
+  return (
+    <SettingSection title="DATA & PHOTOS" anchorId="settings-data" indexLabel="Data & Photos">
+      <SettingRow
+        icon={<ImageIcon className="w-5 h-5" />}
+        tone="emerald"
+        title="Product Photo Database"
+        subtitle="Audit & update packshots"
+        onClick={onOpenPhotoDatabase}
+        showChevron
+      />
+
+      {onOpenCategoryPhotos && (
+        <SettingRow
+          icon={<Layers className="w-5 h-5" />}
+          tone="emerald"
+          title="Category Photos & Custom URLs"
+          subtitle="Update category images for E-Commerce & POS"
+          onClick={onOpenCategoryPhotos}
+          showChevron
+        />
+      )}
+
+      {onOpenBrandLogos && (
+        <SettingRow
+          icon={<Tag className="w-5 h-5" />}
+          tone="emerald"
+          title="Brand Master & Logos"
+          subtitle="Manage brand logos, priority order & E-Commerce visibility"
+          onClick={onOpenBrandLogos}
+          showChevron
+        />
+      )}
+
+      {onOpenImageHealth && (
+        <SettingRow
+          icon={<HeartPulse className="w-5 h-5" />}
+          tone={imageIssueCount > 0 ? 'amber' : 'emerald'}
+          title="Product Image Health"
+          subtitle="Fix missing, broken, or non-square product photos"
+          onClick={onOpenImageHealth}
+          badgeCount={imageIssueCount}
+          showChevron
+        />
+      )}
+
+      {/* Backup & Restore (device-level JSON export / import) */}
+      <DataBackupRestore />
+    </SettingSection>
+  );
+};

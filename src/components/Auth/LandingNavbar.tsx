@@ -204,7 +204,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                 e.preventDefault();
                 onLogoClick();
               }}
-              aria-label="Quiker Home"
+              aria-label="Quiker ERP Home"
               className={`min-h-[44px] inline-flex items-center rounded-lg py-1 hover:opacity-85 transition-opacity cursor-pointer shrink-0 ${controlFocusClass}`}
             >
               <Logo variant="full" app={app} size={22} mono={isMonoTheme} />
@@ -214,8 +214,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
               className="inline-block h-5 w-px bg-[var(--nav-border)] mx-2.5 shrink-0"
               aria-hidden="true"
             />
-            <span className="inline min-w-0 truncate text-[13px] font-medium text-[var(--nav-fg-muted)] whitespace-nowrap">
-              Inventory ERP &amp; POS Billing
+            <span className="inline min-w-0 truncate text-[13px] font-bold text-[var(--nav-fg)] whitespace-nowrap">
+              ERP
             </span>
           </div>
 
@@ -351,14 +351,14 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
               closeMobileDrawer(false);
               onLogoClick();
             }}
-            aria-label="Quiker — Inventory ERP & POS Billing Home"
+            aria-label="Quiker ERP Home"
             className={`min-h-[44px] min-w-[44px] inline-flex items-center gap-2 min-w-0 py-1 rounded-lg hover:opacity-85 transition-opacity cursor-pointer ${controlFocusClass}`}
           >
             <Logo variant="full" app={app} size={20} mono={isMonoTheme} className="sm:hidden" />
             <Logo variant="full" app={app} size={22} mono={isMonoTheme} className="hidden sm:block" />
             <span className="hidden md:inline h-4 w-px bg-[var(--nav-border)] shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline text-xs font-medium tracking-tight text-[var(--nav-fg-muted)] truncate">
-              Inventory ERP &amp; POS Billing
+            <span className="hidden md:inline text-xs font-bold tracking-tight text-[var(--nav-fg)] truncate">
+              ERP
             </span>
           </a>
 

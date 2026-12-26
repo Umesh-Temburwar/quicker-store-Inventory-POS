@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   ArrowLeft, 
   Building2, 
@@ -15,16 +15,67 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useAuth } from '../../context/AuthContext';
+import {
+  archiveWorkspaceServer,
+  deleteWorkspacePermanentlyServer,
+  exportBusinessDataSnapshot,
+  fetchWorkspaceSummary,
+  saveStoredLastWorkspace,
+  type WorkspaceDataSummary,
+} from '../../services/workspaceService';
+import { clearCachedActiveStoreProfile } from '../../services/storeProfileService';
+import { clearCategoriesCache } from '../../services/categoryService';
+import { clearBannersCache } from '../../services/bannerService';
+
+const clearTenantLocalStorage = () => {
+  try {
+    [
+      'yd_products',
+      'yd_batches',
+      'yd_sales',
+      'yd_purchases',
+      'yd_damages',
+      'yd_customers',
+      'yd_udhar_transactions',
+      'yd_expenses',
+      'yd_returns',
+      'yd_supplier_returns',
+      'yd_admin_activities',
+    ].forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+};
 
 export const ManageWorkspacePage: React.FC = () => {
   const { setActiveView } = useStore();
-  const { activeWorkspace, activeBranch, openWorkspacesPage } = useWorkspace();
+  const { user } = useAuth();
+  const { activeWorkspace, activeBranch, openWorkspacesPage, refreshWorkspaces, setScreenMode } = useWorkspace();
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmCode, setDeleteConfirmCode] = useState('');
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [summary, setSummary] = useState<WorkspaceDataSummary | null>(null);
+
+  useEffect(() => {
+    if (!activeWorkspace?.store_id) return;
+    let active = true;
+    void fetchWorkspaceSummary(activeWorkspace.store_id).then((res) => {
+      if (active && res) setSummary(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeWorkspace?.store_id]);
 
   if (!activeWorkspace) {
     return (
@@ -43,21 +94,94 @@ export const ManageWorkspacePage: React.FC = () => {
     );
   }
 
-  const handleArchiveWorkspace = () => {
-    // TODO: Implement archive functionality
-    console.log('Archive workspace:', activeWorkspace.store_id);
-    setShowArchiveConfirm(false);
+  const isWorkspaceOwner =
+    Boolean(activeWorkspace.is_primary_owner) ||
+    ['owner', 'store_admin'].includes((activeWorkspace.role || '').toLowerCase());
+
+  const codesMatch =
+    deleteConfirmCode.trim().toUpperCase() === (activeWorkspace.code || '').trim().toUpperCase();
+
+  const handleArchiveWorkspace = async () => {
+    if (isArchiving) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setIsArchiving(true);
+    try {
+      const res = await archiveWorkspaceServer(activeWorkspace.store_id);
+      if (!res.success) {
+        setActionError(res.error || 'Could not archive workspace.');
+        return;
+      }
+      setShowArchiveConfirm(false);
+      clearCachedActiveStoreProfile();
+      clearCategoriesCache();
+      clearBannersCache();
+      clearTenantLocalStorage();
+      if (user?.id) {
+        saveStoredLastWorkspace(user.id, res.nextStoreId ?? null, null);
+      }
+      await refreshWorkspaces(true);
+      if (res.nextStoreId) {
+        window.dispatchEvent(
+          new CustomEvent('quiker_workspace_switched', {
+            detail: { storeId: res.nextStoreId, branchId: null },
+          })
+        );
+        openWorkspacesPage();
+      } else {
+        window.dispatchEvent(
+          new CustomEvent('quiker_workspace_switched', {
+            detail: { storeId: null, branchId: null },
+          })
+        );
+        setScreenMode('onboarding_welcome');
+      }
+    } finally {
+      setIsArchiving(false);
+    }
   };
 
-  const handleDeleteWorkspace = () => {
-    if (deleteConfirmCode !== activeWorkspace.code) {
-      alert('Incorrect workspace code. Please type the exact code to confirm.');
+  const handleDeleteWorkspace = async () => {
+    if (isDeleting) return;
+    if (!codesMatch) {
+      setActionError('Incorrect workspace code. Please type the exact code to confirm.');
       return;
     }
-    // TODO: Implement delete functionality
-    console.log('Delete workspace:', activeWorkspace.store_id);
-    setShowDeleteConfirm(false);
-    setDeleteConfirmCode('');
+    setActionError(null);
+    setActionSuccess(null);
+    setIsDeleting(true);
+    try {
+      const res = await deleteWorkspacePermanentlyServer(
+        activeWorkspace.store_id,
+        deleteConfirmCode.trim()
+      );
+      if (!res.success) {
+        setActionError(res.error || 'Could not permanently delete workspace.');
+        return;
+      }
+      setShowDeleteConfirm(false);
+      setDeleteConfirmCode('');
+      clearCachedActiveStoreProfile();
+      clearCategoriesCache();
+      clearBannersCache();
+      clearTenantLocalStorage();
+      if (user?.id) {
+        saveStoredLastWorkspace(user.id, res.nextStoreId ?? null, res.nextBranchId ?? null);
+      }
+      await refreshWorkspaces(true);
+      window.dispatchEvent(
+        new CustomEvent('quiker_workspace_switched', {
+          detail: { storeId: res.nextStoreId ?? null, branchId: res.nextBranchId ?? null },
+        })
+      );
+      if ((res.remainingWorkspaces ?? 0) > 0) {
+        openWorkspacesPage();
+      } else {
+        setScreenMode('onboarding_welcome');
+      }
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -90,6 +214,21 @@ export const ManageWorkspacePage: React.FC = () => {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        {actionError && (
+          <div role="alert" className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-3 text-sm text-rose-800 dark:text-rose-200 font-medium">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
+            <span className="flex-1">{actionError}</span>
+            <button type="button" onClick={() => setActionError(null)} className="p-1 hover:opacity-70 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        {actionSuccess && (
+          <div role="status" className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-start gap-3 text-sm text-emerald-800 dark:text-emerald-200 font-medium">
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
+            <span className="flex-1">{actionSuccess}</span>
+          </div>
+        )}
         {/* Workspace Overview */}
         <section className="p-6 rounded-2xl bg-[var(--surface-1)] border border-[var(--border)]">
           <div className="flex items-start gap-4 mb-6">
@@ -194,28 +333,30 @@ export const ManageWorkspacePage: React.FC = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
               <Package className="w-5 h-5 text-blue-500 mb-2" />
-              <p className="text-2xl font-bold">-</p>
+              <p className="text-2xl font-bold">{summary ? summary.products.toLocaleString('en-IN') : '-'}</p>
               <p className="text-xs text-[var(--fg-muted)] mt-1">Products</p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
               <ShoppingCart className="w-5 h-5 text-emerald-500 mb-2" />
-              <p className="text-2xl font-bold">-</p>
+              <p className="text-2xl font-bold">{summary ? summary.sales.toLocaleString('en-IN') : '-'}</p>
               <p className="text-xs text-[var(--fg-muted)] mt-1">Sales</p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
               <FileText className="w-5 h-5 text-purple-500 mb-2" />
-              <p className="text-2xl font-bold">-</p>
+              <p className="text-2xl font-bold">{summary ? summary.invoices.toLocaleString('en-IN') : '-'}</p>
               <p className="text-xs text-[var(--fg-muted)] mt-1">Invoices</p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
               <Users className="w-5 h-5 text-amber-500 mb-2" />
-              <p className="text-2xl font-bold">-</p>
+              <p className="text-2xl font-bold">{summary ? summary.workers.toLocaleString('en-IN') : '-'}</p>
               <p className="text-xs text-[var(--fg-muted)] mt-1">Workers</p>
             </div>
           </div>
 
           <p className="text-xs text-[var(--fg-muted)] mt-4">
-            Note: Detailed analytics require database integration
+            {summary
+              ? `Live totals synced from your isolated workspace (${summary.customers} customers, ${summary.branches} branches).`
+              : 'Live totals load once SQL migration 115 is applied.'}
           </p>
         </section>
 
@@ -240,6 +381,10 @@ export const ManageWorkspacePage: React.FC = () => {
               <p className="text-sm text-[var(--fg-muted)] mt-1">View and manage business branches</p>
             </button>
             <button
+              onClick={() => {
+                exportBusinessDataSnapshot(activeWorkspace);
+                setActionSuccess('Workspace configuration exported.');
+              }}
               className="p-4 rounded-xl border border-[var(--border)] hover:border-[var(--brand-primary)] cursor-pointer transition-all text-left group"
             >
               <Download className="w-5 h-5 text-[var(--brand-primary)] mb-2" />
@@ -277,8 +422,12 @@ export const ManageWorkspacePage: React.FC = () => {
                   <p className="text-sm text-rose-700 dark:text-rose-300 mt-1">Hide this workspace while preserving all data</p>
                 </div>
                 <button
-                  onClick={() => setShowArchiveConfirm(true)}
-                  className="px-4 py-2 rounded-lg border-2 border-amber-500 text-amber-700 dark:text-amber-400 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/20 cursor-pointer transition-colors"
+                  disabled={!isWorkspaceOwner}
+                  onClick={() => {
+                    setActionError(null);
+                    setShowArchiveConfirm(true);
+                  }}
+                  className="px-4 py-2 rounded-lg border-2 border-amber-500 text-amber-700 dark:text-amber-400 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   Archive
                 </button>
@@ -292,12 +441,28 @@ export const ManageWorkspacePage: React.FC = () => {
                   <p className="text-sm text-rose-700 dark:text-rose-300 mt-1">Permanently delete this workspace and all data</p>
                 </div>
                 <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="px-4 py-2 rounded-lg border-2 border-rose-600 text-rose-700 dark:text-rose-400 font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/20 cursor-pointer transition-colors"
+                  disabled={!isWorkspaceOwner}
+                  onClick={() => {
+                    setActionError(null);
+                    setDeleteConfirmCode('');
+                    setShowDeleteConfirm(true);
+                  }}
+                  className="px-4 py-2 rounded-lg border-2 border-rose-600 text-rose-700 dark:text-rose-400 font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   Delete
                 </button>
               </div>
+              <p className="text-[11px] text-rose-700/80 dark:text-rose-300/80 mt-2">
+                Want to delete your entire Quiker ERP login account instead?{' '}
+                <button
+                  type="button"
+                  onClick={() => setActiveView('settings')}
+                  className="underline font-semibold cursor-pointer"
+                >
+                  Go to Settings → Profile → Delete Account
+                </button>
+                .
+              </p>
             </div>
           </div>
         </section>
@@ -341,16 +506,19 @@ export const ManageWorkspacePage: React.FC = () => {
 
             <div className="flex gap-3">
               <button
+                disabled={isArchiving}
                 onClick={() => setShowArchiveConfirm(false)}
-                className="flex-1 px-4 py-2 rounded-lg border border-[var(--border)] font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
+                className="flex-1 px-4 py-2 rounded-lg border border-[var(--border)] font-semibold hover:bg-[var(--surface-2)] disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
-                onClick={handleArchiveWorkspace}
-                className="flex-1 px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 cursor-pointer"
+                disabled={isArchiving}
+                onClick={() => void handleArchiveWorkspace()}
+                className="flex-1 px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                Archive Workspace
+                {isArchiving && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isArchiving ? 'Archiving...' : 'Archive Workspace'}</span>
               </button>
             </div>
           </div>
@@ -403,22 +571,31 @@ export const ManageWorkspacePage: React.FC = () => {
               />
             </div>
 
+            {actionError && (
+              <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 font-medium">
+                {actionError}
+              </div>
+            )}
+
             <div className="flex gap-3">
               <button
+                disabled={isDeleting}
                 onClick={() => {
                   setShowDeleteConfirm(false);
                   setDeleteConfirmCode('');
+                  setActionError(null);
                 }}
-                className="flex-1 px-4 py-2 rounded-lg border border-[var(--border)] font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
+                className="flex-1 px-4 py-2 rounded-lg border border-[var(--border)] font-semibold hover:bg-[var(--surface-2)] disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
-                onClick={handleDeleteWorkspace}
-                disabled={deleteConfirmCode !== activeWorkspace.code}
-                className="flex-1 px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                onClick={() => void handleDeleteWorkspace()}
+                disabled={!codesMatch || isDeleting}
+                className="flex-1 px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                Delete Permanently
+                {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isDeleting ? 'Deleting...' : 'Delete Permanently'}</span>
               </button>
             </div>
           </div>

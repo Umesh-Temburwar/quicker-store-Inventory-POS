@@ -758,6 +758,10 @@ const AppRoot: React.FC = () => {
   const isNotFoundRoute =
     (rawPathname !== '/' &&
       rawPathname !== '/index.html' &&
+      rawPathname !== '/onboarding/business' &&
+      rawPathname !== '/workspaces' &&
+      rawPathname !== '/confirm-email' &&
+      rawPathname !== '/reset-password' &&
       !rawPathname.startsWith('/brand/preview') &&
       !rawPathname.startsWith('/brand/loader') &&
       !legalDocRoute) ||

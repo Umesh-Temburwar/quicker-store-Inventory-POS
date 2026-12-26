@@ -2,16 +2,20 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Archive,
+  Building2,
   CheckCircle2,
   Copy,
   Download,
   GitBranch,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Save,
+  Settings,
   UserPlus,
 } from 'lucide-react';
 import { SettingSection } from './SettingsPrimitives';
+import { useStore } from '../../context/StoreContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
   BUSINESS_MODULES,
@@ -31,6 +35,7 @@ import {
 } from '../../services/workspaceService';
 
 export const BusinessSettingsSection: React.FC = () => {
+  const { setActiveView } = useStore();
   const { activeWorkspace, workspaces, refreshWorkspaces, openWorkspacesPage, openOnboardingWizard } =
     useWorkspace();
 
@@ -208,8 +213,8 @@ export const BusinessSettingsSection: React.FC = () => {
   return (
     <SettingSection
       anchorId="settings-business-workspace"
-      indexLabel="Multi-Business"
-      title="Multi-Business & Workspace"
+      indexLabel="Business & Workspace"
+      title="Business & Workspace"
     >
       <div className="p-4 space-y-5">
         {status && (
@@ -229,6 +234,53 @@ export const BusinessSettingsSection: React.FC = () => {
             <span>{status.message}</span>
           </div>
         )}
+
+        {/* Manage Business / Manage Branches / Manage Workspace (available even for 1-business owners) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveView('manage-business')}
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#0B1210] hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 text-left transition cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Settings className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">Manage Business</p>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">Profile, tax &amp; branding</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('manage-branches')}
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#0B1210] hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 text-left transition cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Building2 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">Manage Branches</p>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">
+                {activeWorkspace.branches.length} branch{activeWorkspace.branches.length === 1 ? '' : 'es'}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('manage-workspace')}
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#0B1210] hover:border-rose-400 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 text-left transition cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <MoreHorizontal className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">Manage</p>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">Export, archive &amp; delete</p>
+            </div>
+          </button>
+        </div>
 
         {/* Quick Multi-Business Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-[#24352F]">

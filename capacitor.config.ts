@@ -4,7 +4,7 @@ const isProdBuild = process.env.NODE_ENV === 'production';
 
 const config: CapacitorConfig = {
   appId: 'com.yogeshwari.dairyinventory',
-  appName: 'Quicker Store',
+  appName: 'Quiker ERP',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -1,16 +1,19 @@
 /**
- * Quicker Store - Cryptographic Security & Anti-Tamper Service
+ * Quiker ERP - Cryptographic Security & Anti-Tamper Service
  *
- * Strictly scoped per authenticated user account so new shop owners start with
- * a clean security slate (creating their own Master Passcode on first login)
- * rather than inheriting another account's local/cloud passcode.
+ * Strictly scoped per authenticated user account AND per device:
+ *   - The Master Passcode hash belongs to the user's account.
+ *   - Master Password Lock ON/OFF & Unlock Method are strictly PER-DEVICE
+ *     (stored locally + synced to `public.user_device_security_settings`),
+ *     so toggling lock ON/OFF on one device never toggles other devices.
  */
 
 import { supabase } from './supabase';
+import { isValidUuid } from './sanitize';
 import {
   fetchOwnerCloudConfig,
   updateOwnerConfigCachePartial,
-  invalidateOwnerConfigCache
+  invalidateOwnerConfigCache,
 } from './ownerConfigCache';
 
 const SALT = 'YDO_MASTER_PASSCODE_SALT_v1_2026';
@@ -20,6 +23,7 @@ const LEGACY_MASTER_HASH = '4b73c8ea67ccf828b42b2eed3ab6ac8fab85e62667607c1a572c
 const LEGACY_EMAILS = new Set(['yogeshwaridairy9896@gmail.com', 'nilusakhare2003@gmail.com']);
 
 const SECURITY_SETTINGS_EVENT = 'ydo_security_settings_changed';
+const STORAGE_DEVICE_ID = 'quiker_device_id_v1';
 const STORAGE_SESSION_TOKEN = 'ydo_sec_session_token_v1';
 const STORAGE_FAILED_ATTEMPTS = 'ydo_sec_failed_attempts';
 const STORAGE_LOCKOUT_UNTIL = 'ydo_sec_lockout_until';
@@ -33,19 +37,11 @@ export type MasterUnlockMethod = 'both' | 'password' | 'fingerprint';
 
 let activeUserId: string | null = null;
 let activeUserEmail: string | null = null;
+let cachedDeviceId: string | null = null;
 
 function isLegacyAccount(email?: string | null): boolean {
   const clean = (email || activeUserEmail || '').trim().toLowerCase();
   return Boolean(clean && LEGACY_EMAILS.has(clean));
-}
-
-function getScopeKey(): string {
-  const raw = (activeUserId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '');
-  return raw || 'anon';
-}
-
-function scopedKey(suffix: string): string {
-  return `ydo_sec_v2_${getScopeKey()}_${suffix}`;
 }
 
 function safeGetLocal(key: string): string | null {
@@ -72,6 +68,81 @@ function safeRemoveLocal(key: string): void {
   } catch {}
 }
 
+/**
+ * Returns a persistent, unique identifier for THIS browser/app installation.
+ * Used to isolate Master Password Lock ON/OFF & Unlock Method per device.
+ */
+export function getOrCreateDeviceId(): string {
+  if (cachedDeviceId) return cachedDeviceId;
+  const existing = safeGetLocal(STORAGE_DEVICE_ID);
+  if (existing && /^[a-zA-Z0-9._-]{8,120}$/.test(existing)) {
+    cachedDeviceId = existing;
+    return existing;
+  }
+
+  let nextId = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      nextId = `dev_${crypto.randomUUID()}`;
+    } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      nextId = `dev_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+    } else {
+      nextId = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    }
+  } catch {
+    nextId = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  cachedDeviceId = nextId.slice(0, 120);
+  safeSetLocal(STORAGE_DEVICE_ID, cachedDeviceId);
+  return cachedDeviceId;
+}
+
+/**
+ * Returns a concise human-readable label for the current device/browser.
+ */
+export function getCurrentDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'This Device';
+  const ua = navigator.userAgent || '';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Chrome\//i.test(ua) && !/Chromium/i.test(ua)
+    ? 'Chrome'
+    : /Firefox\//i.test(ua)
+    ? 'Firefox'
+    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+    ? 'Safari'
+    : 'Browser';
+  const os = /Android/i.test(ua)
+    ? 'Android'
+    : /iPhone|iPad|iPod/i.test(ua)
+    ? 'iOS'
+    : /Windows/i.test(ua)
+    ? 'Windows'
+    : /Mac OS X/i.test(ua)
+    ? 'macOS'
+    : /Linux/i.test(ua)
+    ? 'Linux'
+    : 'Device';
+  return `${browser} • ${os}`;
+}
+
+function getScopeKey(): string {
+  const raw = (activeUserId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '');
+  return raw || 'anon';
+}
+
+function scopedKey(suffix: string): string {
+  return `ydo_sec_v2_${getScopeKey()}_${suffix}`;
+}
+
+function deviceScopedKey(suffix: string): string {
+  const dev = getOrCreateDeviceId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return `ydo_sec_v3_${getScopeKey()}_${dev}_${suffix}`;
+}
+
 export function setSecurityAccountContext(userId: string | null, email?: string | null): void {
   const nextId = userId ? userId.trim() : null;
   const nextEmail = email ? email.trim().toLowerCase() : null;
@@ -81,7 +152,6 @@ export function setSecurityAccountContext(userId: string | null, email?: string 
 
   if (changed) {
     invalidateOwnerConfigCache();
-    // Migrate legacy single-device hash ONLY for the original legacy Yogeshwari accounts
     if (isLegacyAccount(nextEmail) && !safeGetLocal(scopedKey('hash'))) {
       const legacyHash = safeGetLocal('ydo_sec_master_hash_v1');
       if (isValidSha256Hex(legacyHash)) {
@@ -119,52 +189,59 @@ export function hasConfiguredMasterPasscode(): boolean {
   return isValidSha256Hex(safeGetLocal(scopedKey('hash')));
 }
 
+/**
+ * Per-device Master Password Lock toggle.
+ * Defaults to OFF on every new device until explicitly enabled on that device.
+ */
 export function isMasterLockEnabled(): boolean {
-  // A new shop cannot lock the counter until a master password actually exists.
   if (!hasConfiguredMasterPasscode()) return false;
-  const stored = safeGetLocal(scopedKey('lock_enabled'));
-  if (stored === 'false') return false;
-  if (stored === 'true') return true;
-  if (isLegacyAccount()) {
-    const legacy = safeGetLocal('ydo_sec_master_lock_enabled_v1');
-    if (legacy === 'false') return false;
-    return true;
+  const deviceStored = safeGetLocal(deviceScopedKey('lock_enabled'));
+  if (deviceStored === 'false') return false;
+  if (deviceStored === 'true') return true;
+  // Migrate prior local setting on this SAME browser only if user had explicitly saved it here
+  const prevLocal = safeGetLocal(scopedKey('lock_enabled'));
+  if (prevLocal === 'true' || prevLocal === 'false') {
+    safeSetLocal(deviceScopedKey('lock_enabled'), prevLocal);
+    return prevLocal === 'true';
   }
   return false;
 }
 
 export function setMasterLockEnabled(enabled: boolean): void {
   if (enabled && !hasConfiguredMasterPasscode()) return;
-  safeSetLocal(scopedKey('lock_enabled'), enabled ? 'true' : 'false');
+  const val = enabled ? 'true' : 'false';
+  safeSetLocal(deviceScopedKey('lock_enabled'), val);
+  // Keep legacy key mirrored on this device only to avoid local stale reads
+  safeSetLocal(scopedKey('lock_enabled'), val);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_EVENT));
   }
   if (supabase && activeUserId) {
-    void persistSecurityPrefsToCloud({ lockEnabled: enabled });
+    void persistDeviceSecurityPrefsToCloud({ lockEnabled: enabled });
   }
 }
 
 export function getMasterUnlockMethod(): MasterUnlockMethod {
-  const stored = safeGetLocal(scopedKey('unlock_method'));
-  if (stored === 'password' || stored === 'fingerprint' || stored === 'both') {
-    return stored;
+  const deviceStored = safeGetLocal(deviceScopedKey('unlock_method'));
+  if (deviceStored === 'password' || deviceStored === 'fingerprint' || deviceStored === 'both') {
+    return deviceStored;
   }
-  if (isLegacyAccount()) {
-    const legacy = safeGetLocal('ydo_sec_unlock_method_v1');
-    if (legacy === 'password' || legacy === 'fingerprint' || legacy === 'both') {
-      return legacy;
-    }
+  const prevLocal = safeGetLocal(scopedKey('unlock_method'));
+  if (prevLocal === 'password' || prevLocal === 'fingerprint' || prevLocal === 'both') {
+    safeSetLocal(deviceScopedKey('unlock_method'), prevLocal);
+    return prevLocal;
   }
   return 'both';
 }
 
 export function setMasterUnlockMethod(method: MasterUnlockMethod): void {
+  safeSetLocal(deviceScopedKey('unlock_method'), method);
   safeSetLocal(scopedKey('unlock_method'), method);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_EVENT));
   }
   if (supabase && activeUserId) {
-    void persistSecurityPrefsToCloud({ unlockMethod: method });
+    void persistDeviceSecurityPrefsToCloud({ unlockMethod: method });
   }
 }
 
@@ -172,7 +249,7 @@ export function subscribeToSecuritySettings(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   const handleCustom = () => listener();
   const handleStorage = (e: StorageEvent) => {
-    if (e.key && e.key.startsWith('ydo_sec_')) {
+    if (e.key && (e.key.startsWith('ydo_sec_') || e.key === STORAGE_DEVICE_ID)) {
       listener();
     }
   };
@@ -190,7 +267,7 @@ function isValidSha256Hex(value: unknown): value is string {
 
 /**
  * Returns true if the currently signed-in account has never configured a Master Passcode yet
- * (so we show a clean "Create Your Master Passcode" setup screen instead of asking for a legacy PIN).
+ * and has Master Lock enabled on this device.
  */
 export function needsMasterPasscodeSetup(): boolean {
   if (!activeUserId) return false;
@@ -216,6 +293,42 @@ export function getActiveMasterHash(): string {
   return '';
 }
 
+/**
+ * Persists ONLY this device's lock ON/OFF and unlock method to
+ * `public.user_device_security_settings` — NEVER touches other devices!
+ */
+async function persistDeviceSecurityPrefsToCloud(opts: {
+  lockEnabled?: boolean;
+  unlockMethod?: MasterUnlockMethod;
+}): Promise<boolean> {
+  if (!supabase || !activeUserId) return false;
+  const deviceId = getOrCreateDeviceId();
+  const deviceLabel = getCurrentDeviceLabel();
+
+  try {
+    const { error: rpcErr } = await supabase.rpc('fn_save_my_device_security', {
+      p_device_id: deviceId,
+      p_lock_enabled: opts.lockEnabled ?? null,
+      p_unlock_method: opts.unlockMethod ?? null,
+      p_device_label: deviceLabel,
+    });
+    if (!rpcErr) {
+      updateOwnerConfigCachePartial({
+        ...(opts.lockEnabled !== undefined ? { master_lock_enabled: opts.lockEnabled } : {}),
+        ...(opts.unlockMethod !== undefined ? { master_unlock_method: opts.unlockMethod } : {}),
+        device_setting_exists: true,
+        device_id: deviceId,
+      });
+      return true;
+    }
+    // Pre-Phase 115 DB: keep setting strictly local on this device so we do NOT
+    // accidentally overwrite other devices' global profiles.master_lock_enabled!
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 async function persistSecurityPrefsToCloud(opts: {
   hash?: string;
   length?: number;
@@ -223,25 +336,43 @@ async function persistSecurityPrefsToCloud(opts: {
   unlockMethod?: MasterUnlockMethod;
 }): Promise<boolean> {
   if (!supabase || !activeUserId) return false;
+  const deviceId = getOrCreateDeviceId();
+  const deviceLabel = getCurrentDeviceLabel();
+
   try {
-    const { error: rpcErr } = await supabase.rpc('fn_save_my_master_passcode', {
+    let { error: rpcErr } = await supabase.rpc('fn_save_my_master_passcode', {
       p_hash: opts.hash ?? null,
       p_length: opts.length ?? null,
       p_lock_enabled: opts.lockEnabled ?? null,
       p_unlock_method: opts.unlockMethod ?? null,
+      p_device_id: deviceId,
+      p_device_label: deviceLabel,
     });
+
+    // Pre-Phase 115 fallback when changing only the hash (never overwrite global lock_enabled)
+    if (rpcErr && /could not find the function|p_device_id/i.test(rpcErr.message || '') && opts.hash) {
+      const legacyRpc = await supabase.rpc('fn_save_my_master_passcode', {
+        p_hash: opts.hash,
+        p_length: opts.length ?? null,
+        p_lock_enabled: null,
+        p_unlock_method: null,
+      });
+      rpcErr = legacyRpc.error;
+    }
+
     if (!rpcErr) {
       updateOwnerConfigCachePartial({
         ...(opts.hash ? { master_passcode_hash: opts.hash, has_configured_passcode: true } : {}),
         ...(opts.length !== undefined ? { master_passcode_length: opts.length } : {}),
         ...(opts.lockEnabled !== undefined ? { master_lock_enabled: opts.lockEnabled } : {}),
         ...(opts.unlockMethod !== undefined ? { master_unlock_method: opts.unlockMethod } : {}),
+        device_id: deviceId,
       });
       return true;
     }
 
-    // Fallback for pre-Phase 89 DB: update ONLY caller's own profile row
-    if (opts.hash) {
+    // Strict fallback for pre-Phase 89 DB: update ONLY caller's own profile hash
+    if (opts.hash && isValidUuid(activeUserId)) {
       const { error: updErr } = await supabase
         .from('profiles')
         .update({
@@ -264,13 +395,16 @@ async function persistSecurityPrefsToCloud(opts: {
 }
 
 /**
- * Syncs custom master passcode & security prefs from the current user's cloud profile.
+ * Syncs custom master passcode hash from the current user's profile AND
+ * lock ON/OFF + unlock method strictly for THIS device_id.
  */
 export async function syncMasterPasscodeHashFromCloud(forceRefresh = false): Promise<string> {
   if (!supabase || !activeUserId) return getActiveMasterHash();
 
+  const deviceId = getOrCreateDeviceId();
+
   try {
-    const config = await fetchOwnerCloudConfig(forceRefresh);
+    const config = await fetchOwnerCloudConfig(forceRefresh, deviceId);
 
     if (config) {
       if (isValidSha256Hex(config.master_passcode_hash)) {
@@ -281,17 +415,26 @@ export async function syncMasterPasscodeHashFromCloud(forceRefresh = false): Pro
       if (typeof config.master_passcode_length === 'number' && config.master_passcode_length > 0) {
         safeSetLocal(scopedKey('length'), String(config.master_passcode_length));
       }
-      if (typeof config.master_lock_enabled === 'boolean' || config.has_configured_passcode === false) {
-        const hasHash = isValidSha256Hex(config.master_passcode_hash);
-        const allowLock = hasHash || isLegacyAccount();
-        const enabled = allowLock && config.master_lock_enabled === true;
+
+      const hasHash = isValidSha256Hex(config.master_passcode_hash) || isLegacyAccount();
+      if (!hasHash || config.has_configured_passcode === false) {
+        safeSetLocal(deviceScopedKey('lock_enabled'), 'false');
+        safeSetLocal(scopedKey('lock_enabled'), 'false');
+      } else if (config.device_setting_exists === true && typeof config.master_lock_enabled === 'boolean') {
+        const enabled = config.master_lock_enabled;
+        safeSetLocal(deviceScopedKey('lock_enabled'), enabled ? 'true' : 'false');
         safeSetLocal(scopedKey('lock_enabled'), enabled ? 'true' : 'false');
       }
+      // NOTE: When device_setting_exists is false/undefined (pre-Phase 115 or brand new device),
+      // we intentionally keep THIS device's own local setting instead of copying another device's flag!
+
       if (
-        config.master_unlock_method === 'both' ||
-        config.master_unlock_method === 'password' ||
-        config.master_unlock_method === 'fingerprint'
+        config.device_setting_exists === true &&
+        (config.master_unlock_method === 'both' ||
+          config.master_unlock_method === 'password' ||
+          config.master_unlock_method === 'fingerprint')
       ) {
+        safeSetLocal(deviceScopedKey('unlock_method'), config.master_unlock_method);
         safeSetLocal(scopedKey('unlock_method'), config.master_unlock_method);
       }
 
@@ -358,7 +501,6 @@ export async function computeSha256Hex(text: string): Promise<string> {
 
 /**
  * Computes the salted SHA-256 hex digest for a numeric 4-16 digit Master Passcode PIN.
- * Used both for self-setup and when a Shop Owner generates a Worker's Master PIN.
  */
 export async function hashMasterPasscodePin(pin: string): Promise<string | null> {
   const clean = pin.trim();
@@ -371,6 +513,7 @@ export async function hashMasterPasscodePin(pin: string): Promise<string | null>
 
 /**
  * First-time Master Passcode creation for newly registered accounts.
+ * Turns lock ON for THIS device only.
  */
 export async function setupInitialMasterPasscode(
   newPin: string,
@@ -396,6 +539,7 @@ export async function setupInitialMasterPasscode(
 
   safeSetLocal(scopedKey('hash'), newHash);
   safeSetLocal(scopedKey('length'), String(cleanNew.length));
+  safeSetLocal(deviceScopedKey('lock_enabled'), 'true');
   safeSetLocal(scopedKey('lock_enabled'), 'true');
   safeRemoveLocal(scopedKey('setup_skipped'));
 
@@ -420,13 +564,14 @@ export async function setupInitialMasterPasscode(
 
 export async function skipInitialMasterPasscodeSetup(): Promise<void> {
   safeSetLocal(scopedKey('setup_skipped'), 'true');
+  safeSetLocal(deviceScopedKey('lock_enabled'), 'false');
   safeSetLocal(scopedKey('lock_enabled'), 'false');
   clearFailedAttempts();
   const token = await generateSessionToken();
   try {
     sessionStorage.setItem(STORAGE_SESSION_TOKEN, token);
   } catch {}
-  await persistSecurityPrefsToCloud({ lockEnabled: false });
+  await persistDeviceSecurityPrefsToCloud({ lockEnabled: false });
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_EVENT));
   }
@@ -617,10 +762,15 @@ export async function changeMasterPasscode(
     sessionStorage.setItem(STORAGE_SESSION_TOKEN, token);
   } catch {}
 
+  // Update shared passcode hash ONLY (does NOT change lock ON/OFF on other devices)
   const cloudSynced = await persistSecurityPrefsToCloud({
     hash: newHash,
     length: cleanNew.length,
   });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_EVENT));
+  }
 
   if (supabase && actor?.email) {
     try {
@@ -656,7 +806,6 @@ export async function isSessionSecurityValid(): Promise<boolean> {
       return signature === expectedSig;
     }
 
-    // Backwards-compatible legacy 2-part token check (for legacy accounts only)
     if (!isLegacyAccount()) return false;
     const [timestampStr, signature] = parts;
     const expectedSig = await computeSha256Hex(SALT + timestampStr + 'UNLOCKED');

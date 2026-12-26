@@ -270,7 +270,7 @@ export const ProfitReport: React.FC = () => {
   const getPLReportPayload = () => {
     return {
       title: 'Dairy Profit & Loss Statement & Sales Intelligence Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: periodLabels[timeFilter] || 'Period Financial Statement',
       language,
       kpis: [
@@ -321,7 +321,7 @@ export const ProfitReport: React.FC = () => {
           }
         }
       ],
-      notes: 'Quicker Store official financial audit statement. Valid for accounting and taxation.'
+      notes: 'Quiker ERP official financial audit statement. Valid for accounting and taxation.'
     };
   };
 

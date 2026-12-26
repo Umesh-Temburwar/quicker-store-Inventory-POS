@@ -34,6 +34,7 @@ router.post(
 router.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema), authController.forgotPassword);
 router.get('/me', authMiddleware, authController.getMe);
 router.post('/logout', authMiddleware, authController.logout);
+router.delete('/account', authMiddleware, authController.deleteMyAccount);
 
 export default router;
 

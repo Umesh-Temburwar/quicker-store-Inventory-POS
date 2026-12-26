@@ -3,6 +3,7 @@ import {
   isInvalidRefreshTokenError,
   clearStaleSupabaseAuthSession
 } from './supabase';
+import { isValidUuid, isSafeHttpUrl } from './sanitize';
 import {
   PRODUCT_IMAGES_BUCKET,
   formatFileSize,
@@ -11,7 +12,7 @@ import {
 
 /** Strict 20 KB hard upload cap (20,480 bytes) regardless of original image size */
 export const MAX_AVATAR_UPLOAD_BYTES = 20 * 1024;
-const AVATAR_STORAGE_KEY = 'ydo_profile_avatars_v1';
+const AVATAR_STORAGE_KEY = 'ydo_profile_avatars_v2';
 const AVATAR_DIMENSIONS = [512, 384, 320, 256, 192, 160, 128, 96, 64] as const;
 
 export interface CompressedProfilePhoto {
@@ -59,40 +60,56 @@ const writeAvatarCache = (map: AvatarCacheMap): void => {
   }
 };
 
-export const normalizeAvatarKey = (email?: string | null, role?: string | null): string => {
+export const normalizeAvatarKey = (
+  email?: string | null,
+  _role?: string | null,
+  userId?: string | null
+): string => {
+  const cleanId = (userId || '').trim();
+  if (cleanId) return `uid:${cleanId}`;
   const cleanEmail = (email || '').trim().toLowerCase();
-  if (cleanEmail) return cleanEmail;
-  return role === 'Admin' ? 'role:admin' : 'role:owner';
+  if (cleanEmail) return `email:${cleanEmail}`;
+  return '';
 };
 
-export const getCachedProfileAvatar = (email?: string | null, role?: string | null): string | null => {
+export const getCachedProfileAvatar = (
+  email?: string | null,
+  _role?: string | null,
+  userId?: string | null
+): string | null => {
   const cache = readAvatarCache();
-  const key = normalizeAvatarKey(email, role);
-  if (cache[key]) return cache[key];
-  const roleKey = role === 'Admin' ? 'role:admin' : 'role:owner';
-  return cache[roleKey] || null;
+  const uidKey = userId?.trim() ? `uid:${userId.trim()}` : '';
+  if (uidKey && cache[uidKey]) return cache[uidKey];
+  const emailKey = email?.trim() ? `email:${email.trim().toLowerCase()}` : '';
+  if (emailKey && cache[emailKey]) return cache[emailKey];
+  return null;
 };
 
-export const getCachedOwnerAvatar = (): string | null => {
-  const cache = readAvatarCache();
-  return cache['role:owner'] || null;
+export const getCachedOwnerAvatar = (
+  userId?: string | null,
+  email?: string | null
+): string | null => {
+  return getCachedProfileAvatar(email, 'Owner', userId);
 };
 
 export const setCachedProfileAvatar = (
   url: string | null,
   email?: string | null,
-  role?: string | null
+  _role?: string | null,
+  userId?: string | null
 ): void => {
   const cache = readAvatarCache();
-  const key = normalizeAvatarKey(email, role);
-  const roleKey = role === 'Admin' ? 'role:admin' : 'role:owner';
+  const uidKey = userId?.trim() ? `uid:${userId.trim()}` : '';
+  const emailKey = email?.trim() ? `email:${email.trim().toLowerCase()}` : '';
+
+  if (!uidKey && !emailKey) return;
 
   if (url) {
-    cache[key] = url;
-    cache[roleKey] = url;
+    if (uidKey) cache[uidKey] = url;
+    if (emailKey) cache[emailKey] = url;
   } else {
-    delete cache[key];
-    delete cache[roleKey];
+    if (uidKey) delete cache[uidKey];
+    if (emailKey) delete cache[emailKey];
   }
   writeAvatarCache(cache);
 };
@@ -372,11 +389,12 @@ export const uploadUserProfilePhoto = async (params: {
       if (sessionError && isInvalidRefreshTokenError(sessionError)) {
         await clearStaleSupabaseAuthSession();
       } else if (sessionData.session) {
-        const safeKey = normalizeAvatarKey(params.userEmail, params.userRole)
+        const sessionUid = sessionData.session.user?.id || params.userId || '';
+        const safeKey = (sessionUid || normalizeAvatarKey(params.userEmail, params.userRole, params.userId) || 'user')
           .replace(/[^a-zA-Z0-9_-]/g, '_')
           .slice(0, 48);
         const hash = await computeShortHash(compressed.blob);
-        const storagePath = `avatars/${safeKey}_${hash}.${compressed.extension}`;
+        const storagePath = `avatars/u_${safeKey}_${hash}.${compressed.extension}`;
 
         const { error: uploadError } = await supabase.storage
           .from(PRODUCT_IMAGES_BUCKET)
@@ -406,7 +424,7 @@ export const uploadUserProfilePhoto = async (params: {
     finalUrl = await blobToDataUrl(compressed.blob);
   }
 
-  // Persist URL to Supabase Auth user_metadata & public.profiles (so ALL devices sync immediately)
+  // Persist URL to Supabase Auth user_metadata & ONLY caller's own public.profiles row
   const syncRes = await persistProfileAvatarUrl({
     avatarUrl: finalUrl,
     userEmail: params.userEmail,
@@ -414,7 +432,7 @@ export const uploadUserProfilePhoto = async (params: {
     userId: params.userId
   });
 
-  setCachedProfileAvatar(finalUrl, params.userEmail, params.userRole);
+  setCachedProfileAvatar(finalUrl, params.userEmail, params.userRole, params.userId);
 
   return {
     avatarUrl: finalUrl,
@@ -438,10 +456,14 @@ export const persistProfileAvatarUrl = async (params: {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const sessionUser = sessionData.session?.user;
-    const isHttpOrNull = !params.avatarUrl || /^https?:\/\//i.test(params.avatarUrl);
+    if (!sessionUser?.id || !isValidUuid(sessionUser.id)) {
+      return { profileUpdated: false, authMetaUpdated: false };
+    }
 
-    // 1. Save in Supabase Auth user_metadata (works across devices even before Phase 75 SQL)
-    if (sessionUser && isHttpOrNull) {
+    const isHttpOrNull = params.avatarUrl === null || isSafeHttpUrl(params.avatarUrl);
+
+    // 1. Save in Supabase Auth user_metadata (strictly isolated to the signed-in auth user)
+    if (isHttpOrNull) {
       const { error: metaErr } = await supabase.auth.updateUser({
         data: { avatar_url: params.avatarUrl }
       });
@@ -450,44 +472,40 @@ export const persistProfileAvatarUrl = async (params: {
       }
     }
 
-    // 2. Save in public.profiles.avatar_url (case-insensitive email / auth_user_id / Owner role fallback)
-    const cleanEmail = (params.userEmail || sessionUser?.email || '').trim().toLowerCase();
-    const nowIso = new Date().toISOString();
-
-    if (cleanEmail) {
-      const { data: updatedRows, error: updErr } = await supabase
-        .from('profiles')
-        .update({ avatar_url: params.avatarUrl, updated_at: nowIso })
-        .ilike('email', cleanEmail)
-        .select('id');
-
-      if (!updErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
+    // 2. Save in public.profiles strictly via auth.uid()-scoped RPC (Phase 115).
+    // NEVER updates by `.eq('role', 'Owner')` or unverified email!
+    try {
+      const { error: rpcErr } = await supabase.rpc('fn_update_my_profile', {
+        p_avatar_url: params.avatarUrl && isSafeHttpUrl(params.avatarUrl) ? params.avatarUrl : null,
+        p_clear_avatar: params.avatarUrl === null,
+      });
+      if (!rpcErr) {
         profileUpdated = true;
       }
+    } catch {
+      // Pre-Phase 115 fallback below
     }
 
-    if (!profileUpdated && (params.userId || sessionUser?.id)) {
-      const targetUid = params.userId || sessionUser?.id;
-      const { data: updatedById, error: idErr } = await supabase
+    if (!profileUpdated && isHttpOrNull) {
+      const nowIso = new Date().toISOString();
+      const { data: updatedByAuth, error: authErr } = await supabase
         .from('profiles')
         .update({ avatar_url: params.avatarUrl, updated_at: nowIso })
-        .eq('auth_user_id', targetUid)
+        .eq('auth_user_id', sessionUser.id)
         .select('id');
 
-      if (!idErr && Array.isArray(updatedById) && updatedById.length > 0) {
+      if (!authErr && Array.isArray(updatedByAuth) && updatedByAuth.length > 0) {
         profileUpdated = true;
-      }
-    }
+      } else {
+        const { data: updatedById, error: idErr } = await supabase
+          .from('profiles')
+          .update({ avatar_url: params.avatarUrl, updated_at: nowIso })
+          .eq('id', sessionUser.id)
+          .select('id');
 
-    if (!profileUpdated && params.userRole === 'Owner') {
-      const { data: updatedOwner, error: ownerErr } = await supabase
-        .from('profiles')
-        .update({ avatar_url: params.avatarUrl, updated_at: nowIso })
-        .eq('role', 'Owner')
-        .select('id');
-
-      if (!ownerErr && Array.isArray(updatedOwner) && updatedOwner.length > 0) {
-        profileUpdated = true;
+        if (!idErr && Array.isArray(updatedById) && updatedById.length > 0) {
+          profileUpdated = true;
+        }
       }
     }
   } catch {
@@ -497,102 +515,91 @@ export const persistProfileAvatarUrl = async (params: {
   return { profileUpdated, authMetaUpdated };
 };
 
-export const syncProfileAvatarsFromCloud = async (): Promise<{
+export const syncProfileAvatarsFromCloud = async (
+  expectedUserId?: string | null
+): Promise<{
   byEmail: Record<string, string>;
   ownerAvatar: string | null;
   authUserAvatar: string | null;
   authUserEmail: string | null;
+  authUserId: string | null;
 }> => {
   const byEmail: Record<string, string> = {};
-  let ownerAvatar: string | null = null;
   let authUserAvatar: string | null = null;
   let authUserEmail: string | null = null;
+  let authUserId: string | null = null;
 
   if (!supabase) {
     return {
       byEmail,
-      ownerAvatar: getCachedOwnerAvatar(),
+      ownerAvatar: null,
       authUserAvatar: null,
-      authUserEmail: null
+      authUserEmail: null,
+      authUserId: null,
     };
   }
 
   const cache = readAvatarCache();
   let changed = false;
 
-  // 1. Fetch fresh Supabase Auth user metadata directly from server (avoids stale JWT cache across devices)
+  // 1. Fetch fresh Supabase Auth user metadata strictly for the currently authenticated user
   try {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData.session) {
-      const { data: userData } = await supabase.auth.getUser();
-      const freshUser = userData?.user;
-      if (freshUser) {
-        const email = (freshUser.email || '').trim().toLowerCase();
-        authUserEmail = email || null;
-        const metaUrl =
-          typeof freshUser.user_metadata?.avatar_url === 'string'
-            ? freshUser.user_metadata.avatar_url.trim()
-            : '';
-        if (metaUrl) {
-          authUserAvatar = metaUrl;
-          if (email) {
-            byEmail[email] = metaUrl;
-            if (cache[email] !== metaUrl) {
-              cache[email] = metaUrl;
-              changed = true;
-            }
-          }
-          const isAdminEmail = email === 'nilusakhare2003@gmail.com' || email.includes('nilu');
-          if (!isAdminEmail) {
-            ownerAvatar = metaUrl;
-            if (cache['role:owner'] !== metaUrl) {
-              cache['role:owner'] = metaUrl;
-              changed = true;
-            }
-          } else if (cache['role:admin'] !== metaUrl) {
-            cache['role:admin'] = metaUrl;
-            changed = true;
-          }
-        }
-      }
+    if (!sessionData.session) {
+      return { byEmail, ownerAvatar: null, authUserAvatar: null, authUserEmail: null, authUserId: null };
     }
-  } catch {
-    // Non-blocking auth metadata fetch
-  }
 
-  // 2. Query public.profiles.avatar_url (source of truth across ALL devices when Phase 75 SQL is applied)
-  try {
-    const { data, error } = await supabase
+    const { data: userData } = await supabase.auth.getUser();
+    const freshUser = userData?.user;
+    if (!freshUser?.id || !isValidUuid(freshUser.id)) {
+      return { byEmail, ownerAvatar: null, authUserAvatar: null, authUserEmail: null, authUserId: null };
+    }
+
+    // Abort if session changed mid-flight
+    if (expectedUserId && freshUser.id !== expectedUserId) {
+      return { byEmail, ownerAvatar: null, authUserAvatar: null, authUserEmail: null, authUserId: null };
+    }
+
+    authUserId = freshUser.id;
+    const email = (freshUser.email || '').trim().toLowerCase();
+    authUserEmail = email || null;
+    const metaUrl =
+      typeof freshUser.user_metadata?.avatar_url === 'string'
+        ? freshUser.user_metadata.avatar_url.trim()
+        : '';
+
+    if (metaUrl && isSafeHttpUrl(metaUrl)) {
+      authUserAvatar = metaUrl;
+      cache[`uid:${freshUser.id}`] = metaUrl;
+      if (email) {
+        byEmail[email] = metaUrl;
+        cache[`email:${email}`] = metaUrl;
+      }
+      changed = true;
+    }
+
+    // 2. Query ONLY the signed-in user's OWN profile row (NEVER reads other users' avatars!)
+    const { data: ownProfile, error } = await supabase
       .from('profiles')
-      .select('email, role, avatar_url');
+      .select('id, email, avatar_url')
+      .or(`id.eq.${freshUser.id},auth_user_id.eq.${freshUser.id}`)
+      .limit(1)
+      .maybeSingle();
 
-    if (!error && Array.isArray(data)) {
-      for (const row of data as Array<{
-        email?: string | null;
-        role?: string | null;
-        avatar_url?: string | null;
-      }>) {
-        const url = (row.avatar_url || '').trim();
-        const email = (row.email || '').trim().toLowerCase();
-        if (url) {
-          if (email) {
-            byEmail[email] = url;
-            if (cache[email] !== url) {
-              cache[email] = url;
-              changed = true;
-            }
-          }
-          if (row.role === 'Owner') {
-            ownerAvatar = url;
-            if (cache['role:owner'] !== url) {
-              cache['role:owner'] = url;
-              changed = true;
-            }
-          } else if (row.role === 'Admin') {
-            if (cache['role:admin'] !== url) {
-              cache['role:admin'] = url;
-              changed = true;
-            }
+    if (!error && ownProfile) {
+      const url = typeof ownProfile.avatar_url === 'string' ? ownProfile.avatar_url.trim() : '';
+      const profEmail = typeof ownProfile.email === 'string' ? ownProfile.email.trim().toLowerCase() : '';
+      if (url && isSafeHttpUrl(url)) {
+        authUserAvatar = url;
+        if (cache[`uid:${freshUser.id}`] !== url) {
+          cache[`uid:${freshUser.id}`] = url;
+          changed = true;
+        }
+        if (profEmail) {
+          byEmail[profEmail] = url;
+          if (cache[`email:${profEmail}`] !== url) {
+            cache[`email:${profEmail}`] = url;
+            changed = true;
           }
         }
       }
@@ -607,8 +614,9 @@ export const syncProfileAvatarsFromCloud = async (): Promise<{
 
   return {
     byEmail,
-    ownerAvatar: ownerAvatar || getCachedOwnerAvatar(),
+    ownerAvatar: authUserAvatar,
     authUserAvatar,
-    authUserEmail
+    authUserEmail,
+    authUserId,
   };
 };

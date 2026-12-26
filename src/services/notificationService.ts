@@ -79,7 +79,7 @@ export const requestNotificationPermission = async (): Promise<NotificationStatu
     if (permission === 'granted') {
       // 1. Immediately send confirmation notification to verify device display
       try {
-        const title = 'Quicker Store Alerts Active';
+        const title = 'Quiker ERP Alerts Active';
         const body = 'Order notifications are enabled! You will be alerted when new orders arrive.';
         const options: NotificationOptions & { vibrate?: number[] } = {
           body,

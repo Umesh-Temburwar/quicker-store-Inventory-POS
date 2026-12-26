@@ -12,12 +12,12 @@ export interface PermissionDisclosureItem {
 }
 
 export const PLAY_STORE_APP_META = {
-  appName: `Quiker — ${PLATFORM_BRANDING.appName}`,
-  storeBrand: 'Quicker Store',
+  appName: 'Quiker ERP',
+  storeBrand: 'Quiker ERP',
   packageId: 'com.yogeshwari.dairyinventory',
   versionName: '1.0.5',
   versionCode: 6,
-  developerName: 'Quiker Retail Systems',
+  developerName: 'Quiker ERP Systems',
   supportEmail: 'yogeshwaridairy9896@gmail.com',
   supportPhone: '+91 88560 87984',
   websiteUrl: 'https://quicker-store.vercel.app',

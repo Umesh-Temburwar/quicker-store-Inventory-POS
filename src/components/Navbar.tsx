@@ -3,6 +3,7 @@ import { Logo } from './brand/Logo';
 import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useRealtimeStatus } from '../hooks/useRealtimeStatus';
 import { useStore } from '../context/StoreContext';
 import { canAccessView, getDefaultAllowedView, getEffectiveUserAccess, getWorkerDisplayRole } from '../lib/permissions';
@@ -15,7 +16,12 @@ import {
   LogOut,
   ChevronDown,
   ShoppingBag,
-  HelpCircle
+  HelpCircle,
+  Building2,
+  Check,
+  Plus,
+  LayoutGrid,
+  Loader2,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -37,6 +43,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAppDownload,
 }) => {
   const { user, role, workerProfile, signOut, avatarUrl } = useAuth();
+  const {
+    workspaces,
+    activeWorkspace,
+    isSwitching,
+    switchWorkspace,
+    openWorkspacesPage,
+    openOnboardingWizard,
+  } = useWorkspace();
   const { brandTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
@@ -120,8 +134,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Logo variant="full" app="store" size={24} mono={brandTheme === 'mono'} />
               <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-[#24352F] shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline-block text-xs font-bold tracking-tight text-slate-700 dark:text-[#E7F0EC] truncate">
-                Inventory ERP &amp; POS Billing
+              <span className="hidden sm:inline-block text-xs font-extrabold tracking-tight text-slate-800 dark:text-[#E7F0EC] truncate">
+                ERP
               </span>
               <span className="text-[11px] text-brand-muted font-medium truncate lg:hidden">
                 {activeStore.name}
@@ -275,6 +289,99 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* Multi-Business Switcher — shown ONLY when user has more than 1 business */}
+                {workspaces.length > 1 && (
+                  <div className="p-1.5 border-b border-slate-100 dark:border-[#24352F] space-y-1">
+                    <div className="flex items-center justify-between px-2.5 pt-1 pb-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#7E968C]">
+                        Switch Business
+                      </span>
+                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {workspaces.length}
+                      </span>
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto space-y-0.5">
+                      {workspaces.map((ws) => {
+                        const isCurrent = activeWorkspace?.store_id === ws.store_id;
+                        const isSuspended =
+                          ws.status === 'suspended' || ws.membership_status === 'suspended';
+                        return (
+                          <button
+                            key={ws.store_id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isCurrent}
+                            disabled={isSwitching || isSuspended}
+                            onClick={() => {
+                              if (isCurrent) {
+                                setIsProfileMenuOpen(false);
+                                return;
+                              }
+                              void switchWorkspace(ws.store_id).then(() => {
+                                setIsProfileMenuOpen(false);
+                              });
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition cursor-pointer disabled:opacity-50 ${
+                              isCurrent
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/50'
+                                : 'text-slate-700 dark:text-[#E7F0EC] hover:bg-slate-100 dark:hover:bg-[#1A2A25] border border-transparent'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <Building2
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isCurrent ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                                }`}
+                              />
+                              <span className="min-w-0">
+                                <span className="block text-xs font-bold truncate">{ws.name}</span>
+                                <span className="block text-[10px] text-slate-400 dark:text-[#8FA69C] truncate">
+                                  {ws.code} • {ws.role}
+                                </span>
+                              </span>
+                            </span>
+                            {isSwitching && !isCurrent ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400 shrink-0" />
+                            ) : isCurrent ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {userAccess.isOwnerAccount && (
+                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            openWorkspacesPage();
+                          }}
+                          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#24352F] text-[10px] font-bold text-slate-600 dark:text-[#B3C8BF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] cursor-pointer"
+                        >
+                          <LayoutGrid className="w-3 h-3" />
+                          <span>All</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            openOnboardingWizard(false);
+                          }}
+                          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Business</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Menu Actions */}
                 <div className="p-1.5 space-y-1">

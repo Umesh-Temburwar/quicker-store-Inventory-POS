@@ -376,7 +376,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
     return {
       title: `Customer Return Voucher (${completedSummary.returnNo})`,
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: `${'Voucher No.'}: ${completedSummary.returnNo} | ${'Date'}: ${completedSummary.returnDate} | ${returnTypeLabel}`,
       language,
       kpis: [

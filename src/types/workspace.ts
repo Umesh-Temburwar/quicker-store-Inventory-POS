@@ -138,9 +138,11 @@ export interface WorkspaceBranch {
   branch_code: string;
   name: string;
   branch_type: 'main' | 'branch' | 'warehouse' | 'dark_store';
+  phone?: string | null;
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  pincode?: string | null;
   is_default: boolean;
   is_active: boolean;
 }

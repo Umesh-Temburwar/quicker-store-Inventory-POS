@@ -109,7 +109,7 @@ export const ReturnsTracker: React.FC<ReturnsTrackerProps> = ({ onOpenReturnModa
 
     return {
       title: 'Customer Sales Returns Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Customer Returns Ledger',
       language,
       kpis: [
@@ -171,7 +171,7 @@ export const ReturnsTracker: React.FC<ReturnsTrackerProps> = ({ onOpenReturnModa
 
     return {
       title: 'Supplier Returns & Debit Notes Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Supplier Returns Ledger',
       language,
       kpis: [

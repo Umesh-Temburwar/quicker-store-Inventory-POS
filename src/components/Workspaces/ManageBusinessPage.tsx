@@ -92,8 +92,13 @@ export const ManageBusinessPage: React.FC = () => {
             <button
               key={section.id}
               onClick={() => {
-                // TODO: Navigate to specific section
-                console.log('Navigate to:', section.id);
+                if (section.id === 'subscription') {
+                  setActiveView('billing');
+                } else if (section.id === 'data') {
+                  setActiveView('manage-workspace');
+                } else {
+                  setActiveView('settings');
+                }
               }}
               className="p-5 rounded-xl bg-[var(--surface-1)] border border-[var(--border)] hover:border-[var(--brand-primary)] cursor-pointer transition-all text-left group"
             >
@@ -122,20 +127,19 @@ export const ManageBusinessPage: React.FC = () => {
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-            <button className="px-4 py-2.5 rounded-lg border-2 border-rose-300 dark:border-rose-700 text-sm font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/30 cursor-pointer transition-colors">
+            <button
+              onClick={() => setActiveView('manage-workspace')}
+              className="px-4 py-2.5 rounded-lg border-2 border-rose-300 dark:border-rose-700 text-sm font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/30 cursor-pointer transition-colors"
+            >
               Archive Workspace
             </button>
-            <button className="px-4 py-2.5 rounded-lg border-2 border-rose-500 dark:border-rose-600 bg-rose-500 text-sm font-semibold text-white hover:bg-rose-600 cursor-pointer transition-colors">
+            <button
+              onClick={() => setActiveView('manage-workspace')}
+              className="px-4 py-2.5 rounded-lg border-2 border-rose-500 dark:border-rose-600 bg-rose-500 text-sm font-semibold text-white hover:bg-rose-600 cursor-pointer transition-colors"
+            >
               Delete Workspace
             </button>
           </div>
-        </div>
-
-        {/* Coming Soon Notice */}
-        <div className="mt-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-800">
-          <p className="text-sm text-amber-800 dark:text-amber-200 text-center">
-            🚧 <strong>Under Development:</strong> Full business management interface coming soon. Currently redirects to Settings page.
-          </p>
         </div>
       </div>
     </div>

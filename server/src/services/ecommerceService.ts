@@ -1,4 +1,5 @@
 import { supabaseClient, supabaseAdmin, isSupabaseConfigured } from '../config/supabase.js';
+import { sanitizePostgrestSearch } from '../utils/sanitize.js';
 import { isDevAuthAllowed } from '../middleware/authMiddleware.js';
 import { AppError } from '../utils/AppError.js';
 import {
@@ -67,7 +68,9 @@ export const getStoreStatus = async (): Promise<StoreStatusInfo> => {
         .from('profiles')
         .select('default_redirect_view, ecommerce_delivery_time, updated_at')
         .eq('role', 'Owner')
-        .single();
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
       if (data && data.default_redirect_view) {
         const val = data.default_redirect_view;
@@ -126,15 +129,25 @@ export const updateStoreStatus = async (
       const baseTag = isOpen ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
       const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
 
-      // Update both default_redirect_view and dedicated column ecommerce_delivery_time
-      await client
+      // Scope update strictly to the primary/matching store owner profile (never all owners!)
+      const { data: primaryOwner } = await client
         .from('profiles')
-        .update({
-          default_redirect_view: redirectTag,
-          ecommerce_delivery_time: chosenDeliveryTime,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('role', 'Owner');
+        .select('id')
+        .eq('role', 'Owner')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (primaryOwner?.id) {
+        await client
+          .from('profiles')
+          .update({
+            default_redirect_view: redirectTag,
+            ecommerce_delivery_time: chosenDeliveryTime,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', primaryOwner.id);
+      }
     } catch (err) {
       console.warn('Failed to persist store status to profiles:', err);
     }
@@ -185,7 +198,10 @@ export const getPublicProducts = async (
         .select('*', { count: 'exact' });
 
       if (query.search) {
-        q = q.or(`name.ilike.%${query.search}%,brand.ilike.%${query.search}%,category.ilike.%${query.search}%`);
+        const safeSearch = sanitizePostgrestSearch(query.search);
+        if (safeSearch) {
+          q = q.or(`name.ilike.%${safeSearch}%,brand.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`);
+        }
       }
       if (query.category_id) {
         q = q.eq('category_id', query.category_id);
@@ -230,7 +246,10 @@ export const getPublicProducts = async (
         .eq('is_active', true);
 
       if (query.search) {
-        q = q.or(`name.ilike.%${query.search}%,category.ilike.%${query.search}%`);
+        const safeSearch = sanitizePostgrestSearch(query.search);
+        if (safeSearch) {
+          q = q.or(`name.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`);
+        }
       }
       if (query.category_id) {
         q = q.eq('category_id', query.category_id);

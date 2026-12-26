@@ -1,46 +1,46 @@
 /**
- * Centralized Quicker Quick-Commerce Ecosystem Branding Configuration
+ * Centralized Quiker ERP Ecosystem Branding Configuration
  */
 export const PLATFORM_BRANDING = {
-  ecosystemName: 'Quiker',
-  tagline: 'Faster Shopping. Smarter Living.',
-  appName: 'Inventory ERP & POS Billing',
-  appHandle: 'quikerstore',
+  ecosystemName: 'Quiker ERP',
+  tagline: 'Faster Billing. Smarter Inventory.',
+  appName: 'Quiker ERP',
+  appHandle: 'quikererp',
   appSubtitle: 'Inventory ERP & POS Billing',
-  appDescription: 'Inventory ERP & POS Billing and Quick-Commerce Store Management',
+  appDescription: 'Quiker ERP — Multi-Business Inventory, POS Billing & Quick-Commerce Store Management',
   apps: {
     customer: {
-      name: 'Quiker Customer',
+      name: 'Quiker ERP Customer',
       role: 'Customer Shopping App',
       repo: 'quicker-customer',
     },
     store: {
-      name: 'Inventory ERP & POS Billing',
-      handle: 'quikerstore',
+      name: 'Quiker ERP',
+      handle: 'quikererp',
       role: 'Inventory ERP & POS Billing',
       subtitle: 'Inventory ERP & POS Billing',
       repo: 'quicker-store-Inventory-POS',
     },
     partner: {
-      name: 'Quiker Rider',
+      name: 'Quiker ERP Rider',
       role: 'Delivery Rider App',
       repo: 'quicker-partner',
     },
     control: {
-      name: 'Quiker Control',
+      name: 'Quiker ERP Control',
       role: 'Super Admin Platform',
       repo: 'quicker-control',
     },
     backend: {
-      name: 'Quiker Backend',
+      name: 'Quiker ERP Backend',
       role: 'Shared Express API',
       repo: 'quicker-backend',
     },
   },
   activeStore: {
     id: 'QUICKER_MAIN',
-    name: 'Quicker Store',
-    shortName: 'Quicker Store',
+    name: 'Quiker ERP',
+    shortName: 'Quiker ERP',
     city: 'India',
     pincode: '',
     isSingleActiveStore: false,
