@@ -206,7 +206,8 @@ export async function fetchOwnerCloudConfig(
       // Graceful offline fallback
     }
 
-    return cachedConfig;
+    // Never return another user's cached config on transient failure
+    return cachedUserId === authUser.id ? cachedConfig : null;
   })();
 
   inFlightPromise = request;

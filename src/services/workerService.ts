@@ -252,7 +252,7 @@ export const listStoreWorkers = async (): Promise<StoreWorkerRecord[]> => {
 
   const { data, error } = await supabase
     .from('store_workers')
-    .select('*')
+    .select('id, store_id, auth_user_id, full_name, username, worker_code, email, login_email, phone, role, counter_name, permissions, is_active, must_change_password, created_at, updated_at')
     .order('created_at', { ascending: false });
 
   if (error) {

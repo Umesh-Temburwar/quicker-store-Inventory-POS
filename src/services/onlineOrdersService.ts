@@ -512,10 +512,14 @@ export const fetchOnlineStoreConfig = async (): Promise<{ isOpen: boolean; deliv
     if (uid) {
       const { data: prof } = await supabase
         .from('profiles')
-        .select('store_id, default_redirect_view, ecommerce_delivery_time')
+        .select('id, auth_user_id, store_id, default_redirect_view, ecommerce_delivery_time')
         .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
         .limit(1)
         .maybeSingle();
+
+      if (prof && prof.id !== uid && prof.auth_user_id !== uid) {
+        return defaultRes;
+      }
 
       if (prof?.store_id) {
         const { data: storeRow } = await supabase
@@ -578,10 +582,12 @@ export const updateOnlineStoreDeliveryTime = async (deliveryTime: string): Promi
 
     const { data: prof } = await supabase
       .from('profiles')
-      .select('id, store_id, default_redirect_view')
+      .select('id, auth_user_id, store_id, default_redirect_view')
       .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
       .limit(1)
       .maybeSingle();
+
+    if (!prof || (prof.id !== uid && prof.auth_user_id !== uid)) return false;
 
     if (prof?.store_id) {
       await supabase
@@ -634,10 +640,12 @@ export const updateOnlineStoreStatus = async (
 
     const { data: prof } = await supabase
       .from('profiles')
-      .select('id, store_id')
+      .select('id, auth_user_id, store_id')
       .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
       .limit(1)
       .maybeSingle();
+
+    if (!prof || (prof.id !== uid && prof.auth_user_id !== uid)) return false;
 
     if (prof?.store_id) {
       await supabase

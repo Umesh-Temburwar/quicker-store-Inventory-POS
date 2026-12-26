@@ -12,7 +12,8 @@ import {
 
 /** Strict 20 KB hard upload cap (20,480 bytes) regardless of original image size */
 export const MAX_AVATAR_UPLOAD_BYTES = 20 * 1024;
-const AVATAR_STORAGE_KEY = 'ydo_profile_avatars_v2';
+const LEGACY_AVATAR_STORAGE_KEY = 'ydo_profile_avatars_v2';
+const AVATAR_KEY_PREFIX = 'quiker:avatar:v3:';
 const AVATAR_DIMENSIONS = [512, 384, 320, 256, 192, 160, 128, 96, 64] as const;
 
 export interface CompressedProfilePhoto {
@@ -34,84 +35,96 @@ export interface ProfilePhotoUploadResult {
   syncedAcrossDevices: boolean;
 }
 
-type AvatarCacheMap = Record<string, string>;
-
-const readAvatarCache = (): AvatarCacheMap => {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(AVATAR_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object') {
-      return parsed as AvatarCacheMap;
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return {};
-};
-
-const writeAvatarCache = (map: AvatarCacheMap): void => {
+export const purgeLegacyAvatarCache = (): void => {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(map));
+    localStorage.removeItem(LEGACY_AVATAR_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const clearCachedProfileAvatar = (userId?: string | null): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(LEGACY_AVATAR_STORAGE_KEY);
+    if (userId && userId.trim()) {
+      localStorage.removeItem(`${AVATAR_KEY_PREFIX}${userId.trim()}`);
+      return;
+    }
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(AVATAR_KEY_PREFIX)) keysToDelete.push(k);
+    }
+    keysToDelete.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const readUserScopedAvatar = (userId?: string | null): string | null => {
+  if (typeof window === 'undefined' || !userId || !userId.trim()) return null;
+  purgeLegacyAvatarCache();
+  try {
+    const raw = localStorage.getItem(`${AVATAR_KEY_PREFIX}${userId.trim()}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { userId?: string; url?: string };
+    if (parsed && parsed.userId === userId.trim() && typeof parsed.url === 'string' && parsed.url.trim()) {
+      return parsed.url.trim();
+    }
+    localStorage.removeItem(`${AVATAR_KEY_PREFIX}${userId.trim()}`);
+  } catch {
+    try {
+      localStorage.removeItem(`${AVATAR_KEY_PREFIX}${userId.trim()}`);
+    } catch {}
+  }
+  return null;
+};
+
+const writeUserScopedAvatar = (userId?: string | null, url?: string | null): void => {
+  if (typeof window === 'undefined' || !userId || !userId.trim()) return;
+  purgeLegacyAvatarCache();
+  const key = `${AVATAR_KEY_PREFIX}${userId.trim()}`;
+  try {
+    if (!url || !url.trim()) {
+      localStorage.removeItem(key);
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify({ userId: userId.trim(), url: url.trim() }));
   } catch {
     // Ignore storage quota errors
   }
 };
 
 export const normalizeAvatarKey = (
-  email?: string | null,
+  _email?: string | null,
   _role?: string | null,
   userId?: string | null
 ): string => {
   const cleanId = (userId || '').trim();
-  if (cleanId) return `uid:${cleanId}`;
-  const cleanEmail = (email || '').trim().toLowerCase();
-  if (cleanEmail) return `email:${cleanEmail}`;
-  return '';
+  return cleanId ? `uid:${cleanId}` : '';
 };
 
+/** Strictly uid-scoped lookup — never falls back to shared maps or another user's email. */
 export const getCachedProfileAvatar = (
-  email?: string | null,
+  _email?: string | null,
   _role?: string | null,
   userId?: string | null
-): string | null => {
-  const cache = readAvatarCache();
-  const uidKey = userId?.trim() ? `uid:${userId.trim()}` : '';
-  if (uidKey && cache[uidKey]) return cache[uidKey];
-  const emailKey = email?.trim() ? `email:${email.trim().toLowerCase()}` : '';
-  if (emailKey && cache[emailKey]) return cache[emailKey];
-  return null;
-};
+): string | null => readUserScopedAvatar(userId);
 
 export const getCachedOwnerAvatar = (
   userId?: string | null,
-  email?: string | null
-): string | null => {
-  return getCachedProfileAvatar(email, 'Owner', userId);
-};
+  _email?: string | null
+): string | null => readUserScopedAvatar(userId);
 
 export const setCachedProfileAvatar = (
   url: string | null,
-  email?: string | null,
+  _email?: string | null,
   _role?: string | null,
   userId?: string | null
 ): void => {
-  const cache = readAvatarCache();
-  const uidKey = userId?.trim() ? `uid:${userId.trim()}` : '';
-  const emailKey = email?.trim() ? `email:${email.trim().toLowerCase()}` : '';
-
-  if (!uidKey && !emailKey) return;
-
-  if (url) {
-    if (uidKey) cache[uidKey] = url;
-    if (emailKey) cache[emailKey] = url;
-  } else {
-    if (uidKey) delete cache[uidKey];
-    if (emailKey) delete cache[emailKey];
-  }
-  writeAvatarCache(cache);
+  writeUserScopedAvatar(userId, url);
 };
 
 interface DecodedImageSource {
@@ -539,8 +552,7 @@ export const syncProfileAvatarsFromCloud = async (
     };
   }
 
-  const cache = readAvatarCache();
-  let changed = false;
+  purgeLegacyAvatarCache();
 
   // 1. Fetch fresh Supabase Auth user metadata strictly for the currently authenticated user
   try {
@@ -570,46 +582,33 @@ export const syncProfileAvatarsFromCloud = async (
 
     if (metaUrl && isSafeHttpUrl(metaUrl)) {
       authUserAvatar = metaUrl;
-      cache[`uid:${freshUser.id}`] = metaUrl;
-      if (email) {
-        byEmail[email] = metaUrl;
-        cache[`email:${email}`] = metaUrl;
-      }
-      changed = true;
+      writeUserScopedAvatar(freshUser.id, metaUrl);
+      if (email) byEmail[email] = metaUrl;
     }
 
-    // 2. Query ONLY the signed-in user's OWN profile row (NEVER reads other users' avatars!)
+    // 2. Query ONLY the signed-in user's OWN profile row (verify returned identity matches!)
     const { data: ownProfile, error } = await supabase
       .from('profiles')
-      .select('id, email, avatar_url')
+      .select('id, auth_user_id, email, avatar_url')
       .or(`id.eq.${freshUser.id},auth_user_id.eq.${freshUser.id}`)
       .limit(1)
       .maybeSingle();
 
-    if (!error && ownProfile) {
+    if (
+      !error &&
+      ownProfile &&
+      (ownProfile.id === freshUser.id || ownProfile.auth_user_id === freshUser.id)
+    ) {
       const url = typeof ownProfile.avatar_url === 'string' ? ownProfile.avatar_url.trim() : '';
       const profEmail = typeof ownProfile.email === 'string' ? ownProfile.email.trim().toLowerCase() : '';
       if (url && isSafeHttpUrl(url)) {
         authUserAvatar = url;
-        if (cache[`uid:${freshUser.id}`] !== url) {
-          cache[`uid:${freshUser.id}`] = url;
-          changed = true;
-        }
-        if (profEmail) {
-          byEmail[profEmail] = url;
-          if (cache[`email:${profEmail}`] !== url) {
-            cache[`email:${profEmail}`] = url;
-            changed = true;
-          }
-        }
+        writeUserScopedAvatar(freshUser.id, url);
+        if (profEmail) byEmail[profEmail] = url;
       }
     }
   } catch {
     // Graceful fallback if avatar_url column is not yet created
-  }
-
-  if (changed) {
-    writeAvatarCache(cache);
   }
 
   return {
