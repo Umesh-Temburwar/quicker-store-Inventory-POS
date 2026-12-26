@@ -472,8 +472,8 @@ export async function listMaharashtraOutOfStockCatalogueProducts(input: {
   offset?: number;
   category?: string;
   brand?: string;
-} = {}): Promise<{ products: GlobalCatalogueProduct[]; totalCount: number }> {
-  if (!supabase) return { products: [], totalCount: 0 };
+} = {}): Promise<{ products: GlobalCatalogueProduct[]; totalCount: number; error?: string }> {
+  if (!supabase) return { products: [], totalCount: 0, error: 'Database client unavailable' };
 
   try {
     const { data, error } = await supabase.rpc('fn_list_maharashtra_catalogue_out_of_stock', {
@@ -484,7 +484,11 @@ export async function listMaharashtraOutOfStockCatalogueProducts(input: {
     });
     if (error || !data) {
       if (error) console.warn('[BarcodeService] Maharashtra catalogue list failed:', error.message);
-      return { products: [], totalCount: 0 };
+      return {
+        products: [],
+        totalCount: 0,
+        error: error?.message || 'Unable to load Maharashtra catalogue products'
+      };
     }
 
     const rows = data as Array<Record<string, unknown>>;
@@ -508,8 +512,9 @@ export async function listMaharashtraOutOfStockCatalogueProducts(input: {
       totalCount: Number(rows[0]?.total_count || 0)
     };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to load Maharashtra catalogue products';
     console.warn('[BarcodeService] Maharashtra catalogue list error:', err);
-    return { products: [], totalCount: 0 };
+    return { products: [], totalCount: 0, error: msg };
   }
 }
 

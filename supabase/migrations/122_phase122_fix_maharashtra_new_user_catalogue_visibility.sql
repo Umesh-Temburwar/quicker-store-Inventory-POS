@@ -416,12 +416,20 @@ USING (
 );
 
 -- ----------------------------------------------------------------------------
--- 5. PERFORMANCE INDEXES (19,193+ ROWS)
+-- 5. PERFORMANCE INDEXES (17,991+ / 100,000+ ROWS — SUB-100ms PAGINATION)
 -- ----------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_catalogue_state_products_scope
     ON public.catalogue_state_products (country_code, state_code, status, is_active);
 CREATE INDEX IF NOT EXISTS idx_catalogue_state_products_product
     ON public.catalogue_state_products (catalogue_product_id);
+CREATE INDEX IF NOT EXISTS idx_catalogue_state_products_mh_active
+    ON public.catalogue_state_products (catalogue_product_id)
+    WHERE country_code = 'IN' AND state_code = 'MH' AND status = 'approved' AND is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_catalogue_product_barcodes_prod_primary
+    ON public.catalogue_product_barcodes (catalogue_product_id, is_primary DESC, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_catalogue_products_approved_name_id
+    ON public.catalogue_products (product_name, id)
+    WHERE verification_status = 'approved';
 CREATE INDEX IF NOT EXISTS idx_products_store_cat_prod
     ON public.products (store_id, catalogue_product_id)
     WHERE catalogue_product_id IS NOT NULL;
@@ -433,7 +441,16 @@ CREATE INDEX IF NOT EXISTS idx_catalogue_products_gtin_approved
     WHERE verification_status = 'approved' AND manufacturer_gtin IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
--- 6. METADATA-ONLY LIST & COUNT RPCs (POSITIVE-STOCK & NULL-SAFE)
+-- 6. FAST, METADATA-ONLY LIST & COUNT RPCs
+--    Replaces the slow correlated OR + 17,991 LATERAL joins + COUNT(*) OVER()
+--    that timed out on Supabase (`statement_timeout`) and wiped the 17,991
+--    count to 0 in the UI.
+--    Strategy:
+--      1. Materialize caller's owned IDs / barcodes / no-barcode keys into
+--         tiny hash-anti-join sets (usually 0–2,000 rows per store).
+--      2. Compute `v_total_count` via a lightweight COUNT(*) (no barcode join).
+--      3. Paginate FIRST (`ORDER BY product_name, id LIMIT 50 OFFSET ...`).
+--      4. Run barcode lookup (`LATERAL`) ONLY on the 50 returned rows!
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.fn_list_maharashtra_catalogue_out_of_stock(
     p_limit INTEGER DEFAULT 50,
@@ -461,6 +478,9 @@ DECLARE
     v_store_id UUID;
     v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 100);
     v_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
+    v_category TEXT := NULLIF(TRIM(COALESCE(p_category, '')), '');
+    v_brand_lower TEXT := NULLIF(LOWER(TRIM(COALESCE(p_brand, ''))), '');
+    v_total_count BIGINT := 0;
 BEGIN
     v_store_id := public.fn_resolve_authorized_store(NULL);
     IF NOT public.fn_is_caller_maharashtra_store() THEN
@@ -468,15 +488,94 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
+    IF v_category = 'All' THEN v_category := NULL; END IF;
+    IF v_brand_lower = 'all' THEN v_brand_lower := NULL; END IF;
+
+    -- Fast total count using anti-joins (no lateral barcode join, no full sort)
+    WITH owned_barcodes AS (
+        SELECT DISTINCT TRIM(p.barcode) AS b
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.barcode IS NOT NULL
+          AND TRIM(p.barcode) <> ''
+    ),
+    owned_cat_ids AS (
+        SELECT DISTINCT p.catalogue_product_id AS cid
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.catalogue_product_id IS NOT NULL
+        UNION
+        SELECT DISTINCT cpb.catalogue_product_id AS cid
+        FROM public.catalogue_product_barcodes cpb
+        JOIN owned_barcodes ob ON ob.b = cpb.barcode_value
+    ),
+    owned_nobarcode_keys AS (
+        SELECT DISTINCT
+               LOWER(TRIM(p.name)) AS nm,
+               LOWER(TRIM(COALESCE(p.brand, ''))) AS br,
+               LOWER(TRIM(COALESCE(p.unit, ''))) AS un
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND (p.barcode IS NULL OR TRIM(p.barcode) = '')
+    )
+    SELECT COUNT(*)::BIGINT INTO v_total_count
+    FROM public.catalogue_products cp
+    JOIN public.catalogue_state_products csp
+      ON csp.catalogue_product_id = cp.id
+     AND csp.country_code = 'IN'
+     AND csp.state_code = 'MH'
+     AND csp.status = 'approved'
+     AND csp.is_active = TRUE
+    LEFT JOIN owned_cat_ids oci ON oci.cid = cp.id
+    LEFT JOIN owned_barcodes ob ON cp.manufacturer_gtin IS NOT NULL AND ob.b = cp.manufacturer_gtin
+    LEFT JOIN owned_nobarcode_keys onk
+      ON cp.manufacturer_gtin IS NULL
+     AND onk.nm = LOWER(TRIM(cp.product_name))
+     AND onk.br = LOWER(TRIM(COALESCE(cp.brand, '')))
+     AND onk.un = LOWER(TRIM(COALESCE(cp.unit, '')))
+    WHERE cp.verification_status = 'approved'
+      AND (v_category IS NULL OR cp.category = v_category)
+      AND (v_brand_lower IS NULL OR LOWER(TRIM(COALESCE(cp.brand, ''))) = v_brand_lower)
+      AND oci.cid IS NULL
+      AND ob.b IS NULL
+      AND onk.nm IS NULL;
+
+    -- Paginate FIRST, then resolve primary barcode ONLY for the 50 returned rows
     RETURN QUERY
-    WITH candidates AS (
+    WITH owned_barcodes AS (
+        SELECT DISTINCT TRIM(p.barcode) AS b
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.barcode IS NOT NULL
+          AND TRIM(p.barcode) <> ''
+    ),
+    owned_cat_ids AS (
+        SELECT DISTINCT p.catalogue_product_id AS cid
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.catalogue_product_id IS NOT NULL
+        UNION
+        SELECT DISTINCT cpb.catalogue_product_id AS cid
+        FROM public.catalogue_product_barcodes cpb
+        JOIN owned_barcodes ob ON ob.b = cpb.barcode_value
+    ),
+    owned_nobarcode_keys AS (
+        SELECT DISTINCT
+               LOWER(TRIM(p.name)) AS nm,
+               LOWER(TRIM(COALESCE(p.brand, ''))) AS br,
+               LOWER(TRIM(COALESCE(p.unit, ''))) AS un
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND (p.barcode IS NULL OR TRIM(p.barcode) = '')
+    ),
+    page_rows AS (
         SELECT cp.id,
-               cp.product_name::TEXT AS name,
-               COALESCE(barcode_row.barcode_value, cp.manufacturer_gtin)::TEXT AS barcode,
-               cp.brand::TEXT AS brand,
-               cp.category::TEXT AS category,
-               COALESCE(cp.unit, 'Piece')::TEXT AS unit,
-               cp.image_url::TEXT AS image_url,
+               cp.product_name,
+               cp.manufacturer_gtin,
+               cp.brand,
+               cp.category,
+               cp.unit,
+               cp.image_url,
                cp.created_at
         FROM public.catalogue_products cp
         JOIN public.catalogue_state_products csp
@@ -485,46 +584,40 @@ BEGIN
          AND csp.state_code = 'MH'
          AND csp.status = 'approved'
          AND csp.is_active = TRUE
-        LEFT JOIN LATERAL (
-            SELECT cpb.barcode_value
-            FROM public.catalogue_product_barcodes cpb
-            WHERE cpb.catalogue_product_id = cp.id
-            ORDER BY cpb.is_primary DESC, cpb.created_at ASC
-            LIMIT 1
-        ) barcode_row ON TRUE
+        LEFT JOIN owned_cat_ids oci ON oci.cid = cp.id
+        LEFT JOIN owned_barcodes ob ON cp.manufacturer_gtin IS NOT NULL AND ob.b = cp.manufacturer_gtin
+        LEFT JOIN owned_nobarcode_keys onk
+          ON cp.manufacturer_gtin IS NULL
+         AND onk.nm = LOWER(TRIM(cp.product_name))
+         AND onk.br = LOWER(TRIM(COALESCE(cp.brand, '')))
+         AND onk.un = LOWER(TRIM(COALESCE(cp.unit, '')))
         WHERE cp.verification_status = 'approved'
-          AND (p_category IS NULL OR cp.category = p_category)
-          AND (p_brand IS NULL OR LOWER(TRIM(cp.brand)) = LOWER(TRIM(p_brand)))
-          AND NOT EXISTS (
-              SELECT 1
-              FROM public.products p
-              WHERE p.store_id = v_store_id
-                AND (
-                    p.catalogue_product_id = cp.id
-                    OR (cp.manufacturer_gtin IS NOT NULL AND TRIM(p.barcode) = cp.manufacturer_gtin)
-                    OR (
-                        p.barcode IS NOT NULL
-                        AND EXISTS (
-                            SELECT 1
-                            FROM public.catalogue_product_barcodes cpb
-                            WHERE cpb.catalogue_product_id = cp.id
-                              AND cpb.barcode_value = TRIM(p.barcode)
-                        )
-                    )
-                    OR (
-                        cp.manufacturer_gtin IS NULL
-                        AND LOWER(TRIM(p.name)) = LOWER(TRIM(cp.product_name))
-                        AND LOWER(TRIM(COALESCE(p.brand, ''))) = LOWER(TRIM(COALESCE(cp.brand, '')))
-                        AND LOWER(TRIM(COALESCE(p.unit, ''))) = LOWER(TRIM(COALESCE(cp.unit, '')))
-                    )
-                )
-          )
+          AND (v_category IS NULL OR cp.category = v_category)
+          AND (v_brand_lower IS NULL OR LOWER(TRIM(COALESCE(cp.brand, ''))) = v_brand_lower)
+          AND oci.cid IS NULL
+          AND ob.b IS NULL
+          AND onk.nm IS NULL
+        ORDER BY cp.product_name, cp.id
+        LIMIT v_limit OFFSET v_offset
     )
-    SELECT c.id, c.name, c.barcode, c.brand, c.category, c.unit, c.image_url,
-           c.created_at, COUNT(*) OVER()::BIGINT
-    FROM candidates c
-    ORDER BY c.name, c.id
-    LIMIT v_limit OFFSET v_offset;
+    SELECT pr.id,
+           pr.product_name::TEXT,
+           COALESCE(barcode_row.barcode_value, pr.manufacturer_gtin)::TEXT,
+           pr.brand::TEXT,
+           pr.category::TEXT,
+           COALESCE(NULLIF(TRIM(pr.unit), ''), 'Piece')::TEXT,
+           pr.image_url::TEXT,
+           pr.created_at,
+           v_total_count
+    FROM page_rows pr
+    LEFT JOIN LATERAL (
+        SELECT cpb.barcode_value
+        FROM public.catalogue_product_barcodes cpb
+        WHERE cpb.catalogue_product_id = pr.id
+        ORDER BY cpb.is_primary DESC, cpb.created_at ASC
+        LIMIT 1
+    ) barcode_row ON TRUE
+    ORDER BY pr.product_name, pr.id;
 END;
 $$;
 
@@ -545,7 +638,33 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
-    SELECT COUNT(*) INTO v_count
+    WITH owned_barcodes AS (
+        SELECT DISTINCT TRIM(p.barcode) AS b
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.barcode IS NOT NULL
+          AND TRIM(p.barcode) <> ''
+    ),
+    owned_cat_ids AS (
+        SELECT DISTINCT p.catalogue_product_id AS cid
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND p.catalogue_product_id IS NOT NULL
+        UNION
+        SELECT DISTINCT cpb.catalogue_product_id AS cid
+        FROM public.catalogue_product_barcodes cpb
+        JOIN owned_barcodes ob ON ob.b = cpb.barcode_value
+    ),
+    owned_nobarcode_keys AS (
+        SELECT DISTINCT
+               LOWER(TRIM(p.name)) AS nm,
+               LOWER(TRIM(COALESCE(p.brand, ''))) AS br,
+               LOWER(TRIM(COALESCE(p.unit, ''))) AS un
+        FROM public.products p
+        WHERE p.store_id = v_store_id
+          AND (p.barcode IS NULL OR TRIM(p.barcode) = '')
+    )
+    SELECT COUNT(*)::BIGINT INTO v_count
     FROM public.catalogue_products cp
     JOIN public.catalogue_state_products csp
       ON csp.catalogue_product_id = cp.id
@@ -553,31 +672,17 @@ BEGIN
      AND csp.state_code = 'MH'
      AND csp.status = 'approved'
      AND csp.is_active = TRUE
+    LEFT JOIN owned_cat_ids oci ON oci.cid = cp.id
+    LEFT JOIN owned_barcodes ob ON cp.manufacturer_gtin IS NOT NULL AND ob.b = cp.manufacturer_gtin
+    LEFT JOIN owned_nobarcode_keys onk
+      ON cp.manufacturer_gtin IS NULL
+     AND onk.nm = LOWER(TRIM(cp.product_name))
+     AND onk.br = LOWER(TRIM(COALESCE(cp.brand, '')))
+     AND onk.un = LOWER(TRIM(COALESCE(cp.unit, '')))
     WHERE cp.verification_status = 'approved'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM public.products p
-          WHERE p.store_id = v_store_id
-            AND (
-                p.catalogue_product_id = cp.id
-                OR (cp.manufacturer_gtin IS NOT NULL AND TRIM(p.barcode) = cp.manufacturer_gtin)
-                OR (
-                    p.barcode IS NOT NULL
-                    AND EXISTS (
-                        SELECT 1
-                        FROM public.catalogue_product_barcodes cpb
-                        WHERE cpb.catalogue_product_id = cp.id
-                          AND cpb.barcode_value = TRIM(p.barcode)
-                    )
-                )
-                OR (
-                    cp.manufacturer_gtin IS NULL
-                    AND LOWER(TRIM(p.name)) = LOWER(TRIM(cp.product_name))
-                    AND LOWER(TRIM(COALESCE(p.brand, ''))) = LOWER(TRIM(COALESCE(cp.brand, '')))
-                    AND LOWER(TRIM(COALESCE(p.unit, ''))) = LOWER(TRIM(COALESCE(cp.unit, '')))
-                )
-            )
-      );
+      AND oci.cid IS NULL
+      AND ob.b IS NULL
+      AND onk.nm IS NULL;
 
     RETURN COALESCE(v_count, 0);
 END;
