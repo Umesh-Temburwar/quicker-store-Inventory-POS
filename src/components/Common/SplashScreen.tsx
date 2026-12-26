@@ -81,10 +81,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         size="lg"
         showWordmark
         mono={brandTheme === 'mono'}
-        label="Starting Quiker"
+        label="Starting Quiker ERP"
       />
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-muted)]">
-        INVENTORY ERP &amp; POS SYSTEM
+        QUIKER ERP
       </p>
     </div>
   );

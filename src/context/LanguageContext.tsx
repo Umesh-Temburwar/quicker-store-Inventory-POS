@@ -252,7 +252,7 @@ export const TRANSLATIONS: Translations = {
   authFeatureCloudTitle: { en: 'Secure Cloud Sync' },
   authFeatureCloudDesc: { en: 'Supabase PostgreSQL, RLS & Worker RBAC security' },
   authEnterpriseGrade: { en: 'Enterprise Grade' },
-  authCopyright: { en: 'Quicker Store ERP. All rights reserved.' },
+  authCopyright: { en: 'Quiker ERP. All rights reserved.' },
   authSignInTitle: { en: 'Sign in to your account' },
   authSignInSubtitle: { en: 'Enter your credentials to continue' },
   authSignUpTitle: { en: 'Create a new account' },

@@ -30,7 +30,7 @@ interface DeliveryNavigationModalProps {
 const STORE_COORDINATES = {
   lat: 18.7304,
   lng: 76.3879,
-  name: 'Quicker Store (Counter)',
+  name: 'Quiker ERP (Counter)',
 };
 
 // Available Store Delivery Riders
@@ -246,7 +246,7 @@ export const DeliveryNavigationModal: React.FC<DeliveryNavigationModalProps> = (
       },
       (_err) => {
         // Geolocation denied or unavailable -> Route from Store
-        setGpsError('GPS permission not granted. Showing route from Quicker Store counter.');
+        setGpsError('GPS permission not granted. Showing route from Quiker ERP counter.');
         fetchAndDrawRoute(STORE_COORDINATES.lat, STORE_COORDINATES.lng);
       },
       { enableHighAccuracy: true, timeout: 8000 }

@@ -100,7 +100,7 @@ export const ExpenseTracker: React.FC = () => {
 
     return {
       title: 'Shop Operating & Capital Expenses Ledger Report',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Expenses & Outflows Ledger',
       language,
       kpis: [

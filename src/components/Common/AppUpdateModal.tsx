@@ -98,7 +98,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               </h2>
 
               <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
-                {'Quicker Store ERP & POS Inventory'}
+                {'Quiker ERP — Inventory & POS Billing'}
               </p>
             </div>
           </div>

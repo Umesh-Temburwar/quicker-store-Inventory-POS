@@ -374,10 +374,10 @@ describe('Quick-Commerce Store Partner, Rider & Super Admin Suite', { timeout: 2
     it('GET /health reports Quicker ecosystem metadata and active store QUICKER_MAIN', async () => {
       const res = await request(app).get('/health');
       expect(res.status).toBe(200);
-      expect(res.body.data.platform).toBe('Quicker');
+      expect(res.body.data.platform).toBe('Quiker ERP');
       expect(res.body.data.service).toBe('quicker-backend');
       expect(res.body.data.active_store.id).toBe('QUICKER_MAIN');
-      expect(res.body.data.active_store.name).toBe('Quicker Store');
+      expect(res.body.data.active_store.name).toBe('Quiker ERP');
     });
   });
 });

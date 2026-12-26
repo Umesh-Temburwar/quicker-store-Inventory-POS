@@ -1,7 +1,7 @@
 {
-  "name": "Quiker — Inventory ERP & POS Billing",
-  "short_name": "Quiker POS",
-  "description": "Inventory ERP & POS Billing and Quick-Commerce Store Management",
+  "name": "Quiker ERP — Inventory & POS Billing",
+  "short_name": "Quiker ERP",
+  "description": "Quiker ERP — Multi-Business Inventory, POS Billing & Quick-Commerce Store Management",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -72,7 +72,7 @@ export const KhataBook: React.FC = () => {
     const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     const currentDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-    const shopName = activeStore.name || 'Quicker Store';
+    const shopName = activeStore.name || 'Quiker ERP';
     const messageText = `Hello ${customer.name}!\n\nThis is a friendly payment reminder from ${shopName} (${currentDate}):\n` +
       `📌 *Outstanding Balance: ₹${customer.current_balance.toLocaleString('en-IN')}*\n\n` +
       `Kindly settle the due amount at your earliest convenience.\n` +
@@ -126,7 +126,7 @@ export const KhataBook: React.FC = () => {
 
     return {
       title: 'Customer Credit Ledger & Udhar Khata Book',
-      subtitle: 'Quicker Store — Customer Credit Ledger',
+      subtitle: 'Quiker ERP — Customer Credit Ledger',
       periodText: 'Current Outstanding Receivables',
       language,
       kpis: [
@@ -182,7 +182,7 @@ export const KhataBook: React.FC = () => {
 
     return {
       title: `${customer.name} - ${'Customer Account Statement'}`,
-      subtitle: `${activeStore.name || 'Quicker Store'} — Phone: ${customer.phone || '—'} | ${customer.address || activeStore.city || 'Local'}`,
+      subtitle: `${activeStore.name || 'Quiker ERP'} — Phone: ${customer.phone || '—'} | ${customer.address || activeStore.city || 'Local'}`,
       periodText: 'Individual Account Ledger & Transactions',
       language,
       kpis: [
@@ -211,7 +211,7 @@ export const KhataBook: React.FC = () => {
           `₹${customer.total_paid.toLocaleString('en-IN')}`
         ]
       },
-      notes: `Customer Signature: ___________________ | Authorized Stamp: ${activeStore.name || 'Quicker Store'}. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
+      notes: `Customer Signature: ___________________ | Authorized Stamp: ${activeStore.name || 'Quiker ERP'}. Balance Due: ₹${customer.current_balance.toLocaleString('en-IN')}`
     };
   };
 

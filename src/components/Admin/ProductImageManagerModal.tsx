@@ -23,6 +23,7 @@ import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
 import { playBeepSound, playSuccessChime } from '../../utils/audioUtils';
 import { BarcodeScannerModal } from '../Scanner/BarcodeScannerModal';
 import { supabase } from '../../lib/supabase';
+import { sanitizePostgrestSearch } from '../../lib/sanitize';
 import { PRODUCT_SELECT_COLS } from '../../lib/supabaseColumns';
 import { Product } from '../../types';
 
@@ -256,7 +257,7 @@ export const ProductImageManagerModal: React.FC<ProductImageManagerModalProps> =
         }
 
         // Apply Search Filter (name, barcode, brand)
-        const q = debouncedSearch.trim();
+        const q = sanitizePostgrestSearch(debouncedSearch);
         if (q) {
           query = query.or(`name.ilike.%${q}%,barcode.ilike.%${q}%,brand.ilike.%${q}%`);
         }
@@ -309,7 +310,7 @@ export const ProductImageManagerModal: React.FC<ProductImageManagerModalProps> =
         query = query.or('image_status.eq.invalid_url,image_status.eq.broken');
       }
 
-      const q = debouncedSearch.trim();
+      const q = sanitizePostgrestSearch(debouncedSearch);
       if (q) {
         query = query.or(`name.ilike.%${q}%,barcode.ilike.%${q}%,brand.ilike.%${q}%`);
       }

@@ -1422,7 +1422,7 @@ export const EcommerceOrdersView: React.FC = () => {
 
             // WhatsApp link with friendly Marathi/English order greeting
             const waText = encodeURIComponent(
-              `Hello ${order.customer_name}!\nRegarding your Quicker Store Order #${order.order_no} (₹${order.total_amount}):\nStatus: ${order.order_status}\nExpected Delivery: 15-30 mins.\nThank you for shopping with us!`
+              `Hello ${order.customer_name}!\nRegarding your Quiker ERP Order #${order.order_no} (₹${order.total_amount}):\nStatus: ${order.order_status}\nExpected Delivery: 15-30 mins.\nThank you for shopping with us!`
             );
             const waUrl = `https://wa.me/91${order.customer_phone.replace(/\D/g, '')}?text=${waText}`;
 

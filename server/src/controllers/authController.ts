@@ -1,11 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
+import { supabaseClient, supabaseAdmin, isSupabaseConfigured } from '../config/supabase.js';
 import { ENV } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { LoginInput, RegisterInput, ForgotPasswordInput, PublicSignupInput } from '../schemas/authSchemas.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
 import { isDevAuthAllowed, normalizeUserRole } from '../middleware/authMiddleware.js';
+import { isValidUuid } from '../utils/sanitize.js';
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -247,5 +248,75 @@ export const forgotPassword = async (req: Request, res: Response, next: NextFunc
 
 export const logout = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, null, 'Logged out successfully');
+};
+
+export const deleteMyAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+    }
+
+    const confirmEmail = String(req.body?.confirmEmail || '').trim().toLowerCase();
+    const userEmail = (req.user.email || '').trim().toLowerCase();
+    if (!confirmEmail || confirmEmail !== userEmail) {
+      throw new AppError('Confirmation email does not match your account email.', 400, 'EMAIL_MISMATCH');
+    }
+
+    if (!isSupabaseConfigured() || !supabaseAdmin) {
+      throw new AppError(
+        'Server admin credentials are not configured. Run SQL migration 117 in Supabase SQL Editor.',
+        503,
+        'ADMIN_NOT_CONFIGURED'
+      );
+    }
+
+    // Resolve auth.users ID from profile if req.user.id is a profiles.id
+    if (!isValidUuid(req.user.id)) {
+      throw new AppError('Invalid user identifier.', 400, 'INVALID_USER_ID');
+    }
+    let targetAuthUid = req.user.id;
+    const { data: prof } = await supabaseAdmin
+      .from('profiles')
+      .select('id, auth_user_id')
+      .or(`id.eq.${req.user.id},auth_user_id.eq.${req.user.id}`)
+      .limit(1)
+      .maybeSingle();
+    if (prof?.auth_user_id && isValidUuid(prof.auth_user_id)) {
+      targetAuthUid = prof.auth_user_id;
+    }
+
+    // Purge user-owned stores via internal RPC when available
+    const { data: ownedStores } = await supabaseAdmin
+      .from('stores')
+      .select('id')
+      .or(`owner_auth_user_id.eq.${targetAuthUid}${prof?.id ? `,owner_id.eq.${prof.id}` : ''}`);
+
+    let deletedStoresCount = 0;
+    for (const store of ownedStores || []) {
+      const { error: purgeErr } = await supabaseAdmin.rpc('fn_internal_purge_store', {
+        p_store_id: store.id,
+      });
+      if (!purgeErr) deletedStoresCount += 1;
+    }
+
+    // Clean profiles & user tables
+    await supabaseAdmin.from('user_device_security_settings').delete().eq('auth_user_id', targetAuthUid);
+    await supabaseAdmin.from('onboarding_drafts').delete().eq('auth_user_id', targetAuthUid);
+    await supabaseAdmin.from('business_memberships').delete().eq('auth_user_id', targetAuthUid);
+    await supabaseAdmin.from('profiles').delete().or(`id.eq.${targetAuthUid},auth_user_id.eq.${targetAuthUid}`);
+
+    const { error: deleteErr } = await supabaseAdmin.auth.admin.deleteUser(targetAuthUid);
+    if (deleteErr) {
+      throw new AppError(deleteErr.message || 'Failed to delete auth account', 500, 'DELETE_ACCOUNT_FAILED');
+    }
+
+    sendSuccess(
+      res,
+      { deletedStoresCount, transferredStoresCount: 0 },
+      'Account permanently deleted'
+    );
+  } catch (error) {
+    next(error);
+  }
 };
 

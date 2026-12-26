@@ -569,7 +569,7 @@ export const PreLoginSections: React.FC<PreLoginSectionsProps> = ({
               <button
                 type="button"
                 onClick={handleTop}
-                aria-label="Go to Quicker Home"
+                aria-label="Go to Quiker ERP Home"
                 className="inline-flex items-center rounded-lg py-0.5 hover:opacity-85 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
               >
                 <Logo variant="full" app="store" size={26} mono={isMonoTheme} />

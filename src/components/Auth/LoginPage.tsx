@@ -14,7 +14,9 @@ import {
   LandingNavbar,
   type LandingNavItem,
 } from './LandingNavbar';
-import { Lock, Mail, User as UserIcon, Phone, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ShieldCheck, Tag } from 'lucide-react';
+import { Lock, Mail, User as UserIcon, Phone, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, X, Headset, LayoutGrid, ScanBarcode, BookOpen, ShieldCheck, Tag, ExternalLink, RefreshCw } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { normalizePhoneNumber } from '../../lib/sanitize';
 import { COUNTRY_CODES } from '../../config/businessCatalog';
 import { QLoader } from '../brand/QLoader';
 import { setPendingPlanChoice } from '../../services/subscriptionService';
@@ -269,8 +271,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  // Mode: 'signin' | 'signup' | 'forgot' | 'otp'
-  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'otp'>('signin');
+  // Mode: 'signin' | 'signup' | 'forgot' | 'otp' | 'confirm_email'
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'otp' | 'confirm_email'>(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/confirm-email') {
+      return 'confirm_email';
+    }
+    return 'signin';
+  });
   const [isWorkerMode, setIsWorkerMode] = useState(false);
   const [otpEmail, setOtpEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -281,9 +288,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [isResendingConfirm, setIsResendingConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [resendCooldown]);
 
   const signInSchema = useMemo(
     () =>
@@ -426,8 +443,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       );
       if (error) {
         const msg = error.message || '';
-        if (msg.includes('Invalid login credentials') || msg.includes('invalid_grant')) {
+        const lower = msg.toLowerCase();
+        if (lower.includes('email not confirmed')) {
+          const emailAddr = data.email.trim().toLowerCase();
+          setConfirmEmail(emailAddr.includes('@') ? emailAddr : null);
+          setFormError(
+            'Your email address is not confirmed yet. Click "Open Gmail" below to confirm your account, then sign in.'
+          );
+        } else if (
+          lower.includes('invalid login credentials') ||
+          lower.includes('invalid_grant') ||
+          lower.includes('wrong password') ||
+          lower.includes('invalid credentials')
+        ) {
+          setConfirmEmail(null);
           setFormError(copy.errInvalidCredentials);
+          window.setTimeout(() => {
+            document.getElementById('signin-password')?.focus({ preventScroll: true });
+          }, 50);
         } else if (
           msg.includes('Worker') ||
           msg.includes('Username') ||
@@ -435,15 +468,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           msg.includes('Multiple shops') ||
           msg.includes('deactivated')
         ) {
+          setConfirmEmail(null);
           setFormError(msg);
-        } else if (msg.includes('too many') || msg.includes('rate limit')) {
+        } else if (lower.includes('too many') || lower.includes('rate limit')) {
+          setConfirmEmail(null);
           setFormError(copy.errTooManyAttempts);
-        } else if (msg.includes('network') || msg.includes('fetch')) {
+        } else if (lower.includes('network') || lower.includes('fetch')) {
+          setConfirmEmail(null);
           setFormError(copy.errNetwork);
         } else {
+          setConfirmEmail(null);
           setFormError(copy.errInvalidCredentials);
         }
       } else if (redirectView) {
+        setConfirmEmail(null);
         const viewLabel =
           redirectView === 'dashboard'
             ? copy.viewDashboard
@@ -460,6 +498,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
+  const handleResendConfirmation = async () => {
+    if (!supabase || !confirmEmail || isResendingConfirm || resendCooldown > 0) return;
+    setIsResendingConfirm(true);
+    setFormError(null);
+    setFormSuccess(null);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: confirmEmail,
+        options: { emailRedirectTo: `${window.location.origin}/onboarding/business` },
+      });
+      if (error) {
+        setFormError(error.message || copy.errNetwork);
+      } else {
+        setFormSuccess(copy.resendConfirmEmailSent);
+        setResendCooldown(60);
+      }
+    } catch {
+      setFormError(copy.errNetwork);
+    } finally {
+      setIsResendingConfirm(false);
+    }
+  };
+
   const onSignUp = async (data: SignUpFormData) => {
     if (embeddedPreview || submittingRef.current) return;
     submittingRef.current = true;
@@ -468,15 +530,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     clearSessionExpiredNotice();
     setIsSubmitting(true);
     try {
+      const normalizedPhone = normalizePhoneNumber(data.phone);
       const res = await signUpWithEmail(
-        data.email.trim(),
+        data.email.trim().toLowerCase(),
         data.password,
         data.fullName.trim(),
         'Owner',
         null,
         undefined,
         {
-          phone: data.phone?.trim() || undefined,
+          phone: normalizedPhone || undefined,
           countryCode: data.countryCode || '+91',
           termsAccepted: data.termsAccepted,
           separateOnboarding: true,
@@ -485,14 +548,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       if (res.error) {
         setFormError(res.error.message || copy.errNetwork);
-      } else if (res.needsEmailConfirmation) {
-        setConfirmEmail(data.email.trim());
-        setFormSuccess(copy.msgCheckEmailConfirm);
-        setMode('signin');
-        resetSignUp();
-      } else if (!res.session) {
-        setFormSuccess(copy.msgAccountCreated);
-        setMode('signin');
+      } else if (res.needsEmailConfirmation || !res.session) {
+        const targetEmail = data.email.trim().toLowerCase();
+        setConfirmEmail(targetEmail);
+        setFormSuccess(null);
+        setFormError(null);
+        setMode('confirm_email');
+        setIsAuthModalOpen(true);
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(null, '', '/confirm-email');
+        }
         resetSignUp();
       }
     } catch {
@@ -580,11 +645,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const switchMode = (newMode: 'signin' | 'signup' | 'forgot' | 'otp') => {
+  const switchMode = (newMode: 'signin' | 'signup' | 'forgot' | 'otp' | 'confirm_email') => {
     setMode(newMode);
     setFormError(null);
     setFormSuccess(null);
-    setConfirmEmail(null);
+    if (newMode !== 'confirm_email') {
+      setConfirmEmail(null);
+      if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/confirm-email') {
+        window.history.replaceState(null, '', '/');
+      }
+    }
     setOtpSent(false);
     setOtpCode('');
     setShowPassword(false);
@@ -684,6 +754,128 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     0, 1, 0, 1, 1,
     1, 0, 1, 1, 1,
   ];
+
+  // Dedicated full-screen "Go to Email & Confirm Your Account" page after signup
+  if (mode === 'confirm_email' && !embeddedPreview) {
+    const inboxUrl = confirmEmail ? confirmationInboxUrl(confirmEmail) : 'https://mail.google.com/mail/u/0/#inbox';
+    return (
+      <div className="min-h-screen w-full bg-[var(--bg)] text-[var(--fg)] flex flex-col">
+        <header className="h-16 border-b border-[var(--border)] bg-[var(--surface-1)]/95 backdrop-blur-md">
+          <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between">
+            <span className="text-lg font-extrabold tracking-tight text-[var(--fg)]">
+              Quiker <span className="text-[var(--brand-primary)]">ERP</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                switchMode('signin');
+                setIsAuthModalOpen(true);
+              }}
+              className="text-xs font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
+            >
+              {copy.backToSignIn}
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md rounded-3xl bg-[var(--surface-1)] border border-[var(--border)] shadow-xl p-6 sm:p-8 text-center space-y-5">
+            <div
+              className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center"
+              style={{ backgroundColor: 'rgb(var(--primary-rgb) / 0.14)' }}
+            >
+              <Mail className="w-8 h-8 text-[var(--brand-primary)]" />
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--fg)]">
+                {copy.confirmEmailPageTitle}
+              </h1>
+              <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
+                {copy.confirmEmailPageSubtitle}
+              </p>
+              {confirmEmail && (
+                <div className="inline-flex items-center gap-2 mt-2 px-3.5 py-1.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs font-bold font-mono text-[var(--fg)] break-all">
+                  <Mail className="w-3.5 h-3.5 text-[var(--brand-primary)] shrink-0" />
+                  <span>{confirmEmail}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="text-left rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] p-4 space-y-2.5 text-xs text-[var(--fg-muted)]">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[var(--brand-primary)] shrink-0 mt-0.5" />
+                <span>{copy.confirmEmailStep1}</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[var(--brand-primary)] shrink-0 mt-0.5" />
+                <span>{copy.confirmEmailStep2}</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[var(--brand-primary)] shrink-0 mt-0.5" />
+                <span>{copy.confirmEmailStep3}</span>
+              </div>
+            </div>
+
+            {formError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 font-medium">
+                {formError}
+              </div>
+            )}
+            {formSuccess && (
+              <div role="status" className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 font-medium">
+                {formSuccess}
+              </div>
+            )}
+
+            <div className="space-y-2.5 pt-1">
+              <a
+                href={inboxUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 shadow-sm"
+                style={{
+                  backgroundColor: 'var(--brand-btn-bg)',
+                  color: 'var(--brand-btn-fg)',
+                }}
+              >
+                <Mail className="w-4 h-4" />
+                <span>{copy.openGmailBtn}</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+
+              {confirmEmail && (
+                <button
+                  type="button"
+                  disabled={isResendingConfirm || resendCooldown > 0}
+                  onClick={() => void handleResendConfirmation()}
+                  className="w-full min-h-[42px] px-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg)] text-xs font-semibold flex items-center justify-center gap-2 hover:border-[var(--brand-primary)] disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isResendingConfirm ? 'animate-spin' : ''}`} />
+                  <span>
+                    {resendCooldown > 0
+                      ? `${copy.resendConfirmEmailBtn} (${resendCooldown}s)`
+                      : copy.resendConfirmEmailBtn}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  switchMode('signin');
+                  setIsAuthModalOpen(true);
+                }}
+                className="w-full min-h-[42px] px-4 rounded-xl text-xs font-bold text-[var(--brand-primary)] hover:bg-[var(--surface-2)] transition cursor-pointer"
+              >
+                &larr; {copy.backToSignIn}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1058,12 +1250,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               {mode === 'signup' && copy.signUpHeading}
                               {mode === 'forgot' && copy.forgotHeading}
                               {mode === 'otp' && copy.emailOtpHeading}
+                              {mode === 'confirm_email' && copy.confirmEmailPageTitle}
                             </h2>
                             <p className="text-xs sm:text-[13px] text-[var(--fg-muted)] leading-snug">
                               {mode === 'signin' && copy.signInSubheading}
                               {mode === 'signup' && copy.signUpSubheading}
                               {mode === 'forgot' && copy.forgotSubheading}
                               {mode === 'otp' && copy.emailOtpSubheading}
+                              {mode === 'confirm_email' && copy.confirmEmailPageSubtitle}
                             </p>
                           </div>
 
@@ -1134,7 +1328,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200 font-medium"
                   >
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{formError}</span>
+                    <div className="min-w-0 space-y-2">
+                      <span className="block">{formError}</span>
+                      {confirmEmail && (
+                        <a
+                          href={confirmationInboxUrl(confirmEmail)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>{copy.openGmailBtn}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1369,6 +1577,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         {copy.newStoreAction}
                       </button>
                     </p>
+                    <div className="text-center">
+                      <a
+                        href="https://mail.google.com/mail/u/0/#inbox"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--brand-primary)] hover:underline"
+                      >
+                        <Mail className="w-3 h-3" />
+                        <span>{copy.loginGmailHint}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
                   </div>
                 )}
 

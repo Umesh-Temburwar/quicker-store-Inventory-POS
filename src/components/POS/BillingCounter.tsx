@@ -4,6 +4,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Product, ProductBatch, PaymentMode, SaleItem, CustomerGender, CustomerAgeGroup } from '../../types';
 import { computeExpiryStatus } from '../../lib/shelfLifeUtils';
+import { sanitizePostgrestSearch } from '../../lib/sanitize';
 import { subscribeToCategoryChanges } from '../../services/categoryService';
 import { useActiveStoreProfile, hasCustomStoreLogo } from '../../services/storeProfileService';
 import { 
@@ -445,7 +446,11 @@ export const BillingCounter: React.FC = () => {
             }
           }
         } else if (q.length >= 2 && supabase) {
-          const safeQ = q.replace(/[%_]/g, '');
+          const safeQ = sanitizePostgrestSearch(q);
+          if (!safeQ) {
+            if (!cancelled) setOnlineSearchResults([]);
+            return;
+          }
           const activeStoreId = workerProfile?.storeId || activeStore?.id || null;
           let searchQ = supabase
             .from('products')

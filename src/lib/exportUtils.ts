@@ -174,7 +174,7 @@ const resolveLanguage = (_explicitLang?: 'mr' | 'hi' | 'en'): 'en' => {
 
 const getReportStrings = (_lang?: 'mr' | 'hi' | 'en'): ReportLocalizedStrings => {
   const store = getCachedActiveStoreProfile();
-  const storeName = store.name || 'Quicker Store';
+  const storeName = store.name || 'Quiker ERP';
   const contactLine = [
     store.tagline || 'Inventory, POS & Retail Billing',
     [store.address, store.city].filter(Boolean).join(', '),

@@ -2,6 +2,7 @@ import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
 import { initialProducts, initialCategories, initialBrands, initialUnits, initialBatches, ProductItem } from './storeFallback.js';
 import { CreateProductInput, UpdateProductInput, ProductQueryInput } from '../schemas/productSchemas.js';
 import { AppError } from '../utils/AppError.js';
+import { sanitizePostgrestSearch } from '../utils/sanitize.js';
 import crypto from 'crypto';
 
 let inMemoryProducts = [...initialProducts];
@@ -21,7 +22,10 @@ export const getProducts = async (query: ProductQueryInput): Promise<PaginatedRe
       .select('*, category:categories(*), brand:brands(*), unit:units(*)', { count: 'exact' });
 
     if (query.search) {
-      q = q.or(`name.ilike.%${query.search}%,sku.ilike.%${query.search}%,barcode.ilike.%${query.search}%`);
+      const safeSearch = sanitizePostgrestSearch(query.search);
+      if (safeSearch) {
+        q = q.or(`name.ilike.%${safeSearch}%,sku.ilike.%${safeSearch}%,barcode.ilike.%${safeSearch}%`);
+      }
     }
 
     if (query.category_id) {

@@ -17,6 +17,7 @@ import { Product } from '../../types';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { sanitizePostgrestSearch } from '../../lib/sanitize';
 import { ProductImage, clearFailedImageUrl } from '../Common/ProductImage';
 import { ProductImagePreviewModal } from '../Common/ProductImagePreviewModal';
 import { SquareImageCropperModal } from '../Common/SquareImageCropperModal';
@@ -107,10 +108,9 @@ export const ImageHealthView: React.FC = () => {
           .order('name', { ascending: true })
           .range(nextOffset, nextOffset + OUT_OF_STOCK_PAGE_SIZE - 1);
 
-        const cleanTerm = term.trim();
+        const cleanTerm = sanitizePostgrestSearch(term);
         if (cleanTerm.length >= 2) {
-          const escaped = cleanTerm.replace(/[%_]/g, '');
-          query = query.or(`name.ilike.%${escaped}%,brand.ilike.%${escaped}%,barcode.ilike.%${escaped}%`);
+          query = query.or(`name.ilike.%${cleanTerm}%,brand.ilike.%${cleanTerm}%,barcode.ilike.%${cleanTerm}%`);
         }
 
         const { data, error } = await query;

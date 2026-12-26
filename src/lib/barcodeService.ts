@@ -9,6 +9,7 @@
  */
 
 import { supabase } from './supabase';
+import { sanitizePostgrestSearch } from './sanitize';
 import {
   PRODUCT_BARCODE_SELECT_COLS,
   PRODUCT_CATALOGUE_SELECT_COLS
@@ -344,12 +345,13 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
   }
 
   // 5. Partial match on barcode substring or product name (for torn/damaged labels)
-  if (clean.length >= 4) {
+  const safeClean = sanitizePostgrestSearch(clean);
+  if (safeClean.length >= 4) {
     try {
       const { data: partData, error: partErr } = await supabase
         .from('products')
         .select(PRODUCT_BARCODE_SELECT_COLS)
-        .or(`barcode.ilike.%${clean}%,name.ilike.%${clean}%`)
+        .or(`barcode.ilike.%${safeClean}%,name.ilike.%${safeClean}%`)
         .limit(1);
 
       if (!partErr && partData && partData.length > 0) {

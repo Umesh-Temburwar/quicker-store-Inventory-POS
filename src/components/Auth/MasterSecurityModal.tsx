@@ -600,7 +600,7 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
           </div>
 
           <h1 className="mt-2.5 text-xl font-bold text-[var(--fg)] tracking-tight leading-tight">
-            {activeStore.name || 'Inventory ERP & POS Billing'}
+            {activeStore.name || 'Quiker ERP'}
           </h1>
           <p className="mt-0.5 text-sm text-[var(--fg-muted)] leading-tight">
             POS Security Gate

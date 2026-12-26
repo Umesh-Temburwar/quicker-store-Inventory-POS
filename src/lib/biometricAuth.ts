@@ -51,7 +51,7 @@ export async function authenticateUserFingerprint(
   }
 
   const cleanEmail = (profile?.email || 'staff@quickerstore.app').trim().toLowerCase();
-  const displayName = (profile?.displayName || 'Quicker Store User').trim();
+  const displayName = (profile?.displayName || 'Quiker ERP User').trim();
   const safeEmailKey = cleanEmail.replace(/[^a-z0-9]/g, '_').slice(0, 48) || 'user';
   const STORAGE_KEY = `ydo_webauthn_cred_${safeEmailKey}`;
 
@@ -102,7 +102,7 @@ export async function authenticateUserFingerprint(
       publicKey: {
         challenge,
         rp: {
-          name: 'Quicker Store ERP'
+          name: 'Quiker ERP'
         },
         user: {
           id: userId,

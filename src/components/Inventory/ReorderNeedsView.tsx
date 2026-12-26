@@ -208,7 +208,7 @@ export const ReorderNeedsView: React.FC = () => {
   const handleCopyWhatsAppList = () => {
     const dateStr = new Date().toLocaleDateString('en-IN');
 
-    let text = `📦 *Quicker Store - Reorder Requirement Sheet* 📦\nDate: ${dateStr}\n\n`;
+    let text = `📦 *Quiker ERP - Reorder Requirement Sheet* 📦\nDate: ${dateStr}\n\n`;
     itemsNeedingRestock.forEach((it, idx) => {
       text += `${idx + 1}. *${it.name}*\n   👉 Reorder Quantity: *${it.recommendedOrderQty} ${it.unit}* (Current Stock: ${it.stock_quantity})\n\n`;
     });
@@ -222,7 +222,7 @@ export const ReorderNeedsView: React.FC = () => {
   const getReorderPayload = () => {
     return {
       title: 'Procurement & Reorder Requirements Sheet',
-      subtitle: 'Quicker Store — Inventory, POS & ERP',
+      subtitle: 'Quiker ERP — Inventory, POS & Billing',
       periodText: 'Immediate Restock Requirements',
       language,
       kpis: [

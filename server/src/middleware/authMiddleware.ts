@@ -4,6 +4,8 @@ import { ENV } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
 
+import { isValidUuid } from '../utils/sanitize.js';
+
 const ALL_VALID_ROLES: readonly UserRole[] = [
   'super_admin',
   'store_admin',
@@ -88,6 +90,10 @@ export const authMiddleware = async (
     const { data: userData, error: authError } = await supabaseClient.auth.getUser(token);
     if (authError || !userData?.user) {
       throw new AppError('Invalid or expired authentication token', 401, 'INVALID_TOKEN');
+    }
+
+    if (!isValidUuid(userData.user.id)) {
+      throw new AppError('Invalid user identifier in token', 401, 'INVALID_TOKEN');
     }
 
     // Fetch user profile from Supabase profiles table (matches either id or auth_user_id per Phase 12 schema)
