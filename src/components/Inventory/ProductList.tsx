@@ -54,9 +54,7 @@ import { ProductImageManagerModal } from '../Admin/ProductImageManagerModal';
 import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
 import {
-  GlobalCatalogueProduct,
-  fetchMaharashtraOutOfStockCatalogueCount,
-  listMaharashtraOutOfStockCatalogueProducts
+  GlobalCatalogueProduct
 } from '../../lib/barcodeService';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
@@ -160,20 +158,17 @@ export const ProductList: React.FC<ProductListProps> = ({
   const [onlineSearchedProduct, setOnlineSearchedProduct] = useState<Product | null>(null);
   const [onlineSearchResults, setOnlineSearchResults] = useState<Product[]>([]);
 
-  // Server-side Paginated State (50/page via Supabase .range() for ALL & OUT_OF_STOCK tabs)
+  // Server-side Paginated State (50/page for THIS SHOP's own OUT_OF_STOCK products only)
+  // Shared state catalogue products are NEVER listed here — they appear ONLY on barcode scan.
   const [pagedItems, setPagedItems] = useState<Product[]>([]);
   const [pagedOffset, setPagedOffset] = useState(0);
   const [isLoadingPaged, setIsLoadingPaged] = useState(false);
-  const [hasMorePaged, setHasMorePaged] = useState(true);
-  const [sharedCatalogueOutOfStockCount, setSharedCatalogueOutOfStockCount] = useState(0);
-  const [filteredSharedTotal, setFilteredSharedTotal] = useState<number | null>(null);
-  const [sharedCatalogueError, setSharedCatalogueError] = useState<string | null>(null);
-  const [isCountStale, setIsCountStale] = useState(false);
-  const [sharedReloadTick, setSharedReloadTick] = useState(0);
-  // Scope key prevents Store A's count from leaking into Store B / other states or users
+  const [hasMorePaged, setHasMorePaged] = useState(false);
+  const [shopPagedError, setShopPagedError] = useState<string | null>(null);
+  const [shopReloadTick, setShopReloadTick] = useState(0);
+  // Scope key prevents Store A's paged rows from leaking into Store B / other users
   const countScopeKey = `${user?.id || ''}:${workerProfile?.storeId || ''}:${activeStateName.toLowerCase()}`;
   const lastScopeKeyRef = useRef<string>(countScopeKey);
-  const countReqSeqRef = useRef<number>(0);
   const listReqSeqRef = useRef<number>(0);
 
   // Client windowing for in-memory tabs (renders 50 at a time, expands on scroll)
@@ -209,41 +204,17 @@ export const ProductList: React.FC<ProductListProps> = ({
 
   const isServerPagedTab = activeTab === 'OUT_OF_STOCK' && debouncedQuery.length === 0;
 
-  // Immediately clear previous workspace's shared count & items when user/store/state changes
+  // Immediately clear previous workspace's paged items when user/store/state changes
   useEffect(() => {
     if (lastScopeKeyRef.current !== countScopeKey) {
       lastScopeKeyRef.current = countScopeKey;
-      countReqSeqRef.current += 1;
       listReqSeqRef.current += 1;
-      setSharedCatalogueOutOfStockCount(0);
-      setFilteredSharedTotal(null);
-      setSharedCatalogueError(null);
-      setIsCountStale(false);
+      setShopPagedError(null);
       setPagedItems([]);
       setPagedOffset(0);
       setHasMorePaged(false);
     }
   }, [countScopeKey]);
-
-  useEffect(() => {
-    const seq = ++countReqSeqRef.current;
-    if (!workerProfile?.storeId) {
-      setSharedCatalogueOutOfStockCount(0);
-      setSharedCatalogueError(null);
-      setIsCountStale(false);
-      return;
-    }
-    void fetchMaharashtraOutOfStockCatalogueCount().then((res) => {
-      if (countReqSeqRef.current !== seq || lastScopeKeyRef.current !== countScopeKey) return;
-      if (res.error || res.count === null) {
-        // Never wipe a previously valid count to 0 on RPC error; flag it as stale instead
-        setIsCountStale(true);
-        return;
-      }
-      setSharedCatalogueOutOfStockCount(res.count);
-      setIsCountStale(false);
-    });
-  }, [workerProfile?.storeId, countScopeKey, sharedReloadTick]);
 
   useEffect(() => {
     const client = supabase;
@@ -254,10 +225,7 @@ export const ProductList: React.FC<ProductListProps> = ({
       setPagedOffset(0);
       setHasMorePaged(false);
       setIsLoadingPaged(false);
-      setFilteredSharedTotal(null);
-      setSharedCatalogueOutOfStockCount(0);
-      setSharedCatalogueError(null);
-      setIsCountStale(false);
+      setShopPagedError(null);
       return;
     }
 
@@ -265,22 +233,19 @@ export const ProductList: React.FC<ProductListProps> = ({
       setIsLoadingPaged(true);
       setPagedItems([]);
       setPagedOffset(0);
-      setHasMorePaged(true);
-      setSharedCatalogueError(null);
+      setHasMorePaged(false);
+      setShopPagedError(null);
 
       try {
         let query = client
           .from('products')
           .select(PRODUCT_SELECT_COLS)
-          .order('stock_quantity', { ascending: false })
+          .eq('store_id', workerProfile.storeId)
+          .lte('stock_quantity', 0)
           .order('name', { ascending: true })
           .order('id', { ascending: true })
           .range(0, PAGE_SIZE - 1);
 
-        query = query.eq('store_id', workerProfile.storeId);
-        if (activeTab === 'OUT_OF_STOCK') {
-          query = query.lte('stock_quantity', 0);
-        }
         if (selectedBrand !== 'All') {
           query = query.ilike('brand', selectedBrand);
         }
@@ -288,42 +253,23 @@ export const ProductList: React.FC<ProductListProps> = ({
           query = query.eq('category', selectedCategory);
         }
 
-        const [inventoryResult, sharedResult] = await Promise.all([
-          query,
-          listMaharashtraOutOfStockCatalogueProducts({
-            limit: PAGE_SIZE,
-            offset: 0,
-            category: selectedCategory,
-            brand: selectedBrand
-          })
-        ]);
+        const inventoryResult = await query;
         if (listReqSeqRef.current === seq && lastScopeKeyRef.current === countScopeKey) {
-          const inventoryRows = !inventoryResult.error && inventoryResult.data
-            ? inventoryResult.data as Product[]
-            : [];
-          setPagedItems([...inventoryRows, ...sharedResult.products]);
-          // Never wipe the known Out of Stock tab count to 0 on RPC timeout/error
-          if (sharedResult.error) {
-            setSharedCatalogueError(sharedResult.error);
-            setIsCountStale(true);
-            setFilteredSharedTotal(null);
-            setHasMorePaged(inventoryRows.length === PAGE_SIZE);
+          if (inventoryResult.error) {
+            setShopPagedError(inventoryResult.error.message || 'Unable to load out-of-stock products');
+            setPagedItems([]);
+            setHasMorePaged(false);
           } else {
-            setSharedCatalogueError(null);
-            setIsCountStale(false);
-            setFilteredSharedTotal(sharedResult.totalCount);
-            if (selectedCategory === 'All' && selectedBrand === 'All') {
-              setSharedCatalogueOutOfStockCount(sharedResult.totalCount);
-            }
-            setHasMorePaged(inventoryRows.length === PAGE_SIZE || sharedResult.products.length === PAGE_SIZE);
+            const inventoryRows = (inventoryResult.data || []) as Product[];
+            setPagedItems(inventoryRows);
+            setHasMorePaged(inventoryRows.length === PAGE_SIZE);
           }
           setPagedOffset(PAGE_SIZE);
         }
       } catch (err: unknown) {
-        console.warn('Paged inventory query error:', err);
+        console.warn('Paged shop out-of-stock query error:', err);
         if (listReqSeqRef.current === seq && lastScopeKeyRef.current === countScopeKey) {
-          setSharedCatalogueError(err instanceof Error ? err.message : 'Unable to load catalogue products');
-          setIsCountStale(true);
+          setShopPagedError(err instanceof Error ? err.message : 'Unable to load out-of-stock products');
         }
       } finally {
         if (listReqSeqRef.current === seq && lastScopeKeyRef.current === countScopeKey) {
@@ -333,7 +279,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     };
 
     void fetchFirstPage();
-  }, [isServerPagedTab, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId, countScopeKey, sharedReloadTick]);
+  }, [isServerPagedTab, selectedCategory, selectedBrand, workerProfile?.storeId, countScopeKey, shopReloadTick]);
 
   const handleLoadMorePaged = useCallback(async () => {
     if (!supabase || !workerProfile?.storeId || isLoadingPaged || !hasMorePaged || !isServerPagedTab) return;
@@ -344,16 +290,12 @@ export const ProductList: React.FC<ProductListProps> = ({
       let query = supabase
         .from('products')
         .select(PRODUCT_SELECT_COLS)
-        .order('stock_quantity', { ascending: false })
+        .eq('store_id', workerProfile.storeId)
+        .lte('stock_quantity', 0)
         .order('name', { ascending: true })
         .order('id', { ascending: true })
         .range(pagedOffset, pagedOffset + PAGE_SIZE - 1);
 
-      query = query.eq('store_id', workerProfile.storeId);
-
-      if (activeTab === 'OUT_OF_STOCK') {
-        query = query.lte('stock_quantity', 0);
-      }
       if (selectedBrand !== 'All') {
         query = query.ilike('brand', selectedBrand);
       }
@@ -361,54 +303,36 @@ export const ProductList: React.FC<ProductListProps> = ({
         query = query.eq('category', selectedCategory);
       }
 
-      const [inventoryResult, sharedResult] = await Promise.all([
-        query,
-        listMaharashtraOutOfStockCatalogueProducts({
-          limit: PAGE_SIZE,
-          offset: pagedOffset,
-          category: selectedCategory,
-          brand: selectedBrand
-        })
-      ]);
+      const inventoryResult = await query;
       if (listReqSeqRef.current !== seq || lastScopeKeyRef.current !== scopeAtStart) return;
-      const inventoryRows = !inventoryResult.error && inventoryResult.data
-        ? inventoryResult.data as Product[]
-        : [];
-      const rows = [...inventoryRows, ...sharedResult.products];
-      if (sharedResult.error) {
-        setSharedCatalogueError(sharedResult.error);
-        setIsCountStale(true);
-      } else {
-        setSharedCatalogueError(null);
-        setIsCountStale(false);
-        setFilteredSharedTotal(sharedResult.totalCount);
-        if (selectedCategory === 'All' && selectedBrand === 'All') {
-          setSharedCatalogueOutOfStockCount(sharedResult.totalCount);
-        }
+      if (inventoryResult.error) {
+        setShopPagedError(inventoryResult.error.message || 'Unable to load more out-of-stock products');
+        return;
       }
-      if (rows.length > 0) {
+      const inventoryRows = (inventoryResult.data || []) as Product[];
+      setShopPagedError(null);
+      if (inventoryRows.length > 0) {
         setPagedItems((prev) => {
           const seen = new Set(prev.map((p) => p.id));
-          const unique = rows.filter((r) => !seen.has(r.id));
+          const unique = inventoryRows.filter((r) => !seen.has(r.id));
           return [...prev, ...unique];
         });
         setPagedOffset((prev) => prev + PAGE_SIZE);
-        setHasMorePaged(inventoryRows.length === PAGE_SIZE || sharedResult.products.length === PAGE_SIZE);
-      } else if (!sharedResult.error) {
+        setHasMorePaged(inventoryRows.length === PAGE_SIZE);
+      } else {
         setHasMorePaged(false);
       }
     } catch (err: unknown) {
-      console.warn('Load more inventory error:', err);
+      console.warn('Load more shop out-of-stock error:', err);
       if (listReqSeqRef.current === seq && lastScopeKeyRef.current === scopeAtStart) {
-        setSharedCatalogueError(err instanceof Error ? err.message : 'Unable to load more catalogue products');
-        setIsCountStale(true);
+        setShopPagedError(err instanceof Error ? err.message : 'Unable to load more out-of-stock products');
       }
     } finally {
       if (listReqSeqRef.current === seq && lastScopeKeyRef.current === scopeAtStart) {
         setIsLoadingPaged(false);
       }
     }
-  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, activeTab, selectedCategory, selectedBrand, workerProfile?.storeId, countScopeKey]);
+  }, [isLoadingPaged, hasMorePaged, isServerPagedTab, pagedOffset, selectedCategory, selectedBrand, workerProfile?.storeId, countScopeKey]);
 
   // Reset local window when filters change
   useEffect(() => {
@@ -533,9 +457,12 @@ export const ProductList: React.FC<ProductListProps> = ({
       return merged;
     }
 
-    // 2. Server-paginated tabs (ALL & OUT_OF_STOCK) synced with live in-memory updates
+    // 2. Server-paginated shop OUT_OF_STOCK tab synced with live in-memory updates
+    //    Only keeps items whose live stock_quantity is still <= 0 so restocked items disappear immediately.
     if (isServerPagedTab) {
-      let list = pagedItems.map((item) => products.find((p) => p.id === item.id) || item);
+      let list = pagedItems
+        .map((item) => products.find((p) => p.id === item.id) || item)
+        .filter((item) => item.stock_quantity <= 0);
       if (selectedBrand !== 'All') {
         list = list.filter((p) => (p.brand || '').trim().toLowerCase() === selectedBrand.toLowerCase());
       }
@@ -632,7 +559,8 @@ export const ProductList: React.FC<ProductListProps> = ({
   const inStockCount = storeInStockCount ?? localInStockCount;
   const lowStockCount = storeLowStockCount ?? localLowStockCount;
   const totalCatalogueCount = Math.max(totalCatalogCount || 0, products.length);
-  const outOfStockCount = (storeOutOfStockCount ?? localOutOfStockCount) + sharedCatalogueOutOfStockCount;
+  // Out of Stock strictly counts THIS shop's own products with stock <= 0 (never shared state catalogue).
+  const outOfStockCount = storeOutOfStockCount ?? localOutOfStockCount;
   const expiringSoonCount = expiringProductIds.size;
 
   const {
@@ -1300,15 +1228,6 @@ export const ProductList: React.FC<ProductListProps> = ({
               })}
             </ChipRow>
           </div>
-
-          {activeTab === 'OUT_OF_STOCK' && (
-            <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0 tabular-nums">
-              <Layers className="w-3.5 h-3.5" />
-              <span>
-                {`${(filteredSharedTotal ?? outOfStockCount).toLocaleString('en-IN')} catalogue items${isCountStale ? ' (cached)' : ''}`}
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Categories ChipRow (Cascading from Selected Brand) */}
@@ -1322,30 +1241,6 @@ export const ProductList: React.FC<ProductListProps> = ({
             />
           ))}
         </ChipRow>
-
-        {/* Responsive Maharashtra Shared Catalogue Notice / Retry Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] leading-snug text-slate-600 dark:text-[#8FA69C]">
-          <div className="flex items-start gap-1.5 min-w-0">
-            <Layers className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-            <span>
-              {tr(
-                'Approved Maharashtra catalogue products appear under Out of Stock until you add stock to your store.',
-                'महाराष्ट्र कैटलॉग के स्वीकृत उत्पाद आउट ऑफ स्टॉक में दिखते हैं, जब तक आप उन्हें अपने स्टोर में नहीं जोड़ते।',
-                'महाराष्ट्र कॅटलॉगमधील मंजूर उत्पादने स्टॉक जोडेपर्यंत आउट ऑफ स्टॉक मध्ये दिसतात.'
-              )}
-            </span>
-          </div>
-          {sharedCatalogueError && isServerPagedTab && (
-            <button
-              type="button"
-              onClick={() => setSharedReloadTick((t) => t + 1)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60 font-bold text-[11px] hover:opacity-90 cursor-pointer shrink-0"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>Retry catalogue</span>
-            </button>
-          )}
-        </div>
 
         {/* Active Secondary Filter Indicator (Brand / Category / Expiry) */}
         {hasSecondaryFilters && (
@@ -1410,49 +1305,65 @@ export const ProductList: React.FC<ProductListProps> = ({
             <InventorySkeletonCard key={idx} />
           ))}
         </div>
-      ) : visibleProducts.length === 0 && sharedCatalogueError && isServerPagedTab ? (
+      ) : visibleProducts.length === 0 && shopPagedError && isServerPagedTab ? (
         <div className="bg-amber-50/70 dark:bg-amber-950/25 rounded-2xl p-6 sm:p-10 border border-amber-200 dark:border-amber-800/60 text-center flex flex-col items-center justify-center">
           <AlertTriangle className="w-10 h-10 text-amber-600 dark:text-amber-400 mb-2.5" />
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#E7F0EC]">
-            Could not load Maharashtra catalogue
+            Could not load out-of-stock products
           </h3>
           <p className="text-xs text-slate-600 dark:text-[#8FA69C] mt-1 mb-4 max-w-md">
-            {sharedCatalogueError}
+            {shopPagedError}
           </p>
           <button
             type="button"
-            onClick={() => setSharedReloadTick((t) => t + 1)}
+            onClick={() => setShopReloadTick((t) => t + 1)}
             className="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer active:scale-[0.97] transition-transform"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Retry Loading ({outOfStockCount.toLocaleString('en-IN')})</span>
+            <span>Retry Loading</span>
           </button>
         </div>
       ) : visibleProducts.length === 0 ? (
         <div className="bg-white dark:bg-[#131F1B] rounded-2xl p-8 sm:p-12 border border-dashed border-slate-200 dark:border-[#24352F] text-center flex flex-col items-center justify-center">
           <Package className="w-11 h-11 text-slate-300 dark:text-[#354E45] mb-2.5" />
           <h3 className="text-sm font-bold text-slate-800 dark:text-[#E7F0EC]">
-            {'No products match'}
+            {activeTab === 'OUT_OF_STOCK' && !debouncedQuery
+              ? 'All shop products are in stock'
+              : 'No products match'}
           </h3>
-          <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-1 mb-4 max-w-xs">
-            {'Try clearing your search or filters, or add a new product to your shop inventory.'}
+          <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-1 mb-4 max-w-sm">
+            {activeTab === 'OUT_OF_STOCK' && !debouncedQuery
+              ? 'Only your shop\'s own out-of-stock products appear here. Scan a barcode to find & stock in items from the database.'
+              : 'Try clearing your search or filters, scan a barcode to look up in the database, or add a new product.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             {canEditStock && /^\d{5,}$/.test(searchQuery.trim()) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingNewBarcode(searchQuery.trim());
-                  setForceRegisterNewBarcode(true);
-                  setShowBarcodeStockIn(true);
-                }}
-                className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer shadow-xs"
-              >
-                <Barcode className="w-4 h-4" />
-                <span>
-                  {'Register New Barcode'}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingNewBarcode(searchQuery.trim());
+                    setForceRegisterNewBarcode(false);
+                    setShowBarcodeStockIn(true);
+                  }}
+                  className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer shadow-xs"
+                >
+                  <Barcode className="w-4 h-4" />
+                  <span>Lookup &amp; Stock In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingNewBarcode(searchQuery.trim());
+                    setForceRegisterNewBarcode(true);
+                    setShowBarcodeStockIn(true);
+                  }}
+                  className="h-10 px-4 rounded-xl bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] text-slate-800 dark:text-[#E7F0EC] text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Register New Barcode</span>
+                </button>
+              </>
             )}
             {(searchQuery || hasSecondaryFilters || activeTab !== 'IN_STOCK') && (
               <button
@@ -1672,7 +1583,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         <div ref={loadMoreSentinelRef} className="pt-4 pb-2 flex flex-col items-center gap-2">
           <p className="text-[11px] font-semibold text-slate-500 dark:text-[#8FA69C] tabular-nums">
             {isServerPagedTab
-              ? `Showing ${visibleProducts.length.toLocaleString('en-IN')} of ${(filteredSharedTotal ?? outOfStockCount).toLocaleString('en-IN')} products`
+              ? `Showing ${visibleProducts.length.toLocaleString('en-IN')} of ${outOfStockCount.toLocaleString('en-IN')} out-of-stock products`
               : `Showing ${visibleProducts.length.toLocaleString('en-IN')} of ${filteredProducts.length.toLocaleString('en-IN')} products`}
           </p>
           {isLoadingPaged ? (

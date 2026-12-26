@@ -80,30 +80,49 @@ export function isPublishableBarcode(rawBarcode: string): boolean {
 }
 
 /**
- * Generate variations of a barcode to handle leading zero differences
- * e.g., '890610501822' -> ['890610501822', '0890610501822']
+ * Normalize raw barcode input (strip spaces/hyphens, uppercase).
+ */
+export function normalizeBarcodeInput(rawBarcode: string): string {
+  return (rawBarcode || '').replace(/[\s\-]+/g, '').trim().toUpperCase();
+}
+
+/**
+ * Generate variations of a barcode to handle leading zero & GTIN-8/12/13/14 differences
+ * e.g., '890610501822' -> ['890610501822', '0890610501822', '00890610501822']
+ * Rejects empty and all-zero codes so bogus matches never occur.
  */
 export function getBarcodeCandidates(rawBarcode: string): string[] {
-  const clean = rawBarcode.trim();
+  const clean = normalizeBarcodeInput(rawBarcode);
   if (!clean) return [];
 
-  const candidates = new Set<string>();
-  candidates.add(clean);
+  if (/^\d+$/.test(clean)) {
+    const noZero = clean.replace(/^0+/, '');
+    if (!noZero) return [];
 
-  // If it doesn't start with 0, add version with leading 0 (EAN-13 from UPC-12)
-  if (!clean.startsWith('0')) {
-    candidates.add('0' + clean);
-    candidates.add('00' + clean);
+    const candidates = new Set<string>([clean, noZero]);
+    if (clean.length < 14) candidates.add('0' + clean);
+    if (clean.length < 13) candidates.add('00' + clean);
+    if (noZero.length <= 8) candidates.add(noZero.padStart(8, '0'));
+    if (noZero.length <= 12) candidates.add(noZero.padStart(12, '0'));
+    if (noZero.length <= 13) candidates.add(noZero.padStart(13, '0'));
+    if (noZero.length <= 14) candidates.add(noZero.padStart(14, '0'));
+    return Array.from(candidates);
   }
 
-  // Version with leading zeros stripped
-  const noZero = clean.replace(/^0+/, '');
-  if (noZero) {
-    candidates.add(noZero);
-    candidates.add('0' + noZero);
-  }
+  return [clean];
+}
 
-  return Array.from(candidates);
+/**
+ * Check whether a stored product barcode matches any normalized candidate.
+ */
+export function productBelongsToBarcode(
+  productBarcode: string | null | undefined,
+  candidates: string[]
+): boolean {
+  if (!productBarcode || candidates.length === 0) return false;
+  const normalized = normalizeBarcodeInput(productBarcode);
+  if (!normalized) return false;
+  return candidates.includes(normalized);
 }
 
 /**
@@ -112,12 +131,15 @@ export function getBarcodeCandidates(rawBarcode: string): string[] {
  * in-state product discovery; world-wide / cross-state fallback is removed.
  */
 export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<BarcodeSearchResult> {
-  const clean = rawBarcode.trim();
+  const clean = normalizeBarcodeInput(rawBarcode);
   if (!clean || !supabase) {
     return { found: false, product: null, barcode: clean, source: 'local' };
   }
 
   const candidates = getBarcodeCandidates(clean);
+  if (candidates.length === 0) {
+    return { found: false, product: null, barcode: clean, source: 'local' };
+  }
 
   // ============================================================================
   // PHASE 102 / 110 — UNIFIED STATE CATALOGUE LOOKUP (PRIORITY #1)
@@ -245,7 +267,7 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     console.warn('[BarcodeService] product_barcodes lookup error:', err);
   }
 
-  // 2. Direct query on public.products table (explicit slim columns)
+  // 2. Direct query on public.products table (explicit slim columns, incl. out-of-stock)
   try {
     const { data: pData, error: pErr } = await supabase
       .from('products')

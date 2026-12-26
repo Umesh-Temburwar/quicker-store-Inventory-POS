@@ -15,7 +15,12 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Product, ProductCategory, ProductUnit } from '../../types';
 import { playBeepSound, playSuccessChime, unlockAudioFeedback } from '../../utils/audioUtils';
 import { supabase } from '../../lib/supabase';
-import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
+import {
+  getBarcodeCandidates,
+  normalizeBarcodeInput,
+  productBelongsToBarcode,
+  searchProductByBarcodeOnline
+} from '../../lib/barcodeService';
 import { requestNativeCameraPermission } from '../../services/capacitorService';
 import {
   isSpeechRecognitionSupported,
@@ -66,7 +71,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   initialProduct,
   forceRegisterNew = false,
 }) => {
-  const { products, addProduct, addBatch, publishProductToCatalogue } = useStore();
+  const { products, addProduct, addBatch, adoptCatalogueProduct, publishProductToCatalogue } = useStore();
   const { language, tr, getProductDisplayName } = useLanguage();
 
   // Step 1: Scan | Step 2: Register New (if not found) | Step 3: Enter Stock Details | Step 4: Confirm Summary | Step 5: Success
@@ -93,16 +98,19 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const [scanTarget, setScanTarget] = useState<'barcode' | 'numbers'>('barcode');
   const [validationResult, setValidationResult] = useState<BarcodeValidationResult | null>(null);
   const [matchedSource, setMatchedSource] = useState<'product_barcodes' | 'products' | 'rpc' | 'local' | 'catalogue' | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
 
-  // Auto-search when user types complete barcode digits on the scan step
+  // Debounced auto-search when user types complete GTIN-8/12/13/14 digits (prevents cutting off EAN-13 at digit 12)
   useEffect(() => {
-    if (step !== 'scan') return;
-    const clean = barcodeInput.trim();
-    if ((clean.length === 12 || clean.length === 13) && /^\d+$/.test(clean)) {
+    if (!isOpen || step !== 'scan') return;
+    const clean = normalizeBarcodeInput(barcodeInput);
+    if (!/^\d+$/.test(clean) || ![8, 12, 13, 14].includes(clean.length)) return;
+    const timer = setTimeout(() => {
       playBeepSound();
-      lookupBarcode(clean);
-    }
-  }, [barcodeInput, step]);
+      void lookupBarcode(clean);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [barcodeInput, step, isOpen]);
 
   // Matched / Selected Product
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -274,6 +282,9 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setCameraError(null);
     setIsSubmitting(false);
     setIsRegistering(false);
+    setIsLookingUp(false);
+    setMatchedSource(null);
+    setValidationResult(null);
     setCataloguePublishStatus('idle');
   };
 
@@ -653,16 +664,16 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     lookupBarcode(clean);
   };
 
-  // Lookup barcode in database & local products
+  // Lookup barcode in shop inventory & state shared catalogue database
   const lookupBarcode = async (code: string) => {
     setErrorMessage(null);
-    const clean = code.trim();
+    const clean = normalizeBarcodeInput(code);
     if (!clean) return;
 
-    // 1. Check local StoreContext first
-    const candidates = [clean, '0' + clean, clean.replace(/^0+/, '')];
+    // 1. Check local StoreContext first with full GTIN-8/12/13/14 normalization
+    const candidates = getBarcodeCandidates(clean);
     const localMatch = products.find(
-      (p) => (p.barcode && candidates.includes(p.barcode.trim())) || p.id === clean
+      (p) => productBelongsToBarcode(p.barcode, candidates) || p.id === clean
     );
 
     if (localMatch) {
@@ -671,7 +682,8 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       return;
     }
 
-    // 2. Query online database (product_barcodes, products, RPC, product_catalogue)
+    // 2. Query online database (product_barcodes, products, fn_lookup_global_product, catalogue)
+    setIsLookingUp(true);
     try {
       const result = await searchProductByBarcodeOnline(clean);
       if (result.found && result.product) {
@@ -681,6 +693,8 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       }
     } catch (e) {
       console.warn('Online barcode lookup failed:', e);
+    } finally {
+      setIsLookingUp(false);
     }
 
     setMatchedSource(null);
@@ -693,8 +707,10 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const proceedWithProduct = (product: Product) => {
     stopCamera();
     setSelectedProduct(product);
-    setPurchasePrice(product.purchase_price || 0);
-    setSellingPrice(product.selling_price || 0);
+    setPurchasePrice(product.purchase_price > 0 ? product.purchase_price : '');
+    setSellingPrice(product.selling_price > 0 ? product.selling_price : '');
+    setQuantity((prev) => (prev === '' || Number(prev) <= 0 ? 10 : prev));
+    setBatchNo(generateBatchNumber());
     setStep('details');
   };
 
@@ -907,39 +923,35 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setErrorMessage(null);
 
     const qtyToAdd = Number(quantity);
-    const pCost = typeof purchasePrice === 'number' ? purchasePrice : selectedProduct.purchase_price;
-    const pPrice = typeof sellingPrice === 'number' ? sellingPrice : selectedProduct.selling_price;
+    const pCost = typeof purchasePrice === 'number' ? purchasePrice : (selectedProduct.purchase_price || 0);
+    const pPrice = typeof sellingPrice === 'number' ? sellingPrice : (selectedProduct.selling_price || 0);
     const finalBatch = batchNo.trim() || generateBatchNumber();
+    const cleanBc = normalizeBarcodeInput(barcodeInput || selectedProduct.barcode || '');
 
     try {
-      // 1. Try atomic backend RPC
-      let rpcSuccess = false;
-      if (supabase) {
-        try {
-          const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_barcode_stock_in', {
-            p_barcode: barcodeInput.trim() || selectedProduct.barcode,
-            p_quantity: qtyToAdd,
-            p_purchase_price: pCost,
-            p_selling_price: pPrice,
-            p_batch_no: finalBatch,
-            p_expiry_date: expiryDate,
-            p_mfg_date: mfgDate,
-            p_supplier_name: supplierName.trim() || null,
-            p_notes: notes.trim() || 'Stock added via Barcode Stock-In'
-          });
-
-          if (!rpcErr && rpcRes && rpcRes.success) {
-            rpcSuccess = true;
-          }
-        } catch (rpcEx) {
-          console.warn('RPC fn_barcode_stock_in fallback to client store:', rpcEx);
+      // 1. If product came from the shared state catalogue (or isn't yet in this shop),
+      //    adopt it into public.products FIRST so addBatch gets a real tenant product_id!
+      let targetProduct = selectedProduct;
+      const isAlreadyInShop = products.some((p) => p.id === selectedProduct.id);
+      if (matchedSource === 'catalogue' || !isAlreadyInShop) {
+        const adopted = await adoptCatalogueProduct({
+          catalogueProductId: matchedSource === 'catalogue' ? selectedProduct.id : undefined,
+          barcode: cleanBc || undefined,
+          product: { ...selectedProduct, purchase_price: pCost, selling_price: pPrice },
+          purchasePrice: pCost,
+          sellingPrice: pPrice,
+          unit: selectedProduct.unit
+        });
+        if (!adopted) {
+          throw new Error('Could not add this product to your shop before stocking in. Please try again.');
         }
+        targetProduct = adopted;
       }
 
-      // 2. Always sync frontend storeContext batch & product
+      // 2. Sync frontend StoreContext & Supabase batch + stock_quantity atomically
       await addBatch({
-        product_id: selectedProduct.id,
-        product_name: selectedProduct.name,
+        product_id: targetProduct.id,
+        product_name: targetProduct.name,
         batch_no: finalBatch,
         mfg_date: mfgDate,
         expiry_date: expiryDate,
@@ -948,14 +960,14 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         purchase_price: pCost,
         selling_price: pPrice,
         supplier_name: supplierName.trim() || undefined,
-        notes: notes.trim() || undefined
-      }, selectedProduct);
+        notes: notes.trim() || 'Stock added via Barcode Stock-In'
+      }, targetProduct);
 
-      const newTotalStock = Number(selectedProduct.stock_quantity || 0) + qtyToAdd;
+      const newTotalStock = Number(targetProduct.stock_quantity || 0) + qtyToAdd;
 
       setLastStockInResult({
-        productName: selectedProduct.name,
-        barcode: barcodeInput.trim() || selectedProduct.barcode || 'N/A',
+        productName: targetProduct.name,
+        barcode: cleanBc || targetProduct.barcode || 'N/A',
         batchNo: finalBatch,
         qtyAdded: qtyToAdd,
         newTotalStock
@@ -963,7 +975,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
 
       playBeepSound();
       if (onSuccess) {
-        onSuccess(selectedProduct, finalBatch, qtyToAdd);
+        onSuccess(targetProduct, finalBatch, qtyToAdd);
       }
       setStep('success');
     } catch (err: any) {
@@ -1201,12 +1213,12 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                 </label>
                 <button
                   type="submit"
-                  disabled={!barcodeInput.trim()}
+                  disabled={!barcodeInput.trim() || isLookingUp}
                   aria-label="Search barcode"
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition active:scale-95 shrink-0 cursor-pointer"
                 >
-                  <Search className="w-4 h-4" />
-                  <span className="hidden sm:inline">Search</span>
+                  {isLookingUp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{isLookingUp ? 'Searching...' : 'Search'}</span>
                 </button>
               </form>
             </div>
@@ -1346,45 +1358,248 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
             </form>
           )}
 
-          {/* STEP 3: PRODUCT ALREADY IN DATABASE (CLEAN DISPLAY, NO EXTRA FIELDS) */}
+          {/* STEP 3: PRODUCT FOUND (SHOP OR SHARED CATALOGUE) -> FULL STOCK-IN FORM */}
           {step === 'details' && selectedProduct && (
-            <div className="space-y-4">
-              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500/40 rounded-2xl text-center space-y-3">
-                <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-sm">
-                  <CheckCircle2 className="w-6 h-6" />
+            <form onSubmit={handleProceedToConfirm} className="space-y-4">
+              <div
+                className={`p-3.5 rounded-2xl border-2 flex items-start gap-3 ${
+                  matchedSource === 'catalogue'
+                    ? 'bg-sky-50 dark:bg-sky-950/35 border-sky-300 dark:border-sky-800'
+                    : selectedProduct.stock_quantity <= 0
+                    ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-800'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400/50'
+                }`}
+              >
+                <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] flex items-center justify-center shrink-0">
+                  <PackagePlus className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <div>
-                  <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
-                    {tr(
-                      '✓ Product already exists in database',
-                      '✓ उत्पाद डेटाबेस में पहले से उपलब्ध है',
-                      '✓ उत्पादन डेटाबेसमध्ये आधीच उपलब्ध आहे'
-                    )}
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/80 dark:bg-[#131F1B]/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24352F]">
+                    {matchedSource === 'catalogue'
+                      ? 'Shared Catalogue — Not in Shop Yet'
+                      : selectedProduct.stock_quantity <= 0
+                      ? 'Out of Stock — Ready to Stock In'
+                      : 'In Shop — Add More Stock'}
                   </span>
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1 truncate">
                     {getProductDisplayName(selectedProduct)}
                   </h3>
-                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    {tr('Barcode:', 'बारकोड:', 'बारकोड:')} <strong className="text-slate-800 dark:text-slate-200">{selectedProduct.barcode || barcodeInput}</strong> | {tr('Stock:', 'स्टॉक:', 'साठा:')} <strong className="text-emerald-600 dark:text-emerald-400">{selectedProduct.stock_quantity || 0} {selectedProduct.unit}</strong>
+                  <p className="font-mono text-[11px] text-slate-600 dark:text-[#8FA69C] mt-0.5">
+                    Barcode: <strong>{selectedProduct.barcode || barcodeInput}</strong> | Current Stock:{' '}
+                    <strong>{selectedProduct.stock_quantity || 0} {selectedProduct.unit}</strong>
                   </p>
                 </div>
               </div>
 
-              <div className="flex justify-center gap-3 pt-2">
+              {/* Quantity + Quick Presets */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
+                  Quantity to Add ({selectedProduct.unit}) *
+                </label>
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  required
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                  placeholder="Enter quantity"
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border-2 border-emerald-500 rounded-xl text-base font-black text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {[5, 10, 20, 50, 100].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setQuantity(preset)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border border-slate-200 dark:border-[#24352F] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      +{preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Purchase & Selling Prices */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <DollarSign className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Purchase Cost (₹)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={purchasePrice}
+                    onChange={(e) => setPurchasePrice(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <Tag className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Selling Rate (₹)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={sellingPrice}
+                    onChange={(e) => setSellingPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Batch & Dates */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <Layers className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Batch No</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={batchNo}
+                    onChange={(e) => setBatchNo(e.target.value)}
+                    placeholder="Auto batch"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Mfg Date</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={mfgDate}
+                    onChange={(e) => setMfgDate(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <Calendar className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Expiry Date *</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[3, 7, 30, 90, 180].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setExpiryDaysFromToday(days)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-[#24352F] text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    +{days}d exp
+                  </button>
+                ))}
+              </div>
+
+              {/* Optional Supplier & Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 mb-1">
+                    <Truck className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Supplier (Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={supplierName}
+                    onChange={(e) => setSupplierName(e.target.value)}
+                    placeholder="Supplier name"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-1 block">
+                    Notes (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Lot notes"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-[#24352F]">
                 <button
                   type="button"
                   onClick={resetAll}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md shadow-emerald-600/30 active:scale-95 transition"
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>{tr('Scan Next Barcode', 'अगला बारकोड स्कैन करें', 'पुढील बारकोड स्कॅन करा')}</span>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Scan Next</span>
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-2 shadow-md shadow-emerald-600/30 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Review &amp; Stock In</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* STEP 4: CONFIRM STOCK IN SUMMARY */}
+          {step === 'confirm' && selectedProduct && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-extrabold text-sm">
+                  <ShieldCheck className="w-5 h-5" />
+                  <span>Confirm Stock In</span>
+                </div>
+                <div className="grid grid-cols-2 gap-y-1.5 pt-1 text-slate-700 dark:text-slate-200">
+                  <span className="text-slate-500 dark:text-[#8FA69C]">Product:</span>
+                  <strong className="truncate">{getProductDisplayName(selectedProduct)}</strong>
+                  <span className="text-slate-500 dark:text-[#8FA69C]">Source:</span>
+                  <strong>{matchedSource === 'catalogue' ? 'Shared Catalogue (will be added to shop)' : 'Shop Inventory'}</strong>
+                  <span className="text-slate-500 dark:text-[#8FA69C]">Adding Qty:</span>
+                  <strong className="text-emerald-700 dark:text-emerald-400">+{quantity} {selectedProduct.unit}</strong>
+                  <span className="text-slate-500 dark:text-[#8FA69C]">New Total Stock:</span>
+                  <strong>{Number(selectedProduct.stock_quantity || 0) + Number(quantity || 0)} {selectedProduct.unit}</strong>
+                  <span className="text-slate-500 dark:text-[#8FA69C]">Purchase / Selling:</span>
+                  <strong>₹{purchasePrice || 0} / ₹{sellingPrice || 0}</strong>
+                  <span className="text-slate-500 dark:text-[#8FA69C]">Batch / Expiry:</span>
+                  <strong className="font-mono">{batchNo || 'Auto'} • {expiryDate}</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-[#24352F]">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => setStep('details')}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  Back
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition"
+                  disabled={isSubmitting}
+                  onClick={handleConfirmStockIn}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-2 shadow-md shadow-emerald-600/30 disabled:opacity-50 cursor-pointer"
                 >
-                  {tr('Done / Close', 'पूर्ण / बंद करें', 'पूर्ण झाले / बंद करा')}
+                  {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  <span>{isSubmitting ? 'Saving Stock...' : 'Confirm & Add Stock'}</span>
                 </button>
               </div>
             </div>
@@ -1417,6 +1632,12 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
               <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-block text-left text-xs space-y-1 font-mono">
                 <div>{tr('Product:', 'उत्पाद:', 'उत्पादन:')} <strong className="text-slate-900 dark:text-white text-sm">{lastStockInResult.productName}</strong></div>
                 <div>{tr('Barcode:', 'बारकोड:', 'बारकोड:')} <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{lastStockInResult.barcode}</strong></div>
+                {lastStockInResult.qtyAdded > 0 && (
+                  <>
+                    <div>Added: <strong className="text-emerald-600 dark:text-emerald-400">+{lastStockInResult.qtyAdded}</strong></div>
+                    <div>New Total Stock: <strong className="text-slate-900 dark:text-white">{lastStockInResult.newTotalStock}</strong></div>
+                  </>
+                )}
               </div>
 
               {/* PHASE 107 / 110 — state catalogue publish status */}
