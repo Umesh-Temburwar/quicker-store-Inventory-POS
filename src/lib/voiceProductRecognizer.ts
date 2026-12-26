@@ -458,6 +458,8 @@ export async function ensureMobileMicrophonePermission(): Promise<
   }
 }
 
+export const ensureMicrophonePermission = ensureMobileMicrophonePermission;
+
 export interface MobileVoiceController {
   stop: () => void;
   abort: () => void;
@@ -647,9 +649,9 @@ export function startMobileVoiceRecognition(options: {
     }
   };
 
-  if (isMobile && !cachedMicPermissionGranted) {
-    // Request explicit microphone permission inside the user tap so Android Chrome / iOS Safari
-    // reliably displays the native OS/browser Allow Microphone dialog before SpeechRecognition starts.
+  if (!cachedMicPermissionGranted) {
+    // Request explicit microphone permission inside the user tap on both desktop & mobile browsers
+    // so Chrome, Edge, Safari, and Android WebView reliably show the native Allow Microphone prompt.
     void ensureMobileMicrophonePermission().then((perm) => {
       if (abortedBeforeStart || finished) return;
       if (!perm.granted) {

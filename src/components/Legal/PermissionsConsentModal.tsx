@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Camera,
+  Mic,
   Bell,
   Database,
   Fingerprint,
@@ -14,43 +15,20 @@ import {
 } from 'lucide-react';
 import { Logo } from '../brand/Logo';
 import { useTheme } from '../../context/ThemeContext';
+import { requestNativeCameraPermission } from '../../services/capacitorService';
 import {
   PERMISSION_DISCLOSURES,
   PLAY_STORE_APP_META,
   type LegalDocKey,
 } from './playStoreLegalContent';
+import {
+  PERMISSIONS_CONSENT_STORAGE_KEY,
+  PERMISSIONS_CONSENT_VERSION,
+  getStoredPermissionsConsent,
+  type StoredPermissionsConsent,
+} from './legalModalsBridge';
 
-export const PERMISSIONS_CONSENT_STORAGE_KEY = 'quiker_permissions_consent_v1';
-
-export interface StoredPermissionsConsent {
-  version: number;
-  acceptedLegal: boolean;
-  cameraOptIn: boolean;
-  notificationsOptIn: boolean;
-  essentialOnly: boolean;
-  consentedAt: string;
-}
-
-export const getStoredPermissionsConsent = (): StoredPermissionsConsent | null => {
-  try {
-    const raw = localStorage.getItem(PERMISSIONS_CONSENT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredPermissionsConsent>;
-    if (typeof parsed.version === 'number' && parsed.acceptedLegal) {
-      return {
-        version: parsed.version,
-        acceptedLegal: Boolean(parsed.acceptedLegal),
-        cameraOptIn: Boolean(parsed.cameraOptIn),
-        notificationsOptIn: Boolean(parsed.notificationsOptIn),
-        essentialOnly: Boolean(parsed.essentialOnly),
-        consentedAt: parsed.consentedAt || new Date().toISOString(),
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-};
+export { PERMISSIONS_CONSENT_STORAGE_KEY, getStoredPermissionsConsent, type StoredPermissionsConsent };
 
 export const savePermissionsConsent = (data: StoredPermissionsConsent): void => {
   try {
@@ -64,6 +42,7 @@ type RuntimePermStatus = 'granted' | 'denied' | 'prompt' | 'unavailable';
 
 const PERM_ICONS = {
   camera: Camera,
+  microphone: Mic,
   notifications: Bell,
   storage: Database,
   biometric: Fingerprint,
@@ -87,10 +66,14 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
   const saved = getStoredPermissionsConsent();
 
   const [cameraOptIn, setCameraOptIn] = useState<boolean>(saved ? saved.cameraOptIn : true);
+  const [microphoneOptIn, setMicrophoneOptIn] = useState<boolean>(
+    saved ? saved.microphoneOptIn : true
+  );
   const [notificationsOptIn, setNotificationsOptIn] = useState<boolean>(
     saved ? saved.notificationsOptIn : true
   );
   const [cameraStatus, setCameraStatus] = useState<RuntimePermStatus>('prompt');
+  const [micStatus, setMicStatus] = useState<RuntimePermStatus>('prompt');
   const [notifStatus, setNotifStatus] = useState<RuntimePermStatus>('prompt');
   const [isRequesting, setIsRequesting] = useState(false);
 
@@ -110,19 +93,36 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
         setNotifStatus('unavailable');
       }
 
-      try {
-        if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      const hasGetUserMedia =
+        typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+      if (!hasGetUserMedia) {
+        setCameraStatus('unavailable');
+        setMicStatus('unavailable');
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+        try {
           const camQuery = await navigator.permissions.query({
             name: 'camera' as PermissionName,
           });
           if (camQuery.state === 'granted' || camQuery.state === 'denied' || camQuery.state === 'prompt') {
             setCameraStatus(camQuery.state);
           }
-        } else if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-          setCameraStatus('unavailable');
+        } catch {
+          // Firefox/WebViews throw on 'camera' query — keep default 'prompt'
         }
-      } catch {
-        // Firefox/WebViews throw on 'camera' query — keep default 'prompt'
+
+        try {
+          const micQuery = await navigator.permissions.query({
+            name: 'microphone' as PermissionName,
+          });
+          if (micQuery.state === 'granted' || micQuery.state === 'denied' || micQuery.state === 'prompt') {
+            setMicStatus(micQuery.state);
+          }
+        } catch {
+          // Firefox/WebViews throw on 'microphone' query — keep default 'prompt'
+        }
       }
     };
 
@@ -140,23 +140,83 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const mapMediaErrorToStatus = (err: unknown): RuntimePermStatus => {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'unavailable';
+    return 'denied';
+  };
+
+  const requestCameraOnly = async (): Promise<RuntimePermStatus> => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return 'unavailable';
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+      });
+      stream.getTracks().forEach((track) => track.stop());
+      return 'granted';
+    } catch (err) {
+      // Desktop webcams may reject facingMode constraints; retry plain { video: true }
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError') {
+        try {
+          const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          fallbackStream.getTracks().forEach((track) => track.stop());
+          return 'granted';
+        } catch (fallbackErr) {
+          return mapMediaErrorToStatus(fallbackErr);
+        }
+      }
+      return mapMediaErrorToStatus(err);
+    }
+  };
+
+  const requestMicrophoneOnly = async (): Promise<RuntimePermStatus> => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return 'unavailable';
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream.getTracks().forEach((track) => track.stop());
+      return 'granted';
+    } catch (err) {
+      return mapMediaErrorToStatus(err);
+    }
+  };
+
   const handleAllowSelected = async () => {
     setIsRequesting(true);
     try {
-      if (
-        cameraOptIn &&
-        cameraStatus !== 'granted' &&
-        typeof navigator !== 'undefined' &&
-        navigator.mediaDevices?.getUserMedia
-      ) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment' },
-          });
-          stream.getTracks().forEach((track) => track.stop());
-          setCameraStatus('granted');
-        } catch {
-          setCameraStatus('denied');
+      const needsCameraPrompt = cameraOptIn && cameraStatus !== 'granted';
+      const needsMicPrompt = microphoneOptIn && micStatus !== 'granted';
+
+      if (needsCameraPrompt) {
+        await requestNativeCameraPermission();
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        if (needsCameraPrompt && needsMicPrompt) {
+          try {
+            // Single combined browser prompt on Desktop & Mobile when both Camera & Mic are selected
+            const combinedStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' } },
+              audio: true,
+            });
+            combinedStream.getTracks().forEach((track) => track.stop());
+            setCameraStatus('granted');
+            setMicStatus('granted');
+          } catch {
+            // Fall back individually if only camera or only microphone exists / was denied
+            const camRes = await requestCameraOnly();
+            setCameraStatus(camRes);
+            const micRes = await requestMicrophoneOnly();
+            setMicStatus(micRes);
+          }
+        } else if (needsCameraPrompt) {
+          setCameraStatus(await requestCameraOnly());
+        } else if (needsMicPrompt) {
+          setMicStatus(await requestMicrophoneOnly());
         }
       }
 
@@ -174,9 +234,10 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
       }
 
       savePermissionsConsent({
-        version: 1,
+        version: PERMISSIONS_CONSENT_VERSION,
         acceptedLegal: true,
         cameraOptIn,
+        microphoneOptIn,
         notificationsOptIn,
         essentialOnly: false,
         consentedAt: new Date().toISOString(),
@@ -189,9 +250,10 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
 
   const handleEssentialOnly = () => {
     savePermissionsConsent({
-      version: 1,
+      version: PERMISSIONS_CONSENT_VERSION,
       acceptedLegal: true,
       cameraOptIn: false,
+      microphoneOptIn: false,
       notificationsOptIn: false,
       essentialOnly: true,
       consentedAt: new Date().toISOString(),
@@ -201,7 +263,13 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
 
   const renderStatusPill = (id: string, requiredLabel: 'Optional' | 'Essential') => {
     const status =
-      id === 'camera' ? cameraStatus : id === 'notifications' ? notifStatus : 'essential';
+      id === 'camera'
+        ? cameraStatus
+        : id === 'microphone'
+          ? micStatus
+          : id === 'notifications'
+            ? notifStatus
+            : 'essential';
 
     if (status === 'granted') {
       return (
@@ -214,6 +282,13 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
       return (
         <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
           Blocked in Browser
+        </span>
+      );
+    }
+    if (status === 'unavailable') {
+      return (
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[var(--fg-muted)] border border-[var(--border)]">
+          Unavailable
         </span>
       );
     }
@@ -271,13 +346,16 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-2.5">
           {PERMISSION_DISCLOSURES.map((item) => {
             const Icon = PERM_ICONS[item.id];
-            const isInteractive = item.id === 'camera' || item.id === 'notifications';
+            const isInteractive =
+              item.id === 'camera' || item.id === 'microphone' || item.id === 'notifications';
             const checked =
               item.id === 'camera'
                 ? cameraOptIn
-                : item.id === 'notifications'
-                  ? notificationsOptIn
-                  : true;
+                : item.id === 'microphone'
+                  ? microphoneOptIn
+                  : item.id === 'notifications'
+                    ? notificationsOptIn
+                    : true;
 
             return (
               <div
@@ -314,6 +392,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
                     aria-label={`Toggle ${item.title}`}
                     onClick={() => {
                       if (item.id === 'camera') setCameraOptIn((prev) => !prev);
+                      if (item.id === 'microphone') setMicrophoneOptIn((prev) => !prev);
                       if (item.id === 'notifications') setNotificationsOptIn((prev) => !prev);
                     }}
                     className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 mt-0.5 cursor-pointer flex items-center ${
