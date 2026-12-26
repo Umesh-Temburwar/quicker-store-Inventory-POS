@@ -429,7 +429,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       }
 
       const track = stream.getVideoTracks()[0];
-      const focusCaps = await optimizeTrackForBarcode(track, 1.5);
+      const focusCaps = await optimizeTrackForBarcode(track, 1.0);
       if (sessionId !== cameraSessionRef.current) return;
       setHasTorch(focusCaps.hasTorch);
       setCameraZoom(focusCaps.zoom);
@@ -502,8 +502,8 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
             }
           }
 
-          // 2. Time-Sliced Single-Pass ZXing Fallback (1 lightweight pass per tick)
-          const shouldRunZxing = !hasNativeDetector || tickCounter % 5 === 0;
+          // 2. Time-Sliced Single-Pass ZXing Fallback (runs every 2nd tick alongside native detector)
+          const shouldRunZxing = !hasNativeDetector || tickCounter % 2 === 0;
           if (shouldRunZxing && scanCtx && isLoopRunning) {
             const rawText = decodeVideoSingleStep(
               videoElement,
@@ -525,7 +525,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
           // ignore transient frame capture glitches
         }
 
-        scheduleNextTick(hasNativeDetector ? 100 : 120);
+        scheduleNextTick(hasNativeDetector ? 35 : 50);
       };
 
       if (sessionId !== cameraSessionRef.current) {

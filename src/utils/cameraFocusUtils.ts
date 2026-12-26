@@ -120,8 +120,8 @@ export async function acquireBarcodeCameraStream(
     stream =
       (await tryGetVideoStream({
         deviceId: { exact: preferredDeviceId },
-        width: { ideal: 1920, max: 1920 },
-        height: { ideal: 1080, max: 1080 },
+        width: { ideal: 1280, max: 1920 },
+        height: { ideal: 720, max: 1080 },
         frameRate: { ideal: 30 },
       })) ||
       (await tryGetVideoStream({
@@ -132,12 +132,6 @@ export async function acquireBarcodeCameraStream(
   if (!stream) {
     const facingConstraint = facingMode === 'environment' ? { ideal: 'environment' } : 'user';
     stream =
-      (await tryGetVideoStream({
-        facingMode: facingConstraint,
-        width: { ideal: 1920, max: 1920 },
-        height: { ideal: 1080, max: 1080 },
-        frameRate: { ideal: 30 },
-      })) ||
       (await tryGetVideoStream({
         facingMode: facingConstraint,
         width: { ideal: 1280, max: 1920 },
@@ -190,8 +184,8 @@ export async function acquireBarcodeCameraStream(
           const betterStream =
             (await tryGetVideoStream({
               deviceId: { exact: betterCandidate.deviceId },
-              width: { ideal: 1920, max: 1920 },
-              height: { ideal: 1080, max: 1080 },
+              width: { ideal: 1280, max: 1920 },
+              height: { ideal: 720, max: 1080 },
               frameRate: { ideal: 30 },
             })) || (await tryGetVideoStream({ deviceId: { exact: betterCandidate.deviceId } }));
 
@@ -215,7 +209,7 @@ export async function acquireBarcodeCameraStream(
  */
 export async function optimizeTrackForBarcode(
   track: MediaStreamTrack | null | undefined,
-  preferredZoom: number = 1.5
+  preferredZoom: number = 1.0
 ): Promise<CameraFocusCapabilities> {
   const emptyResult: CameraFocusCapabilities = {
     hasTorch: false,
@@ -237,26 +231,34 @@ export async function optimizeTrackForBarcode(
   const supportsSingleShotFocus = focusModes.includes('single-shot');
 
   if (typeof track.applyConstraints === 'function') {
-    const applySafe = async (constraint: MediaTrackConstraintSet) => {
-      try {
-        await track.applyConstraints({ advanced: [constraint] });
-      } catch {
-        // unsupported constraint on this hardware/browser
-      }
-    };
-
+    const combined: Record<string, unknown> = {};
     if (supportsContinuousFocus) {
-      await applySafe({ focusMode: 'continuous' } as MediaTrackConstraintSet);
+      combined.focusMode = 'continuous';
     } else if (supportsSingleShotFocus) {
-      await applySafe({ focusMode: 'single-shot' } as MediaTrackConstraintSet);
+      combined.focusMode = 'single-shot';
     }
-
     if (exposureModes.includes('continuous')) {
-      await applySafe({ exposureMode: 'continuous' } as MediaTrackConstraintSet);
+      combined.exposureMode = 'continuous';
+    }
+    if (wbModes.includes('continuous')) {
+      combined.whiteBalanceMode = 'continuous';
     }
 
-    if (wbModes.includes('continuous')) {
-      await applySafe({ whiteBalanceMode: 'continuous' } as MediaTrackConstraintSet);
+    if (Object.keys(combined).length > 0) {
+      try {
+        await track.applyConstraints({ advanced: [combined as MediaTrackConstraintSet] });
+      } catch {
+        // Fallback to focusMode alone if combined exposure/WB fails on device driver
+        if (combined.focusMode) {
+          try {
+            await track.applyConstraints({
+              advanced: [{ focusMode: combined.focusMode } as MediaTrackConstraintSet],
+            });
+          } catch {
+            // unsupported
+          }
+        }
+      }
     }
   }
 

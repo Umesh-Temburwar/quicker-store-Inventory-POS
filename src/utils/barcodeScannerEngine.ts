@@ -124,7 +124,7 @@ export class BarcodeConfirmationTracker {
   private readonly requiredFramesForNonGS1: number;
   private readonly maxIntervalMs: number;
 
-  constructor(requiredFramesForNonGS1: number = 2, maxIntervalMs: number = 600) {
+  constructor(requiredFramesForNonGS1: number = 2, maxIntervalMs: number = 1100) {
     this.requiredFramesForNonGS1 = requiredFramesForNonGS1;
     this.maxIntervalMs = maxIntervalMs;
   }
@@ -195,16 +195,16 @@ export function decodeVideoSingleStep(
   const vh = video.videoHeight;
   if (!vw || !vh || video.readyState < 2) return null;
 
-  const targetW = 480;
-  const targetH = Math.round((480 * vh) / vw) || 270;
+  const targetW = 640;
+  const targetH = Math.round((640 * vh) / vw) || 360;
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
   }
 
-  // Viewfinder center region (68% width, 56% height) matching the on-screen reticle
-  const cropW = Math.round(vw * 0.68);
-  const cropH = Math.round(vh * 0.56);
+  // Wide center region (82% width, 72% height) preserves EAN-13 left/right quiet zones
+  const cropW = Math.round(vw * 0.82);
+  const cropH = Math.round(vh * 0.72);
   const cropX = Math.round((vw - cropW) / 2);
   const cropY = Math.round((vh - cropH) / 2);
 
@@ -214,10 +214,24 @@ export function decodeVideoSingleStep(
 
   switch (pass) {
     case 0:
-      // Center Crop 0° Normal (fastest, handles 80%+ of scans)
+      // Wide Center Crop 0° Normal (fastest, covers majority of scans)
       ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
       break;
     case 1:
+      // Center Crop 0° + Contrast Boost (dim lighting / shadows / glossy packs)
+      ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+      applyGrayscaleAndContrast(ctx, targetW, targetH, 55);
+      break;
+    case 2:
+      // Full Frame 0° (wide / distant / off-center barcodes)
+      ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetW, targetH);
+      break;
+    case 3:
+      // Center Crop 0° + Adaptive Binarization (crinkled milk pouches & glare)
+      ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+      applyAdaptiveBinarization(ctx, targetW, targetH);
+      break;
+    case 4:
       // Center Crop 180° Inverted (upside-down products)
       ctx.save();
       ctx.translate(targetW, targetH);
@@ -225,27 +239,13 @@ export function decodeVideoSingleStep(
       ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
       ctx.restore();
       break;
-    case 2:
-      // Center Crop 0° + Contrast Boost (dim lighting / shadows)
-      ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
-      applyGrayscaleAndContrast(ctx, targetW, targetH, 55);
-      break;
-    case 3:
+    default:
       // Center Crop 90° Vertical (sideways barcodes)
       ctx.save();
       ctx.translate(targetW / 2, targetH / 2);
       ctx.rotate(Math.PI / 2);
       ctx.drawImage(video, cropX, cropY, cropW, cropH, -targetH / 2, -targetW / 2, targetH, targetW);
       ctx.restore();
-      break;
-    case 4:
-      // Center Crop 0° + Sharpen (soft focus / slight motion blur)
-      ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
-      applySharpenKernel(ctx, targetW, targetH, 0.55);
-      break;
-    default:
-      // Full Frame 0° (distant or off-center barcodes)
-      ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetW, targetH);
       break;
   }
 

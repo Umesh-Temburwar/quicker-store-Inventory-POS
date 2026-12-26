@@ -229,9 +229,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         });
       }
 
-      // Apply continuous AF, exposure, smart macro zoom & query hardware capabilities
+      // Apply continuous AF, exposure & query hardware capabilities (1.0x default preserves full barcode width)
       const track = stream.getVideoTracks()[0];
-      const focusCaps = await optimizeTrackForBarcode(track, 1.5);
+      const focusCaps = await optimizeTrackForBarcode(track, 1.0);
       if (sessionId !== cameraSessionRef.current) return;
       setHasTorch(focusCaps.hasTorch);
       setCameraZoom(focusCaps.zoom);
@@ -301,8 +301,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           }
 
           // 2. Time-Sliced Single-Pass ZXing Fallback (only 1 lightweight pass per tick)
-          // When native detector is active, run ZXing backup only every 5th tick
-          const shouldRunZxing = !hasNativeDetector || tickCounter % 5 === 0;
+          // When native detector is active, run ZXing backup every 2nd tick for tilted/glossy labels
+          const shouldRunZxing = !hasNativeDetector || tickCounter % 2 === 0;
           if (shouldRunZxing && scanCtx && isLoopRunning) {
             const rawText = decodeVideoSingleStep(
               videoElement,
@@ -324,8 +324,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           // ignore transient frame capture glitches
         }
 
-        // Smooth cadence: 100ms with hardware detector, 120ms for single-pass ZXing
-        scheduleNextTick(hasNativeDetector ? 100 : 120);
+        // Fast, responsive decode loop: 35ms with native detector, 50ms for single-pass ZXing
+        scheduleNextTick(hasNativeDetector ? 35 : 50);
       };
 
       scannerControlsRef.current = {
