@@ -61,38 +61,32 @@ let inMemoryStoreStatus: StoreStatusInfo = {
   updated_at: new Date().toISOString(),
 };
 
-export const getStoreStatus = async (): Promise<StoreStatusInfo> => {
+export const getStoreStatus = async (storeId?: string): Promise<StoreStatusInfo> => {
   if (isSupabaseConfigured() && supabaseClient) {
     try {
-      const { data } = await supabaseClient
-        .from('profiles')
-        .select('default_redirect_view, ecommerce_delivery_time, updated_at')
-        .eq('role', 'Owner')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+      // Read ONLY from public.stores (never exposes arbitrary Owner rows from public.profiles!)
+      let query = supabaseClient
+        .from('stores')
+        .select('is_open, delivery_eta, updated_at')
+        .eq('is_active', true);
 
-      if (data && data.default_redirect_view) {
-        const val = data.default_redirect_view;
-        const isClosed = val.includes('store_closed');
-        let deliveryTime = (data as any).ecommerce_delivery_time;
-        if (!deliveryTime && val.includes('eta_')) {
-          const match = val.match(/eta_([a-zA-Z0-9_\-]+)/);
-          if (match && match[1]) {
-            deliveryTime = match[1].replace(/_/g, ' ');
-          }
-        }
-        if (deliveryTime) {
-          inMemoryStoreStatus.delivery_time = deliveryTime;
-        }
+      if (storeId) {
+        query = query.eq('id', storeId);
+      } else {
+        query = query.order('created_at', { ascending: true });
+      }
 
+      const { data } = await query.limit(1).maybeSingle();
+      if (data) {
+        const isOpen = typeof data.is_open === 'boolean' ? data.is_open : true;
+        const deliveryTime = data.delivery_eta || inMemoryStoreStatus.delivery_time;
         return {
-          is_open: !isClosed,
-          message: isClosed
-            ? 'Quicker Store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.'
-            : 'Store is open for express deliveries',
+          is_open: isOpen,
+          message: isOpen
+            ? 'Store is open for express deliveries'
+            : 'Quicker Store is currently closed. We reopen tomorrow at 6:00 AM for fresh deliveries.',
           reopen_time: '6:00 AM',
-          delivery_time: inMemoryStoreStatus.delivery_time,
+          delivery_time: deliveryTime,
           updated_at: data.updated_at || inMemoryStoreStatus.updated_at,
         };
       }
@@ -107,7 +101,8 @@ export const updateStoreStatus = async (
   isOpen: boolean,
   message?: string,
   reopenTime = '6:00 AM',
-  deliveryTime?: string
+  deliveryTime?: string,
+  storeId?: string
 ): Promise<StoreStatusInfo> => {
   const chosenDeliveryTime = deliveryTime || inMemoryStoreStatus.delivery_time || '15-25 mins';
   inMemoryStoreStatus = {
@@ -122,34 +117,20 @@ export const updateStoreStatus = async (
     updated_at: new Date().toISOString(),
   };
 
+  // Require explicit storeId before writing to DB — NEVER blindly update an arbitrary Owner profile!
   const client = supabaseAdmin || supabaseClient;
-  if (isSupabaseConfigured() && client) {
+  if (isSupabaseConfigured() && client && storeId) {
     try {
-      const sanitizedEta = chosenDeliveryTime.replace(/\s+/g, '_');
-      const baseTag = isOpen ? 'dashboard:reg_off:store_open' : 'dashboard:reg_off:store_closed';
-      const redirectTag = `${baseTag}:eta_${sanitizedEta}`;
-
-      // Scope update strictly to the primary/matching store owner profile (never all owners!)
-      const { data: primaryOwner } = await client
-        .from('profiles')
-        .select('id')
-        .eq('role', 'Owner')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (primaryOwner?.id) {
-        await client
-          .from('profiles')
-          .update({
-            default_redirect_view: redirectTag,
-            ecommerce_delivery_time: chosenDeliveryTime,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', primaryOwner.id);
-      }
+      await client
+        .from('stores')
+        .update({
+          is_open: isOpen,
+          delivery_eta: chosenDeliveryTime,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', storeId);
     } catch (err) {
-      console.warn('Failed to persist store status to profiles:', err);
+      console.warn('Failed to persist store status to stores:', err);
     }
   }
 
