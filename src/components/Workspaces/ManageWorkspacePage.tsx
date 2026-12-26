@@ -281,43 +281,6 @@ export const ManageWorkspacePage: React.FC = () => {
           )}
         </section>
 
-        {/* Workspace Preferences */}
-        <section className="p-6 rounded-2xl bg-[var(--surface-1)] border border-[var(--border)]">
-          <div className="flex items-start gap-4 mb-6">
-            <div className="p-3 rounded-xl bg-[var(--surface-2)]">
-              <Settings className="w-6 h-6 text-[var(--brand-primary)]" />
-            </div>
-            <div className="flex-1">
-              <h2 className="text-lg font-bold mb-1">Workspace Preferences</h2>
-              <p className="text-sm text-[var(--fg-muted)]">Customize workspace behavior and appearance</p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
-              <div>
-                <p className="font-medium">Set as Default Workspace</p>
-                <p className="text-sm text-[var(--fg-muted)] mt-1">This workspace will open automatically when you sign in</p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" className="sr-only peer" defaultChecked={activeWorkspace.is_last_used} />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
-              <div>
-                <p className="font-medium">Workspace Notifications</p>
-                <p className="text-sm text-[var(--fg-muted)] mt-1">Receive notifications for workspace activity</p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" className="sr-only peer" defaultChecked />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
-              </label>
-            </div>
-          </div>
-        </section>
-
         {/* Workspace Data Summary */}
         <section className="p-6 rounded-2xl bg-[var(--surface-1)] border border-[var(--border)]">
           <div className="flex items-start gap-4 mb-6">
@@ -356,7 +319,7 @@ export const ManageWorkspacePage: React.FC = () => {
           <p className="text-xs text-[var(--fg-muted)] mt-4">
             {summary
               ? `Live totals synced from your isolated workspace (${summary.customers} customers, ${summary.branches} branches).`
-              : 'Live totals load once SQL migration 115 is applied.'}
+              : 'Live totals load once workspace summary SQL migrations (115–117) are applied.'}
           </p>
         </section>
 
@@ -392,7 +355,14 @@ export const ManageWorkspacePage: React.FC = () => {
               <p className="text-sm text-[var(--fg-muted)] mt-1">Download workspace backup</p>
             </button>
             <button
-              onClick={() => setActiveView('settings')}
+              onClick={() => {
+                try {
+                  window.history.pushState(null, '', '#settings-business-workspace');
+                } catch {
+                  // ignore
+                }
+                setActiveView('settings');
+              }}
               className="p-4 rounded-xl border border-[var(--border)] hover:border-[var(--brand-primary)] cursor-pointer transition-all text-left group"
             >
               <Settings className="w-5 h-5 text-[var(--brand-primary)] mb-2" />
@@ -456,7 +426,14 @@ export const ManageWorkspacePage: React.FC = () => {
                 Want to delete your entire Quiker ERP login account instead?{' '}
                 <button
                   type="button"
-                  onClick={() => setActiveView('settings')}
+                  onClick={() => {
+                    try {
+                      window.history.pushState(null, '', '#settings-profile');
+                    } catch {
+                      // ignore
+                    }
+                    setActiveView('settings');
+                  }}
                   className="underline font-semibold cursor-pointer"
                 >
                   Go to Settings → Profile → Delete Account

@@ -2,15 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Archive,
+  ArrowRight,
   Building2,
   CheckCircle2,
   Copy,
-  Download,
   GitBranch,
   MoreHorizontal,
   Plus,
   RefreshCw,
-  Save,
   Settings,
   UserPlus,
 } from 'lucide-react';
@@ -24,12 +23,10 @@ import {
   getBusinessTypeByCode,
 } from '../../config/businessCatalog';
 import {
-  addBusinessBranch,
   addBusinessCategory,
   archiveBusinessCategory,
   changeBusinessType,
   createBusinessInvitation,
-  exportBusinessDataSnapshot,
   previewBusinessTypeChange,
   updateBusinessSettings,
 } from '../../services/workspaceService';
@@ -39,15 +36,11 @@ export const BusinessSettingsSection: React.FC = () => {
   const { activeWorkspace, workspaces, refreshWorkspaces, openWorkspacesPage, openOnboardingWizard } =
     useWorkspace();
 
-  const [bizName, setBizName] = useState(activeWorkspace?.name || '');
   const [nextTypeCode, setNextTypeCode] = useState(activeWorkspace?.business_type_code || 'dairy_shop');
   const [customTypeName, setCustomTypeName] = useState(activeWorkspace?.custom_business_type || '');
   const [showTypePreview, setShowTypePreview] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
-  const [newBranchCode, setNewBranchCode] = useState('');
-  const [newBranchName, setNewBranchName] = useState('');
-  const [newBranchType, setNewBranchType] = useState<'branch' | 'warehouse' | 'dark_store'>('branch');
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'Manager' | 'Cashier' | 'inventory_staff'>('Cashier');
@@ -76,21 +69,14 @@ export const BusinessSettingsSection: React.FC = () => {
       : getBusinessTypeByCode(activeWorkspace.business_type_code)?.name ||
         activeWorkspace.business_type_code;
 
-  const handleSaveName = async () => {
-    if (!bizName.trim() || bizName.trim().length < 2) {
-      setStatus({ type: 'error', message: 'Business name must be at least 2 characters.' });
-      return;
+  const jumpToSettingsAnchor = (anchorId: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.pushState(null, '', `#${anchorId}`);
+    } catch {
+      // ignore restricted webview history errors
     }
-    setBusy(true);
-    setStatus(null);
-    const res = await updateBusinessSettings(activeWorkspace.store_id, { businessName: bizName.trim() });
-    setBusy(false);
-    if (!res.success) {
-      setStatus({ type: 'error', message: res.error || 'Could not update business name.' });
-      return;
-    }
-    await refreshWorkspaces(true);
-    setStatus({ type: 'success', message: 'Business name updated.' });
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
   };
 
   const handleConfirmTypeChange = async () => {
@@ -162,29 +148,6 @@ export const BusinessSettingsSection: React.FC = () => {
     }
     await refreshWorkspaces(true);
     setStatus({ type: 'success', message: `Archived category "${name}". Existing products remain untouched.` });
-  };
-
-  const handleAddBranch = async () => {
-    if (!newBranchCode.trim() || !newBranchName.trim()) {
-      setStatus({ type: 'error', message: 'Enter both branch code and branch name.' });
-      return;
-    }
-    setBusy(true);
-    setStatus(null);
-    const res = await addBusinessBranch(activeWorkspace.store_id, {
-      branchCode: newBranchCode.trim(),
-      name: newBranchName.trim(),
-      branchType: newBranchType,
-    });
-    setBusy(false);
-    if (!res.success) {
-      setStatus({ type: 'error', message: res.error || 'Could not create branch.' });
-      return;
-    }
-    setNewBranchCode('');
-    setNewBranchName('');
-    await refreshWorkspaces(true);
-    setStatus({ type: 'success', message: 'Branch created.' });
   };
 
   const handleCreateInvite = async () => {
@@ -304,37 +267,27 @@ export const BusinessSettingsSection: React.FC = () => {
               <Plus className="w-3.5 h-3.5" />
               Add Business
             </button>
-            <button
-              type="button"
-              onClick={() => exportBusinessDataSnapshot(activeWorkspace)}
-              className="h-8 px-3 rounded-lg border border-slate-300 dark:border-[#24352F] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Config
-            </button>
           </div>
         </div>
 
-        {/* Business Name */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-800 dark:text-slate-200">Business Name</label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={bizName}
-              onChange={(e) => setBizName(e.target.value)}
-              className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#0B1210] border border-slate-300 dark:border-[#24352F] text-sm"
-            />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleSaveName()}
-              className="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Save
-            </button>
+        {/* Canonical Business Name Pointer (edited in Shop Profile to prevent duplicate inputs) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/70 dark:bg-[#0B1210] border border-slate-200 dark:border-[#24352F]">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-[#8FA69C]">
+              Business / Shop Name
+            </p>
+            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              {activeWorkspace.name}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => jumpToSettingsAnchor('settings-shop-profile')}
+            className="h-8 px-3 rounded-lg border border-slate-300 dark:border-[#24352F] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <span>Edit in Shop Profile</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
         {/* Change Primary Business Type (Non-Destructive) */}
@@ -498,54 +451,32 @@ export const BusinessSettingsSection: React.FC = () => {
           </div>
         </div>
 
-        {/* Branch Management */}
+        {/* Branch Management (canonical full CRUD lives in Manage Branches) */}
         <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-[#24352F]">
-          <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-            <GitBranch className="w-3.5 h-3.5" />
-            Branches ({activeWorkspace.branches.length})
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <GitBranch className="w-3.5 h-3.5" />
+              Branches ({activeWorkspace.branches.length})
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveView('manage-branches')}
+              className="h-8 px-3 rounded-lg border border-slate-300 dark:border-[#24352F] hover:border-emerald-500 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Add / Manage Branches</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
           <div className="space-y-1">
             {activeWorkspace.branches.map((b) => (
               <div key={b.id} className="text-xs flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B1210] border border-slate-200 dark:border-[#24352F]">
-                <span className="font-semibold">{b.name}</span>
+                <span className="font-semibold">
+                  {b.name}
+                  {b.is_default ? ' (Default)' : ''}
+                </span>
                 <span className="font-mono text-[10px] text-slate-500">{b.branch_code} • {b.branch_type}</span>
               </div>
             ))}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input
-              type="text"
-              value={newBranchCode}
-              onChange={(e) => setNewBranchCode(e.target.value.toUpperCase())}
-              placeholder="Code (BR-02)"
-              className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#0B1210] border border-slate-300 dark:border-[#24352F] text-xs font-mono"
-            />
-            <input
-              type="text"
-              value={newBranchName}
-              onChange={(e) => setNewBranchName(e.target.value)}
-              placeholder="Branch name"
-              className="sm:col-span-2 h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#0B1210] border border-slate-300 dark:border-[#24352F] text-xs"
-            />
-            <div className="flex gap-1.5">
-              <select
-                value={newBranchType}
-                onChange={(e) => setNewBranchType(e.target.value as 'branch' | 'warehouse' | 'dark_store')}
-                className="flex-1 h-9 px-2 rounded-xl bg-slate-50 dark:bg-[#0B1210] border border-slate-300 dark:border-[#24352F] text-xs"
-              >
-                <option value="branch">Branch</option>
-                <option value="warehouse">Warehouse</option>
-                <option value="dark_store">Dark Store</option>
-              </select>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleAddBranch()}
-                className="h-9 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-              >
-                Add
-              </button>
-            </div>
           </div>
         </div>
 

@@ -538,9 +538,9 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
-              {activeView === 'manage-business' && <ManageBusinessPage />}
-              {activeView === 'manage-branches' && <ManageBranchesPage />}
-              {activeView === 'manage-workspace' && <ManageWorkspacePage />}
+              {activeView === 'manage-business' && canAccessView('manage-business', userAccess) && <ManageBusinessPage />}
+              {activeView === 'manage-branches' && canAccessView('manage-branches', userAccess) && <ManageBranchesPage />}
+              {activeView === 'manage-workspace' && canAccessView('manage-workspace', userAccess) && <ManageWorkspacePage />}
               {activeView === 'support' && canAccessView('support', userAccess) && (
                 <SupportPage onOpenAppDownload={() => setIsAppDownloadOpen(true)} />
               )}

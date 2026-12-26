@@ -143,7 +143,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setMobileView('detail');
       if (typeof window !== 'undefined') {
         try {
-          window.history.replaceState(null, '', `#${anchorId}`);
+          const nextHash = `#${anchorId}`;
+          if (window.location.hash !== nextHash) {
+            window.history.pushState(null, '', nextHash);
+          }
         } catch {
           // ignore history errors in restricted webviews
         }
@@ -178,7 +181,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       applyHash();
     }
     window.addEventListener('hashchange', applyHash);
-    return () => window.removeEventListener('hashchange', applyHash);
+    window.addEventListener('popstate', applyHash);
+    return () => {
+      window.removeEventListener('hashchange', applyHash);
+      window.removeEventListener('popstate', applyHash);
+    };
   }, [visibleGroups, pulseHighlight]);
 
   // Scroll-spy for multi-section groups
@@ -220,7 +227,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }
       if (typeof window !== 'undefined') {
         try {
-          window.history.replaceState(null, '', `#group-${target.id}`);
+          const nextHash = `#group-${target.id}`;
+          if (window.location.hash !== nextHash) {
+            window.history.pushState(null, '', nextHash);
+          }
         } catch {
           // ignore
         }
