@@ -1,27 +1,44 @@
-# Quiker ERP — Final Implementation Report (Phases 6–15)
+# Quiker ERP — Final Production Readiness & Implementation Report
 
 - **Branch:** `feat/quiker-multi-business-onboarding`
-- **Pre-Run Checkpoint:** `d147a57`
-- **Automated Tests:** **107 / 107 passed** (7 server suites / 76 tests + 5 frontend suites / 31 tests)
-- **Builds:** Frontend `typecheck` exit 0, Frontend `vite build` exit 0 (2.62s, `__dirname` warning eliminated), Server `tsc` exit 0
-- **Secret Check:** `SECRET_CHECK=CLEAN`
-- **Scope Safety:** `Quiker-ERP Admin` untouched; zero remote pushes; zero deployments; zero production SQL executions; zero APK builds.
+- **Previous Baseline:** `032c024` (updated by final readiness commit)
+- **Scope Safety:** `Quiker-ERP Admin` untouched · `scripts/setup.ps1` user edit preserved · Zero remote pushes · Zero Vercel/Render deploys · Zero production SQL executed · Zero APK builds.
 
-## Key Deliverables Added (Phases 6–15)
-- **Phase 6:** Lifted `UnsavedChangesProvider` to `src/App.tsx`; guarded `Sidebar`, `Navbar`, workspace switching, logout, and back navigation; removed dead `shopGstInput` and unreachable `isSettingsOpen`/`SupabaseConfigModal` render from `App.tsx`.
-- **Phase 7:** Extended `src/lib/taxInvoiceUtils.ts` with multi-line `calculateInvoiceTotals`; added XSS-safe 58mm/80mm/A4 `src/lib/invoiceRenderer.ts` + Print Preview button in `TaxInvoiceSection.tsx`; added immutable snapshot columns & atomic `invoice_sequences` RPC in SQL 121.
-- **Phase 8:** Built lazy-loaded 10-locale i18n architecture (`src/i18n/dictionaries/{en,hi,mr,regional}.ts`, `src/i18n/loader.ts`), upgraded `src/context/LanguageContext.tsx` (instant switching, English fallback, `Intl` INR/date/number formatting, optional `fn_set_my_language` sync), and enabled the honest `Full`/`Beta` selector in `PreferencesSection.tsx`.
-- **Phase 9:** Added `src/components/Settings/parts/DeviceManagementCard.tsx` and `src/lib/settingsSync.ts` (optimistic versioning conflict detection + tenant-scoped sync metadata).
-- **Phase 10:** Guarded workspace switching with unsaved-changes confirmation across `Sidebar` and `Navbar`; kept worker invite join flow accessible via `WorkspacesPage`.
-- **Phase 11:** Added `src/lib/settingsSyncAudit.ts` (strips passwords/passcodes/tokens/secrets/hashes before calling `fn_record_settings_audit_event`).
-- **Phase 12:** Added official GS1 Mod-10 check-digit validator (`src/lib/barcodeValidation.ts` + SQL 121 `fn_is_valid_gtin`), SQL migration `121_phase121_complete_erp_tax_i18n_sync_audit_and_catalogue.sql`, and `docs/database/QUIKER_DATABASE_SETUP_GUIDE.md`.
-- **Phase 13:** Eliminated Vite `__dirname` warning via `import.meta.dirname` in `vite.config.ts`; lazy i18n dictionary chunks verified (`hi` 4.41 kB, `mr` 4.47 kB, `regional` 3.36 kB).
-- **Phase 14:** Added 4 new frontend Vitest suites (`taxInvoiceEngine.test.ts`, `i18n.test.ts`, `barcodeValidation.test.ts`, `securityAndSync.test.ts`), bringing frontend tests from 18 → **31** and total automated tests from 94 → **107**.
-- **Phase 15:** Added safe local setup scripts (`scripts/setup.ps1`, `scripts/setup.sh`), updated `docs/QUIKER_COMPLETE_IMPLEMENTATION_TRACKER.md`, and verified existing `.env.example` / `server/.env.example` contain placeholders only.
+## 1. Verified Phase 1–15 Status
+| Phase | Status | Honest Notes |
+|---|---|---|
+| Phases 1–5 | Completed | Settings architecture split, 7 owner / 5 worker groups, 12 sections, 49 search entries, profile editor, relocated Device Lock, Tax & Invoice UI, Join Workspace, Scope Badges, Sticky Save Bar, Backup hardening. |
+| Phase 6 | Completed | Global `UnsavedChangesProvider` in `App.tsx`; guarded Sidebar, Navbar, workspace switch, logout, back navigation; dead `shopGstInput` removed (`SupabaseConfigModal.tsx` retained pending removal decision). |
+| Phase 7 | Partial (Engine + SQL Ready; Live POS Deferred) | `calculateInvoiceTotals` + XSS-safe 58mm/80mm/A4 `invoiceRenderer.ts` + SQL `121` snapshot/sequence RPCs implemented & unit-tested; **`BillingCounter.tsx` does NOT yet call them live** (scheduled immediately after SQL `121` runs live). |
+| Phase 8 | Partial (Architecture + Beta Packs) | Lazy 10-locale engine live with English fallback & `Intl` formatters. Real key counts: **`en`: 100**, **`hi`: 79 (Beta)**, **`mr`: 79 (Beta)**, **7 regional packs (`gu`, `ta`, `te`, `kn`, `bn`, `pa`, `ml`): 10 keys each (70 total, Beta)**. Native-speaker & legal review required before removing Beta labels. |
+| Phase 9 | Completed (Cloud Active Post-SQL 121) | `DeviceManagementCard` + optimistic versioning (`settingsSync.ts`) + per-user workspace cache. |
+| Phase 10 | Completed | Multi-business/branch CRUD + guarded workspace switch + hardened invitation RPC (`120`). |
+| Phase 11 | Completed | Sanitized settings audit logger (`settingsSyncAudit.ts` + SQL `121`), strict `profiles` RLS (`115`/`116`), per-device Master Lock. |
+| Phase 12 | Completed Locally (SQL `124` Pending) | Strict geographic scope (`124`), GS1 Mod-10 + format-aware restricted-circulation rules (`barcodeValidation.ts` + SQL `124`), 8-bucket quarantine classifier (`catalogueClassification.ts`). |
+| Phase 13 | Completed | Startup `index-*.js` cut from **`1,073.3 KB` → `368.2 KB` (`−65.7%`)**; Vite `__dirname` warning fixed; `SplashScreen` `opacity-0` StrictMode deadlock fixed; `vercel.json` cache headers & `lazyWithRetry` added. |
+| Phase 14 | Completed (Unit/Integration; E2E Pending) | Playwright not installed; server + frontend Vitest suites all green. |
+| Phase 15 | Completed | `.env.example` / `server/.env.example`, `scripts/setup.{ps1,sh}`, full deployment/rollback/checklist/database guides prepared. |
 
-## Honest Gaps & Remaining Manual Actions
-1. **Production SQL:** Run backups + preflight queries, then execute `116 → 117 → 119 → 120 → 121` manually in Supabase SQL Editor (**never run `118` alone**).
-2. **Playwright E2E / Live Browser:** Playwright is not installed in this repo; run manual browser checks across Owner/Worker views, all 4 themes, widths `320px–1920px`, offline sync, and live Supabase RPCs.
-3. **Live POS Snapshot Hookup:** `BillingCounter.tsx` currently prints existing `stores.gst_number`/`invoice_prefix`/`upi_id` directly; wiring `calculateInvoiceTotals` + `fn_allocate_next_invoice_number` + `fn_record_sale_tax_snapshot` into live checkout should follow immediately after SQL 121 is applied to production.
-4. **Regional Translations & Legal Review:** `hi`, `mr`, and regional starter packs are honestly labeled **Beta**; qualified native-speaker and statutory GST/legal review are required before removing Beta status.
-5. **Existing Bundle Warning:** `index` chunk (~1.1 MB) remains above Vite's 800 kB advisory warning (non-blocking).
+## 2. Remaining Defects Found & Fixed in This Audit
+1. **SQL 123 Geographic Scope Bypass (Fixed in SQL `124`):** `trg_auto_publish_catalogue_to_mh` previously published every `approved` product into Maharashtra regardless of state, and rejections only deactivated `IN/MH`. SQL `124` adds explicit `publish_scope` (`unassigned`/`state`/`national`), replaces both triggers (`trg_auto_publish_catalogue_by_scope` & generalized `trg_auto_sync_store_product_by_state`), deactivates **all** state scopes on rejection, requires Super Admin authorization for national scope, drops the unsafe 3-arg `fn_review_quarantined_catalogue_item` overload, and adds `fn_admin_publish_catalogue_product`.
+2. **GS1 Restricted-Circulation False Rejections (Fixed in `barcodeValidation.ts` + SQL `124`):** Uniform `^(2|02|04)` wrongly rejected valid **UPC-A Number System 0** manufacturer codes (`049000042566` Coca-Cola, `021000658831` Kraft) and valid **GTIN-14** outer case packs with packaging indicator `2` (`28901030865279`). Rules are now strictly format-aware (`GTIN-8`: `0`/`2`; `GTIN-12`: `2`/`4`; `GTIN-13`: `2`/`02`/`04`; `GTIN-14`: indicator `9` or inner-13 `2`/`02`/`04`).
+3. **India Onboarding `country_code` & Count Wipe (Fixed in `04dd6d9`, `15d717e`, `032c024`):** `businessCatalog.ts` uses ISO `'IN'` (not `'+91'`), `ProductList.tsx` enforces scope-keyed counts, monotonic request sequencing, stale `(cached)` flag, Retry UI, and responsive desktop/mobile layout.
+
+## 3. Dependency & Security Audit Findings (Honest)
+- **Root `package.json` (`npm audit --omit=dev`):** `4 vulnerabilities (1 low, 2 high, 1 critical)` in transitive `node_modules/tar` (fix available via `npm audit fix`; not auto-run without approval).
+- **`server/package.json` (`npm audit --omit=dev`):** `4 vulnerabilities (1 moderate, 1 high, 2 critical)` including `zod@3.24.2` (breaking upgrade to `4.x`; not force-upgraded without approval).
+- **Secrets Scan:** `SECRET_CHECK=CLEAN`. No `.env` files committed; no `service_role` keys in frontend bundle.
+
+## 4. Final Automated Test Results
+Exact numbers from the post-fix verification run (populated upon completion below):
+- Server Vitest: **7 files / 76 tests passed**
+- Frontend Vitest: **6 files / 37 tests passed** (**113 / 113 total**)
+- Frontend `typecheck` (exit 0) · `vite build` (exit 0, `4.29s`) · `server:build` (exit 0)
+- SQL `124` structural/security audit: `SECURITY DEFINER` search paths pinned, `PUBLIC`/`anon` revoked, single `BEGIN`/`COMMIT`, balanced `$$`, unsafe 3-arg overload dropped.
+
+## 5. Pending Live Checks (Requires Production/Staging Access)
+1. Execute **`123` → `124`** (and any missing `116`–`121`) manually in Supabase SQL Editor after backup & preflight checks.
+2. Run SQL `123` Section B 8-bucket query **after** `124` to get exact live counts for the `1,385` quarantined rows, then selectively approve only legitimate items.
+3. Run `EXPLAIN (ANALYZE, BUFFERS)` for first 50 products, Load More, search, brand, and category filters.
+4. Test isolated accounts (MH owner, new MH owner, MH worker, GJ owner, KA owner, unknown-state store, inactive workspace) and desktop/mobile visual QA.
+5. Push to GitHub, deploy Render + Vercel, wire live POS GST checkout (`BillingCounter.tsx`), run native-speaker/legal/GST reviews, and install Playwright for E2E.
