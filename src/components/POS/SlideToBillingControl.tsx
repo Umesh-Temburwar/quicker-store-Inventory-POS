@@ -172,12 +172,12 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
               finishGesture();
             }
           }}
-          className={`relative flex-1 h-14 rounded-full p-1 select-none overflow-hidden border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+          className={`relative flex-1 h-14 rounded-full p-1 select-none overflow-hidden border-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
             disabled
-              ? 'bg-slate-200 dark:bg-[#192823] border-slate-300 dark:border-[#24352F] opacity-55 cursor-not-allowed'
+              ? 'bg-slate-200 dark:bg-[#192823] border-slate-300 dark:border-[#2B4039] cursor-not-allowed'
               : isCompleted
-              ? 'bg-emerald-700 border-emerald-500 shadow-lg shadow-emerald-600/30'
-              : 'bg-slate-900 dark:bg-[#0D1A16] border-emerald-500/50 shadow-lg shadow-emerald-950/25 cursor-grab active:cursor-grabbing'
+              ? 'bg-emerald-700 border-emerald-400 shadow-lg shadow-emerald-600/30'
+              : 'bg-emerald-950 dark:bg-[#0A1713] border-emerald-500/70 shadow-lg shadow-emerald-950/30 cursor-grab active:cursor-grabbing'
           }`}
         >
           {/* Progress Fill */}
@@ -202,24 +202,24 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
           {/* Center Instruction Text */}
           <div
             aria-hidden="true"
-            className="relative z-10 h-full flex items-center justify-center gap-1.5 pl-12 pr-4 pointer-events-none"
+            className="relative z-10 h-full flex items-center justify-center gap-1.5 pl-14 pr-4 pointer-events-none"
           >
             <span
-              className={`text-sm font-extrabold tracking-wide transition-opacity duration-150 ${
+              className={`text-xs sm:text-sm font-extrabold tracking-wide transition-opacity duration-150 truncate ${
                 disabled
-                  ? 'text-slate-500 dark:text-slate-400'
+                  ? 'text-slate-600 dark:text-slate-300'
                   : 'text-white'
               }`}
               style={{ opacity: progress > 0.65 ? 0.35 : 1 }}
             >
               {disabled
-                ? 'Scan items to enable billing'
+                ? 'Add products to slide to billing'
                 : isCompleted
                 ? 'Opening Bill Review...'
                 : label}
             </span>
             {!disabled && !isCompleted && (
-              <span className="inline-flex items-center text-emerald-300/90 animate-pulse motion-reduce:animate-none">
+              <span className="inline-flex items-center text-emerald-300 animate-pulse motion-reduce:animate-none shrink-0">
                 <ChevronRight className="w-4 h-4 -mr-2" />
                 <ChevronRight className="w-4 h-4" />
               </span>
@@ -241,14 +241,14 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
               if (disabled) return;
               beginDrag(e.clientX);
             }}
-            className={`absolute top-1 left-1 z-20 w-12 h-12 rounded-full flex items-center justify-center shadow-md touch-none ${
+            className={`absolute top-1 left-1 z-20 w-12 h-12 rounded-full flex items-center justify-center shadow-lg touch-none ${
               isDragging ? 'scale-105' : 'transition-transform duration-200 ease-out motion-reduce:transition-none'
             } ${
               disabled
-                ? 'bg-slate-400 text-white'
+                ? 'bg-slate-400 dark:bg-slate-600 text-white'
                 : isCompleted
-                ? 'bg-white text-emerald-700'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-white'
+                ? 'bg-white text-emerald-700 ring-2 ring-emerald-300'
+                : 'bg-white text-emerald-700 ring-2 ring-emerald-400/70 hover:bg-emerald-50'
             }`}
             style={{
               transform: `translate3d(${dragOffsetPx}px, 0, 0)`,
@@ -257,7 +257,7 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
             {isCompleted ? (
               <CheckCircle2 className="w-6 h-6" />
             ) : (
-              <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+              <ArrowRight className="w-5 h-5 stroke-[2.75]" />
             )}
           </div>
         </div>

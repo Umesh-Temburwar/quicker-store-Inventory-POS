@@ -826,13 +826,13 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
 
   const statusPill =
     cameraStatus === 'scanning'
-      ? { label: 'Camera Live', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' }
+      ? { label: 'Live', cls: 'bg-emerald-500/20 text-emerald-400 border-emerald-400/50' }
       : cameraStatus === 'starting'
-      ? { label: 'Starting Camera...', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/40' }
+      ? { label: 'Starting...', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/40' }
       : cameraStatus === 'permission_denied'
-      ? { label: 'Permission Needed', cls: 'bg-rose-500/20 text-rose-200 border-rose-400/40' }
+      ? { label: 'Denied', cls: 'bg-rose-500/20 text-rose-200 border-rose-400/40' }
       : cameraStatus === 'unavailable'
-      ? { label: 'USB / Manual Mode', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/40' }
+      ? { label: 'Manual', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/40' }
       : { label: 'Paused', cls: 'bg-slate-500/20 text-slate-200 border-slate-400/40' };
 
   const reticleBorderClass =
@@ -849,28 +849,33 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       role="dialog"
       aria-modal="true"
       aria-label="Quiker Continuous POS Scanner"
-      className="fixed inset-0 z-[125] bg-slate-50 dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] flex flex-col overflow-hidden"
+      className="fixed inset-0 h-[100dvh] max-h-[100dvh] z-[125] bg-slate-50 dark:bg-[#0B1210] text-slate-900 dark:text-[#E7F0EC] flex flex-col overflow-hidden"
     >
       {/* 1. SCANNER HEADER */}
-      <header className="shrink-0 px-3 sm:px-5 py-2.5 bg-white dark:bg-[#131F1B] border-b border-slate-200 dark:border-[#24352F] flex items-center justify-between gap-2 shadow-2xs">
+      <header className="shrink-0 px-3 sm:px-5 py-2 bg-white dark:bg-[#131F1B] border-b border-slate-200 dark:border-[#24352F] flex items-center justify-between gap-2 shadow-2xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={handleExitScanner}
             aria-label="Back to POS"
-            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#233630] flex items-center justify-center text-slate-700 dark:text-[#E7F0EC] cursor-pointer active:scale-95 transition shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#233630] flex items-center justify-center text-slate-700 dark:text-[#E7F0EC] cursor-pointer active:scale-95 transition shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
                 Quiker POS Scanner
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-700/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" />
-                Continuous Scan
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-slate-900 dark:bg-[#0D1A16] ${statusPill.cls}`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse motion-reduce:animate-none" />
+                {statusPill.label}
+              </span>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-700/60">
+                Continuous scanning
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] truncate">
@@ -880,11 +885,6 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border bg-slate-900 dark:bg-[#0D1A16] ${statusPill.cls}`}
-          >
-            {statusPill.label}
-          </span>
           <button
             type="button"
             onClick={toggleSound}
@@ -904,8 +904,8 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           aria-label="Camera and Barcode Input"
           className="shrink-0 lg:col-span-5 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl border-b lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
         >
-          {/* Compact on mobile (h-44 sm:h-52) so scanned list stays clearly visible below! */}
-          <div className="relative bg-slate-950 h-44 sm:h-52 lg:flex-1 lg:min-h-[290px] flex items-center justify-center overflow-hidden">
+          {/* Compact on mobile (h-36 sm:h-44) so Scanned Products + Slide to Billing stay completely visible! */}
+          <div className="relative bg-slate-950 h-36 sm:h-44 lg:flex-1 lg:min-h-[260px] flex items-center justify-center overflow-hidden">
             <video
               ref={videoRef}
               className="w-full h-full object-cover"
@@ -918,14 +918,14 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
             {cameraStatus === 'scanning' && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div
-                  className={`w-60 sm:w-64 h-28 sm:h-36 border-2 rounded-2xl relative shadow-[0_0_0_100vmax_rgba(0,0,0,0.45)] overflow-hidden transition-all duration-150 ${reticleBorderClass}`}
+                  className={`w-60 sm:w-64 h-24 sm:h-32 border-2 rounded-2xl relative shadow-[0_0_0_100vmax_rgba(0,0,0,0.45)] overflow-hidden transition-all duration-150 ${reticleBorderClass}`}
                 >
                   <div className="absolute inset-0 animate-scanner-sweep motion-reduce:animate-none pointer-events-none">
                     <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-300 to-transparent shadow-[0_0_12px_#10b981]" />
                   </div>
-                  <div className="absolute bottom-1.5 inset-x-0 text-center">
-                    <span className="px-2.5 py-0.5 rounded-full bg-black/70 text-[10px] font-bold text-white tracking-wide">
-                      Scan items continuously &bull; Move away to rescan same item
+                  <div className="absolute bottom-1 inset-x-0 text-center px-1">
+                    <span className="px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-bold text-white tracking-wide inline-block">
+                      Position barcode inside the frame &bull; Stays active
                     </span>
                   </div>
                 </div>
@@ -1117,30 +1117,30 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           )}
 
           {/* List Header */}
-          <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-100 dark:border-[#24352F] flex items-center justify-between gap-2">
+          <div className="shrink-0 px-3.5 py-2 border-b border-slate-100 dark:border-[#24352F] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <ShoppingCart className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                Scanned Products ({cart.length})
+                Scanned Products
               </h3>
             </div>
             <span className="text-[11px] font-bold text-slate-500 dark:text-[#8FA69C] tabular-nums">
-              {summary.totalUnits} total {summary.totalUnits === 1 ? 'unit' : 'units'}
+              {summary.uniqueProducts} unique &middot; {summary.totalUnits} {summary.totalUnits === 1 ? 'unit' : 'units'}
             </span>
           </div>
 
           {/* Scrollable List of ALL Scanned Products */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2">
             {cart.length === 0 ? (
-              <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center p-6 text-slate-400 dark:text-[#8FA69C]">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-[#1A2A25] flex items-center justify-center mb-2">
-                  <Barcode className="w-6 h-6 text-emerald-600/70" />
+              <div className="h-full min-h-[88px] flex flex-col items-center justify-center text-center p-4 text-slate-400 dark:text-[#8FA69C]">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1A2A25] flex items-center justify-center mb-1.5">
+                  <Barcode className="w-5 h-5 text-emerald-600/70" />
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
                   Ready to scan customer products
                 </p>
-                <p className="text-[11px] mt-1 max-w-xs">
-                  Scan barcodes continuously without reopening the scanner. All items stay listed here until you Slide to Billing.
+                <p className="text-[11px] mt-0.5 max-w-xs">
+                  Scanner stays active after every scan until you Slide to Billing.
                 </p>
               </div>
             ) : (
@@ -1269,36 +1269,27 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
             )}
           </div>
 
-          {/* STICKY LIVE CART SUMMARY + SLIDE TO BILLING */}
-          <div className="shrink-0 p-3 sm:p-4 bg-slate-50/95 dark:bg-[#16231E] border-t border-slate-200 dark:border-[#24352F] space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          {/* STICKY LIVE CART SUMMARY + SLIDE TO BILLING (Compact single-row summary so Slide track is always visible) */}
+          <div className="shrink-0 p-2.5 sm:p-3.5 bg-slate-50/95 dark:bg-[#16231E] border-t border-slate-200 dark:border-[#24352F] space-y-2.5">
+            <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block">Unique Products</span>
+                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Products</span>
                 <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
                   {summary.uniqueProducts}
                 </strong>
               </div>
               <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block">Total Units</span>
+                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Total units</span>
                 <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
                   {summary.totalUnits}
                 </strong>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block">
-                  {summary.isGstRegistered && summary.totalTax > 0 ? 'Subtotal / Tax' : 'Subtotal'}
-                </span>
-                <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
-                  ₹{summary.subtotal.toFixed(0)}
-                  {summary.isGstRegistered && summary.totalTax > 0 ? ` (+₹${summary.totalTax.toFixed(2)})` : ''}
-                </strong>
-              </div>
               <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/60">
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 block">
-                  Estimated Payable
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 block leading-tight">
+                  Cart total
                 </span>
-                <strong className="text-sm sm:text-base font-black text-emerald-800 dark:text-emerald-300 tabular-nums">
-                  ₹{summary.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <strong className="text-sm font-black text-emerald-800 dark:text-emerald-300 tabular-nums">
+                  ₹{summary.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                 </strong>
               </div>
             </div>
