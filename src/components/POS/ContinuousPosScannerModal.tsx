@@ -153,6 +153,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [needsHttpsUpgrade, setNeedsHttpsUpgrade] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [selectedRearDeviceId, setSelectedRearDeviceId] = useState<string | null>(null);
   const [rearCameras, setRearCameras] = useState<Array<{ deviceId: string; label: string }>>([]);
@@ -473,6 +474,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     const sessionId = ++cameraSessionRef.current;
     setCameraStatus('starting');
     setCameraError(null);
+    setNeedsHttpsUpgrade(false);
 
     let videoElement = videoRef.current;
     let attempts = 0;
@@ -500,8 +502,9 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           : true;
 
       if (!isSecure && (!navigator?.mediaDevices || !navigator?.mediaDevices?.getUserMedia)) {
+        setNeedsHttpsUpgrade(true);
         setCameraStatus('unavailable');
-        setCameraError('Live camera requires HTTPS. Use Photo scan, Manual entry, or a USB/Bluetooth scanner.');
+        setCameraError('Live camera requires HTTPS on Wi-Fi links. Tap Open HTTPS below, or use Photo scan / USB scanner.');
         return;
       }
 
@@ -1023,15 +1026,25 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
               <div className="absolute inset-0 bg-slate-950/92 p-4 flex flex-col items-center justify-center text-center text-white gap-2.5 z-10">
                 <Camera className="w-7 h-7 text-amber-400" />
                 <p className="text-xs text-slate-200 max-w-xs leading-snug">{cameraError}</p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void startCamera()}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Retry Camera</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {needsHttpsUpgrade && typeof window !== 'undefined' ? (
+                    <a
+                      href={window.location.href.replace(/^http:/i, 'https:')}
+                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Open HTTPS</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void startCamera()}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Retry Camera</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}

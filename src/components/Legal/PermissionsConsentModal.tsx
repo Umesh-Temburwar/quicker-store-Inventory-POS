@@ -38,7 +38,14 @@ export const savePermissionsConsent = (data: StoredPermissionsConsent): void => 
   }
 };
 
-type RuntimePermStatus = 'granted' | 'denied' | 'prompt' | 'unavailable';
+type RuntimePermStatus = 'granted' | 'denied' | 'prompt' | 'insecure_http' | 'unavailable';
+
+const isInsecureLanHttp = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  return window.isSecureContext === false && !isLocal;
+};
 
 const PERM_ICONS = {
   camera: Camera,
@@ -96,8 +103,9 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
       const hasGetUserMedia =
         typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
       if (!hasGetUserMedia) {
-        setCameraStatus('unavailable');
-        setMicStatus('unavailable');
+        const fallbackStatus: RuntimePermStatus = isInsecureLanHttp() ? 'insecure_http' : 'unavailable';
+        setCameraStatus(fallbackStatus);
+        setMicStatus(fallbackStatus);
         return;
       }
 
@@ -285,6 +293,13 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
         </span>
       );
     }
+    if (status === 'insecure_http') {
+      return (
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+          Needs HTTPS
+        </span>
+      );
+    }
     if (status === 'unavailable') {
       return (
         <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[var(--fg-muted)] border border-[var(--border)]">
@@ -421,6 +436,20 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
               </div>
             );
           })}
+
+          {(cameraStatus === 'insecure_http' || micStatus === 'insecure_http') && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 flex items-center justify-between gap-2.5 text-xs">
+              <p className="text-amber-900 dark:text-amber-200 leading-snug">
+                Browser blocks live Camera &amp; Mic on <code className="font-mono">http://</code> Wi-Fi links. Open the <code className="font-mono">https://</code> URL to allow permissions.
+              </p>
+              <a
+                href={typeof window !== 'undefined' ? window.location.href.replace(/^http:/i, 'https:') : '#'}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 whitespace-nowrap"
+              >
+                Open HTTPS
+              </a>
+            </div>
+          )}
 
           {/* Legal Links Strip */}
           <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--fg-muted)]">
