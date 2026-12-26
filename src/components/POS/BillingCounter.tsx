@@ -449,8 +449,52 @@ export const BillingCounter: React.FC = () => {
   const [splitCashAmount, setSplitCashAmount] = useState<number>(0);
   const [splitOnlineAmount, setSplitOnlineAmount] = useState<number>(0);
   const [showCustomerDetails, setShowCustomerDetails] = useState<boolean>(false);
+  const [isMobileKeyboardOpen, setIsMobileKeyboardOpen] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  // Detect mobile soft keyboard / focused input on < 1024px so sticky checkout bar unsticks safely
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let blurTimer: ReturnType<typeof setTimeout> | null = null;
+    const isEditableInput = (el: EventTarget | null) => {
+      if (!el || !(el instanceof HTMLElement)) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+    };
+    const updateKeyboardState = () => {
+      const isMobileViewport = window.innerWidth < 1024;
+      if (!isMobileViewport) {
+        setIsMobileKeyboardOpen(false);
+        return;
+      }
+      const vv = window.visualViewport;
+      const viewportShrunk = Boolean(vv && window.innerHeight - vv.height > 140);
+      const inputFocused = isEditableInput(document.activeElement);
+      setIsMobileKeyboardOpen(viewportShrunk || inputFocused);
+    };
+    const handleFocusIn = (e: FocusEvent) => {
+      if (blurTimer) clearTimeout(blurTimer);
+      if (window.innerWidth < 1024 && isEditableInput(e.target)) {
+        setIsMobileKeyboardOpen(true);
+      }
+    };
+    const handleFocusOut = () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(updateKeyboardState, 120);
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    window.visualViewport?.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('resize', updateKeyboardState);
+    return () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('resize', updateKeyboardState);
+    };
+  }, []);
 
   // Restore scoped draft cart ONLY for the current user + store + branch (never leaks across users/businesses)
   useEffect(() => {
@@ -1769,29 +1813,31 @@ export const BillingCounter: React.FC = () => {
       {/* RIGHT COLUMN: Active Cart, Customer Info & Payment Checkout */}
       <div
         ref={billReviewRef}
-        className={`lg:col-span-5 scroll-mt-4 flex flex-col bg-white dark:bg-[#131F1B] rounded-2xl border p-4 sm:p-5 justify-between transition-all duration-300 ${
+        className={`lg:col-span-5 scroll-mt-4 flex flex-col justify-between transition-all duration-300 -mx-2.5 sm:-mx-6 px-3 sm:px-6 pt-2 bg-transparent border-0 shadow-none lg:mx-0 lg:bg-white lg:dark:bg-[#131F1B] lg:rounded-2xl lg:border lg:p-5 ${
           isBillHighlighted
-            ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/40 shadow-xl shadow-emerald-500/15'
-            : 'border-slate-200/90 dark:border-[#24352F] shadow-sm'
-        } ${mobileTab === 'products' ? 'hidden lg:flex' : 'flex'} pb-24 sm:pb-5`}
+            ? 'lg:border-emerald-500 lg:dark:border-emerald-400 lg:ring-2 lg:ring-emerald-500/40 lg:shadow-xl lg:shadow-emerald-500/15'
+            : 'lg:border-slate-200/90 lg:dark:border-[#24352F] lg:shadow-sm'
+        } ${mobileTab === 'products' ? 'hidden lg:flex' : 'flex'} ${
+          isMobileKeyboardOpen ? 'pb-8' : 'pb-40'
+        } lg:pb-5`}
       >
-        <div className="space-y-4">
+        <div className="space-y-3 lg:space-y-4">
           
           {/* Header, Draft Bill Metadata, Scan More Products & Clear */}
-          <div className="space-y-2.5 pb-3 border-b border-slate-100 dark:border-[#24352F]">
+          <div className="space-y-2 pb-2.5 border-b border-slate-200/80 dark:border-[#24352F]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileTab('products')}
-                  className="lg:hidden p-1.5 rounded-xl bg-slate-100 dark:bg-[#1A2A25] text-slate-700 dark:text-[#8FA69C] hover:text-slate-900 flex items-center gap-1 text-xs font-bold shrink-0"
+                  className="lg:hidden h-10 px-2.5 rounded-xl bg-white dark:bg-[#1A2A25] border border-slate-200 dark:border-[#24352F] text-slate-700 dark:text-[#8FA69C] hover:text-slate-900 flex items-center gap-1 text-xs font-bold shrink-0 cursor-pointer"
                   title={'Back to products'}
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span className="hidden sm:inline">{'Products'}</span>
                 </button>
 
-                <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 shrink-0">
+                <div className="hidden sm:flex p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 shrink-0">
                   <ShoppingCart className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -1816,19 +1862,21 @@ export const BillingCounter: React.FC = () => {
                     unlockAudioFeedback();
                     setShowBarcodeScanner(true);
                   }}
-                  className="lg:hidden h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs active:scale-95 transition cursor-pointer"
+                  className="lg:hidden h-10 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs active:scale-95 transition cursor-pointer whitespace-nowrap"
                 >
-                  <Barcode className="w-4 h-4" />
-                  <span>Scan More Products</span>
+                  <Barcode className="w-4 h-4 shrink-0" />
+                  <span className="hidden min-[400px]:inline">Scan More</span>
+                  <span className="min-[400px]:hidden">Scan</span>
                 </button>
                 {cart.length > 0 && (
                   <button
                     type="button"
                     onClick={clearCart}
-                    className="h-9 px-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
+                    className="h-10 w-10 lg:h-9 lg:w-auto lg:px-2.5 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50/70 lg:bg-transparent hover:bg-rose-50 dark:bg-rose-950/30 lg:dark:bg-transparent dark:hover:bg-rose-950/40 dark:text-rose-400 flex items-center justify-center gap-1 cursor-pointer shrink-0"
                     title={t('emptyCart')}
+                    aria-label={t('emptyCart')}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                   </button>
                 )}
               </div>
@@ -1845,8 +1893,8 @@ export const BillingCounter: React.FC = () => {
             )}
           </div>
 
-          {/* Cart Item Rows */}
-          <div className="space-y-2 max-h-[300px] lg:max-h-[340px] overflow-y-auto pr-1">
+          {/* Cart Item Rows (Single scroll area on mobile; bounded scroll on lg desktop only) */}
+          <div className="space-y-3 lg:space-y-2 lg:max-h-[340px] lg:overflow-y-auto lg:pr-1">
             {cart.length > 0 ? (
               cart.map((item) => {
                 const prodThumb = productThumbMap.get(item.product_id);
@@ -1858,48 +1906,59 @@ export const BillingCounter: React.FC = () => {
                 return (
                   <div 
                     key={item.product_id}
-                    className="p-2 sm:p-2.5 rounded-2xl bg-slate-50/90 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] hover:border-emerald-500/30 transition shadow-2xs group space-y-1.5"
+                    className="p-3 lg:p-2.5 rounded-2xl bg-white lg:bg-slate-50/90 dark:bg-[#131F1B] lg:dark:bg-[#1A2A25] border border-slate-200/90 dark:border-[#24352F] hover:border-emerald-500/30 transition shadow-2xs group"
                   >
-                    <div className="flex items-center gap-2.5">
-                      {/* Thumbnail Image */}
-                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#24352F] flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
-                        <ProductImage
-                          src={prodThumb?.image_url}
-                          alt={item.product_name}
-                          category={prodThumb?.category}
-                          fill
-                        />
+                    {/* MOBILE 3-ROW CART ITEM CARD (No absolute positioning, zero overlap at 360px+) */}
+                    <div className="lg:hidden space-y-2.5">
+                      {/* Row 1: Thumbnail | Name + Barcode | Remove (×) */}
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] flex items-center justify-center overflow-hidden shrink-0">
+                          <ProductImage
+                            src={prodThumb?.image_url}
+                            alt={item.product_name}
+                            category={prodThumb?.category}
+                            fill
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h5 className="text-xs font-bold text-slate-900 dark:text-[#E7F0EC] truncate leading-snug">
+                            {item.product_name}
+                          </h5>
+                          {prodThumb?.barcode && (
+                            <div className="font-mono text-[10px] text-slate-500 dark:text-[#8FA69C] truncate mt-0.5">
+                              {prodThumb.barcode}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item.product_id)}
+                          className="w-10 h-10 -mt-1 -mr-1 flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0"
+                          title={'Remove'}
+                          aria-label={`Remove ${item.product_name}`}
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
 
-                      {/* Name, Barcode & Rate */}
-                      <div className="min-w-0 flex-1">
-                        <h5 className="text-xs font-bold text-slate-900 dark:text-[#E7F0EC] truncate leading-tight">
-                          {item.product_name}
-                        </h5>
-                        <div className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-semibold mt-0.5 flex items-center gap-1 flex-wrap">
-                          {prodThumb?.barcode && (
-                            <span className="font-mono text-[10px] px-1 rounded bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                              {prodThumb.barcode}
-                            </span>
-                          )}
-                          <span>₹{item.unit_price}</span>
-                          <span>&times;</span>
-                          <span className="font-bold text-slate-700 dark:text-slate-300">{item.quantity} {item.unit}</span>
+                      {/* Row 2: Rate × Qty Unit (left) | Stepper (middle) | Line Total (right) */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-xs font-semibold text-slate-600 dark:text-[#8FA69C] tabular-nums block truncate">
+                            ₹{item.unit_price} &times; {item.quantity} {item.unit}
+                          </span>
                           {itemDisc > 0 && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                              -₹{itemDisc}
+                            <span className="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                              Disc -₹{itemDisc}
                             </span>
                           )}
                         </div>
-                      </div>
 
-                      {/* Quantity Controls & Line Total */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <div className="flex items-center bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] rounded-xl p-0.5 shadow-2xs">
+                        <div className="flex items-center bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#24352F] rounded-xl h-[42px] overflow-hidden shrink-0">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.product_id, Number((item.quantity - step).toFixed(2)))}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] active:scale-90 transition cursor-pointer"
+                            className="w-10 h-10 flex items-center justify-center hover:bg-white dark:hover:bg-[#131F1B] text-slate-700 dark:text-[#E7F0EC] active:scale-90 transition cursor-pointer"
                             title={'Decrease'}
                             aria-label={`Decrease quantity for ${item.product_name}`}
                           >
@@ -1911,12 +1970,12 @@ export const BillingCounter: React.FC = () => {
                             value={item.quantity}
                             onChange={(e) => updateQuantity(item.product_id, parseFloat(e.target.value) || 0)}
                             aria-label={`Quantity for ${item.product_name}`}
-                            className="w-10 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent focus:outline-none"
+                            className="w-11 h-10 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent focus:outline-none tabular-nums"
                           />
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.product_id, Number((item.quantity + step).toFixed(2)))}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] active:scale-90 transition cursor-pointer"
+                            className="w-10 h-10 flex items-center justify-center hover:bg-white dark:hover:bg-[#131F1B] text-slate-700 dark:text-[#E7F0EC] active:scale-90 transition cursor-pointer"
                             title={'Increase'}
                             aria-label={`Increase quantity for ${item.product_name}`}
                           >
@@ -1924,69 +1983,189 @@ export const BillingCounter: React.FC = () => {
                           </button>
                         </div>
 
-                        <div className="w-14 sm:w-16 text-right tabular-nums leading-tight">
+                        <div className="min-w-[60px] text-right tabular-nums leading-tight shrink-0">
                           {itemDisc > 0 && (
-                            <div className="text-[10px] text-slate-400 dark:text-slate-500 line-through font-semibold">
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 line-through font-semibold whitespace-nowrap">
                               ₹{itemGross.toLocaleString('en-IN')}
                             </div>
                           )}
-                          <div className="font-black text-xs text-slate-900 dark:text-white">
+                          <div className="font-black text-sm text-slate-900 dark:text-white whitespace-nowrap">
                             ₹{item.total_price.toLocaleString('en-IN')}
                           </div>
                         </div>
+                      </div>
 
-                        <button
-                          type="button"
-                          onClick={() => removeFromCart(item.product_id)}
-                          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                          title={'Remove'}
-                          aria-label={`Remove ${item.product_name}`}
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                      {/* Row 3: Item Discount chips & input on a single row */}
+                      <div className="flex items-center justify-between gap-1.5 flex-nowrap pt-2 border-t border-slate-100 dark:border-[#24352F]/80">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-[#8FA69C] whitespace-nowrap shrink-0">
+                          Discount
+                        </span>
+                        <div className="flex items-center gap-1 flex-nowrap min-w-0">
+                          {[5, 10].map((quickDisc) => (
+                            <button
+                              key={quickDisc}
+                              type="button"
+                              disabled={itemGross < quickDisc}
+                              onClick={() => updateItemDiscount(item.product_id, quickDisc)}
+                              className="h-10 px-2 rounded-xl text-[11px] font-bold bg-slate-50 dark:bg-[#1A2A25] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-[#24352F] disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              -₹{quickDisc}
+                            </button>
+                          ))}
+                          {itemDisc > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => updateItemDiscount(item.product_id, 0)}
+                              className="h-10 px-2 rounded-xl text-[11px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 cursor-pointer shrink-0"
+                              title="Clear item discount"
+                            >
+                              0
+                            </button>
+                          )}
+                          <div className="flex items-center gap-1 h-10 bg-slate-50 dark:bg-[#1A2A25] border border-slate-300 dark:border-[#24352F] rounded-xl px-2 shrink-0">
+                            <span className="text-[11px] font-bold text-slate-500">₹</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={itemGross}
+                              step="1"
+                              value={itemDisc || ''}
+                              placeholder="0"
+                              aria-label={`Discount in rupees for ${item.product_name}`}
+                              onChange={(e) => updateItemDiscount(item.product_id, parseFloat(e.target.value) || 0)}
+                              className="w-12 h-full text-right text-xs font-bold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal bg-transparent focus:outline-none tabular-nums"
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Per-Product Discount Row */}
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-[#24352F]/80">
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#8FA69C]">
-                        Item Discount (₹)
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {[5, 10].map((quickDisc) => (
-                          <button
-                            key={quickDisc}
-                            type="button"
-                            disabled={itemGross < quickDisc}
-                            onClick={() => updateItemDiscount(item.product_id, quickDisc)}
-                            className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-[#131F1B] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-[#24352F] disabled:opacity-40 cursor-pointer"
-                          >
-                            -₹{quickDisc}
-                          </button>
-                        ))}
-                        {itemDisc > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => updateItemDiscount(item.product_id, 0)}
-                            className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 cursor-pointer"
-                            title="Clear item discount"
-                          >
-                            0
-                          </button>
-                        )}
-                        <div className="flex items-center gap-0.5 bg-white dark:bg-[#131F1B] border border-slate-300 dark:border-[#24352F] rounded-lg px-1.5 py-0.5">
-                          <span className="text-[10px] font-bold text-slate-500">₹</span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={itemGross}
-                            step="1"
-                            value={itemDisc || ''}
-                            placeholder="0"
-                            aria-label={`Discount in rupees for ${item.product_name}`}
-                            onChange={(e) => updateItemDiscount(item.product_id, parseFloat(e.target.value) || 0)}
-                            className="w-11 text-right text-[11px] font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none tabular-nums"
+                    {/* DESKTOP CART ITEM CARD (Unchanged layout) */}
+                    <div className="hidden lg:block space-y-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-12 h-12 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200/80 dark:border-[#24352F] flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
+                          <ProductImage
+                            src={prodThumb?.image_url}
+                            alt={item.product_name}
+                            category={prodThumb?.category}
+                            fill
                           />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <h5 className="text-xs font-bold text-slate-900 dark:text-[#E7F0EC] truncate leading-tight">
+                            {item.product_name}
+                          </h5>
+                          <div className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-semibold mt-0.5 flex items-center gap-1 flex-wrap">
+                            {prodThumb?.barcode && (
+                              <span className="font-mono text-[10px] px-1 rounded bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
+                                {prodThumb.barcode}
+                              </span>
+                            )}
+                            <span>₹{item.unit_price}</span>
+                            <span>&times;</span>
+                            <span className="font-bold text-slate-700 dark:text-slate-300">{item.quantity} {item.unit}</span>
+                            {itemDisc > 0 && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                                -₹{itemDisc}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] rounded-xl p-0.5 shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.product_id, Number((item.quantity - step).toFixed(2)))}
+                              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] active:scale-90 transition cursor-pointer"
+                              title={'Decrease'}
+                              aria-label={`Decrease quantity for ${item.product_name}`}
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              step={isFractional ? "0.1" : "1"}
+                              value={item.quantity}
+                              onChange={(e) => updateQuantity(item.product_id, parseFloat(e.target.value) || 0)}
+                              aria-label={`Quantity for ${item.product_name}`}
+                              className="w-10 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.product_id, Number((item.quantity + step).toFixed(2)))}
+                              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] active:scale-90 transition cursor-pointer"
+                              title={'Increase'}
+                              aria-label={`Increase quantity for ${item.product_name}`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="w-16 text-right tabular-nums leading-tight">
+                            {itemDisc > 0 && (
+                              <div className="text-[10px] text-slate-400 dark:text-slate-500 line-through font-semibold">
+                                ₹{itemGross.toLocaleString('en-IN')}
+                              </div>
+                            )}
+                            <div className="font-black text-xs text-slate-900 dark:text-white">
+                              ₹{item.total_price.toLocaleString('en-IN')}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item.product_id)}
+                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            title={'Remove'}
+                            aria-label={`Remove ${item.product_name}`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-[#24352F]/80">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-[#8FA69C]">
+                          Item Discount (₹)
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {[5, 10].map((quickDisc) => (
+                            <button
+                              key={quickDisc}
+                              type="button"
+                              disabled={itemGross < quickDisc}
+                              onClick={() => updateItemDiscount(item.product_id, quickDisc)}
+                              className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-[#131F1B] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-[#8FA69C] hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-[#24352F] disabled:opacity-40 cursor-pointer"
+                            >
+                              -₹{quickDisc}
+                            </button>
+                          ))}
+                          {itemDisc > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => updateItemDiscount(item.product_id, 0)}
+                              className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 cursor-pointer"
+                              title="Clear item discount"
+                            >
+                              0
+                            </button>
+                          )}
+                          <div className="flex items-center gap-0.5 bg-white dark:bg-[#131F1B] border border-slate-300 dark:border-[#24352F] rounded-lg px-1.5 py-0.5">
+                            <span className="text-[10px] font-bold text-slate-500">₹</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={itemGross}
+                              step="1"
+                              value={itemDisc || ''}
+                              placeholder="0"
+                              aria-label={`Discount in rupees for ${item.product_name}`}
+                              onChange={(e) => updateItemDiscount(item.product_id, parseFloat(e.target.value) || 0)}
+                              className="w-11 text-right text-[11px] font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none tabular-nums"
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2002,7 +2181,7 @@ export const BillingCounter: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileTab('products')}
-                  className="lg:hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition active:scale-95"
+                  className="lg:hidden inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{'Add Products'}</span>
@@ -2012,7 +2191,7 @@ export const BillingCounter: React.FC = () => {
           </div>
 
           {/* Pricing Totals & Discount Card */}
-          <div className="pt-3 border-t border-slate-200 dark:border-[#24352F] space-y-2 text-xs">
+          <div className="pt-3 border-t border-slate-200 dark:border-[#24352F] space-y-2.5 lg:space-y-2 text-xs">
             <div className="flex justify-between items-center text-slate-600 dark:text-[#8FA69C]">
               <span className="font-semibold">{t('subtotal')}</span>
               <span className="font-bold text-slate-900 dark:text-white tabular-nums">₹{grossSubtotal.toFixed(2)}</span>
@@ -2025,17 +2204,17 @@ export const BillingCounter: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between text-slate-600 dark:text-[#8FA69C] gap-2">
-              <span className="font-semibold flex items-center gap-1 shrink-0">
-                <span>{itemDiscountsTotal > 0 ? 'Extra Bill Discount' : t('discount')}</span>
+            <div className="flex items-center justify-between text-slate-600 dark:text-[#8FA69C] gap-1.5 flex-nowrap">
+              <span className="font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap text-xs">
+                <span>{itemDiscountsTotal > 0 ? 'Extra Disc' : t('discount')}</span>
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 lg:gap-1.5 flex-nowrap min-w-0">
                 {[5, 10, 20].map(disc => (
                   <button
                     key={disc}
                     type="button"
                     onClick={() => setDiscount(disc)}
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 text-slate-600 dark:text-[#8FA69C] border border-slate-200 dark:border-[#24352F]"
+                    className="h-10 px-2 lg:h-auto lg:px-1.5 lg:py-0.5 rounded-xl lg:rounded-md text-[11px] lg:text-[10px] font-bold bg-white lg:bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 text-slate-600 dark:text-[#8FA69C] border border-slate-200 dark:border-[#24352F] whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     -₹{disc}
                   </button>
@@ -2044,19 +2223,19 @@ export const BillingCounter: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setDiscount(0)}
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 hover:bg-rose-100"
+                    className="h-10 px-2 lg:h-auto lg:px-1.5 lg:py-0.5 rounded-xl lg:rounded-md text-[11px] lg:text-[10px] font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 hover:bg-rose-100 shrink-0 cursor-pointer"
                   >
                     0
                   </button>
                 )}
-                <div className="flex items-center gap-1 bg-white dark:bg-[#1A2A25] border border-slate-300 dark:border-[#24352F] rounded-lg px-1.5 py-0.5">
+                <div className="flex items-center gap-1 h-10 lg:h-auto bg-white dark:bg-[#1A2A25] border border-slate-300 dark:border-[#24352F] rounded-xl lg:rounded-lg px-2 lg:px-1.5 lg:py-0.5 shrink-0">
                   <span className="text-[11px] font-bold">₹</span>
                   <input
                     type="number"
                     value={discount || ''}
                     placeholder="0"
                     onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
-                    className="w-12 text-right font-bold text-slate-900 dark:text-white focus:outline-none text-xs"
+                    className="w-12 h-full text-right font-bold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal focus:outline-none text-xs tabular-nums"
                   />
                 </div>
               </div>
@@ -2064,7 +2243,7 @@ export const BillingCounter: React.FC = () => {
 
             {/* GST Breakdown (displayed cleanly only when GST registration is active in settings) */}
             {cartSummary.isGstRegistered && (
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#24352F] space-y-1 text-[11px] text-slate-600 dark:text-[#8FA69C]">
+              <div className="p-2.5 rounded-xl bg-white lg:bg-slate-50 dark:bg-[#1A2A25] border border-slate-200 dark:border-[#24352F] space-y-1 text-[11px] text-slate-600 dark:text-[#8FA69C]">
                 <div className="flex justify-between">
                   <span>Taxable Value</span>
                   <span className="font-bold text-slate-900 dark:text-white tabular-nums">
@@ -2105,18 +2284,18 @@ export const BillingCounter: React.FC = () => {
               </div>
             )}
 
-            {/* Net Total Display Banner */}
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/10 dark:from-emerald-950/40 dark:via-[#1A2A25] dark:to-emerald-950/40 border border-emerald-500/30 flex items-center justify-between shadow-2xs">
-              <div>
+            {/* Compact Net Total Display Banner */}
+            <div className="px-3 py-2 lg:p-3 rounded-xl lg:rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/10 dark:from-emerald-950/40 dark:via-[#1A2A25] dark:to-emerald-950/40 border border-emerald-500/30 flex items-center justify-between gap-2 shadow-2xs">
+              <div className="min-w-0">
                 <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 block leading-tight">
                   {'Net Payable Amount'}
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
+                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block truncate">
                   {cart.length} {cart.length === 1 ? 'unique product' : 'unique products'} &bull; {totalCartUnits} {'units'}
                   {totalCombinedDiscount > 0 ? ` • Saved ₹${totalCombinedDiscount.toFixed(0)}` : ''}
                 </span>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight tabular-nums">
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight tabular-nums whitespace-nowrap shrink-0">
                 ₹{netTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
@@ -2143,7 +2322,7 @@ export const BillingCounter: React.FC = () => {
                       setPaymentMode(m.id as PaymentMode);
                       if (m.id === 'Online_UPI') setShowQrModal(true);
                     }}
-                    className={`p-2 rounded-xl border text-center transition-all cursor-pointer active:scale-95 ${
+                    className={`min-h-[48px] p-2 rounded-xl border text-center transition-all cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold shadow-xs ring-1 ring-emerald-500/30'
                         : 'border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] hover:bg-slate-50 dark:hover:bg-[#223630]'
@@ -2160,16 +2339,16 @@ export const BillingCounter: React.FC = () => {
           {/* Online UPI Quick Card with QR Preview */}
           {paymentMode === 'Online_UPI' && (
             <div className="bg-purple-50/80 dark:bg-purple-950/25 p-3 rounded-2xl border border-purple-200/80 dark:border-purple-800/40 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-white p-0.5 shadow-xs border border-purple-200 dark:border-purple-800/60 overflow-hidden flex items-center justify-center shrink-0">
                     <img src="/QR.jpg" alt="UPI QR" className="w-full h-full object-cover" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-xs font-bold text-purple-950 dark:text-purple-200 block">
                       {'QR Payment Ready'}
                     </span>
-                    <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 block">
+                    <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 block truncate">
                       UPI: Q226038088@ybl
                     </span>
                   </div>
@@ -2177,7 +2356,7 @@ export const BillingCounter: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowQrModal(true)}
-                  className="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer"
+                  className="h-10 lg:h-auto px-3 lg:px-2.5 lg:py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer shrink-0"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   <span>{'View QR'}</span>
@@ -2188,27 +2367,38 @@ export const BillingCounter: React.FC = () => {
 
           {/* Cash Tender & Change Calculator */}
           {paymentMode === 'Cash' && (
-            <div className="bg-blue-50/70 dark:bg-[#1A2A25] p-3 rounded-2xl border border-blue-200/80 dark:border-blue-500/30 space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-blue-900 dark:text-blue-300">
-                <span>{t('cashReceived')}</span>
-                <div className="flex items-center gap-1">
-                  <span className="font-bold">₹</span>
+            <div className="bg-white lg:bg-blue-50/70 dark:bg-[#1A2A25] p-3 rounded-2xl border border-blue-200/90 dark:border-blue-500/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-900 dark:text-blue-300">
+                <div className="min-w-0">
+                  <span className="block">{t('cashReceived')}</span>
+                  {tenderedCash > 0 ? (
+                    <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">Entered amount</span>
+                  ) : (
+                    <span className="text-[10px] font-normal text-slate-400 dark:text-[#8FA69C]">Leave blank for exact</span>
+                  )}
+                </div>
+                <div className={`flex items-center gap-1 h-10 px-2.5 rounded-xl border transition ${
+                  tenderedCash > 0
+                    ? 'bg-emerald-50/60 dark:bg-[#131F1B] border-emerald-500 ring-1 ring-emerald-500/25'
+                    : 'bg-slate-50 dark:bg-[#131F1B] border-slate-300 dark:border-blue-500/40'
+                }`}>
+                  <span className={`font-bold ${tenderedCash > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}`}>₹</span>
                   <input
                     type="number"
                     value={tenderedCash || ''}
-                    placeholder={netTotal.toString()}
+                    placeholder={netTotal > 0 ? Math.round(netTotal).toString() : '0'}
                     onChange={(e) => setTenderedCash(parseFloat(e.target.value) || 0)}
-                    className="w-24 px-2 py-1 rounded-xl bg-white dark:bg-[#131F1B] border border-blue-300 dark:border-blue-500/40 font-bold text-blue-950 dark:text-white focus:outline-none"
+                    className="w-24 h-full bg-transparent text-right text-sm font-black text-slate-900 dark:text-white placeholder:text-slate-400/75 placeholder:font-normal focus:outline-none tabular-nums"
                   />
                 </div>
               </div>
 
-              {/* Quick Cash Buttons */}
-              <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Quick Cash Buttons (Single non-wrapping 5-column row on mobile; wraps cleanly on desktop if needed) */}
+              <div className="grid grid-cols-5 gap-1.5 lg:flex lg:items-center lg:flex-wrap">
                 <button
                   type="button"
                   onClick={() => setTenderedCash(Math.round(netTotal))}
-                  className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 active:scale-95 transition cursor-pointer shadow-2xs"
+                  className="h-10 lg:h-auto lg:px-2.5 lg:py-1 bg-emerald-600 text-white rounded-xl lg:rounded-lg text-xs font-bold hover:bg-emerald-700 active:scale-95 transition cursor-pointer shadow-2xs whitespace-nowrap"
                 >
                   {'Exact'}
                 </button>
@@ -2217,7 +2407,11 @@ export const BillingCounter: React.FC = () => {
                     key={val}
                     type="button"
                     onClick={() => setTenderedCash(val)}
-                    className="px-2.5 py-1 bg-white dark:bg-[#131F1B] border border-blue-200 dark:border-blue-500/30 rounded-lg text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-[#223630] active:scale-95 transition cursor-pointer"
+                    className={`h-10 lg:h-auto lg:px-2.5 lg:py-1 rounded-xl lg:rounded-lg text-xs font-bold border active:scale-95 transition cursor-pointer whitespace-nowrap tabular-nums ${
+                      tenderedCash === val
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-[#131F1B] border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-[#223630]'
+                    }`}
                   >
                     ₹{val}
                   </button>
@@ -2227,7 +2421,7 @@ export const BillingCounter: React.FC = () => {
               {tenderedCash > netTotal && (
                 <div className="flex justify-between items-center text-xs font-bold text-emerald-700 dark:text-emerald-400 pt-1.5 border-t border-blue-200 dark:border-blue-500/30">
                   <span>{t('changeToReturn')}</span>
-                  <span className="text-base font-black">₹{cashChange.toFixed(2)}</span>
+                  <span className="text-base font-black tabular-nums">₹{cashChange.toFixed(2)}</span>
                 </div>
               )}
             </div>
@@ -2248,7 +2442,7 @@ export const BillingCounter: React.FC = () => {
                     setSplitCashAmount(cashVal);
                     setSplitOnlineAmount(Math.max(0, netTotal - cashVal));
                   }}
-                  className="w-full px-2 py-1 rounded-xl bg-white dark:bg-[#131F1B] border border-teal-300 dark:border-teal-500/40 text-xs font-bold text-slate-900 dark:text-white"
+                  className="w-full h-10 lg:h-auto px-2.5 lg:px-2 lg:py-1 rounded-xl bg-white dark:bg-[#131F1B] border border-teal-300 dark:border-teal-500/40 text-xs font-bold text-slate-900 dark:text-white tabular-nums"
                 />
               </div>
               <div>
@@ -2259,12 +2453,12 @@ export const BillingCounter: React.FC = () => {
                   type="number"
                   value={splitOnlineAmount || ''}
                   onChange={(e) => setSplitOnlineAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full px-2 py-1 rounded-xl bg-white dark:bg-[#131F1B] border border-teal-300 dark:border-teal-500/40 text-xs font-bold text-slate-900 dark:text-white"
+                  className="w-full h-10 lg:h-auto px-2.5 lg:px-2 lg:py-1 rounded-xl bg-white dark:bg-[#131F1B] border border-teal-300 dark:border-teal-500/40 text-xs font-bold text-slate-900 dark:text-white tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={() => setShowQrModal(true)}
-                  className="mt-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
+                  className="mt-1 h-10 lg:h-auto px-2 lg:px-0 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
                 >
                   <QrCode className="w-3 h-3" />
                   <span>{'View Online QR'}</span>
@@ -2296,7 +2490,7 @@ export const BillingCounter: React.FC = () => {
                   }}
                   placeholder={'Search or enter name'}
                   autoComplete="off"
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="w-full h-10 lg:h-auto px-2.5 lg:py-1.5 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
                 <input
                   type="tel"
@@ -2309,7 +2503,7 @@ export const BillingCounter: React.FC = () => {
                   }}
                   placeholder={'Phone Number'}
                   autoComplete="off"
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="w-full h-10 lg:h-auto px-2.5 lg:py-1.5 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-white dark:bg-[#131F1B] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
               </div>
 
@@ -2328,7 +2522,7 @@ export const BillingCounter: React.FC = () => {
                         setCustomerPhone(cust.phone);
                         setShowCustomerSuggestions(false);
                       }}
-                      className="w-full px-2.5 py-2 text-left hover:bg-amber-50 dark:hover:bg-[#1A2A25] transition flex items-center justify-between gap-2 cursor-pointer"
+                      className="w-full min-h-[40px] px-2.5 py-2 text-left hover:bg-amber-50 dark:hover:bg-[#1A2A25] transition flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -2354,17 +2548,17 @@ export const BillingCounter: React.FC = () => {
             </div>
           )}
 
-          {/* Customer Details & Demographics (Collapsible Accordion) */}
-          <div className="border border-slate-200/90 dark:border-[#24352F] rounded-2xl overflow-hidden bg-slate-50/70 dark:bg-[#1A2A25]/50">
+          {/* Customer Details & Demographics (Collapsed by default; exact grid ratios when expanded) */}
+          <div className="border border-slate-200/90 dark:border-[#24352F] rounded-2xl overflow-hidden bg-white lg:bg-slate-50/70 dark:bg-[#1A2A25]/50">
             <button
               type="button"
               onClick={() => setShowCustomerDetails(!showCustomerDetails)}
-              className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-[#20332D] transition cursor-pointer"
+              className="w-full min-h-[44px] lg:min-h-0 px-3 py-2 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-[#20332D] transition cursor-pointer"
             >
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-emerald-600 dark:text-emerald-400">👤</span>
                 <span className="truncate">{'Customer Info (Optional)'}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] text-slate-500 font-semibold shrink-0">
+                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-50 lg:bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] text-slate-500 font-semibold shrink-0">
                   {customerGender === 'Male' ? '👨' : customerGender === 'Female' ? '👩' : '🧑'} {customerAgeGroup.split(' ')[0]}
                 </span>
               </div>
@@ -2375,8 +2569,8 @@ export const BillingCounter: React.FC = () => {
             </button>
 
             {showCustomerDetails && (
-              <div className="p-3 pt-2 border-t border-slate-200/80 dark:border-[#24352F] space-y-2.5 bg-white dark:bg-[#131F1B]">
-                {/* Customer Name & Phone (Optional for Cash/Online, with Auto-Search) */}
+              <div className="p-3 pt-2.5 border-t border-slate-200/80 dark:border-[#24352F] space-y-2.5 bg-white dark:bg-[#131F1B]">
+                {/* Customer Name & Phone: 2 equal columns */}
                 {paymentMode !== 'Udhar' && (
                   <div className="space-y-1.5">
                     <div className="grid grid-cols-2 gap-2">
@@ -2391,7 +2585,7 @@ export const BillingCounter: React.FC = () => {
                         }}
                         placeholder={'Customer Name'}
                         autoComplete="off"
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full h-10 lg:h-auto px-2.5 lg:py-1.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500"
                       />
                       <input
                         type="tel"
@@ -2404,7 +2598,7 @@ export const BillingCounter: React.FC = () => {
                         }}
                         placeholder={'Phone Number'}
                         autoComplete="off"
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full h-10 lg:h-auto px-2.5 lg:py-1.5 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50 dark:bg-[#1A2A25] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500"
                       />
                     </div>
                     {showCustomerSuggestions && (customerName.trim() || customerPhone.trim()) && matchedCustomers.length > 0 && (
@@ -2419,7 +2613,7 @@ export const BillingCounter: React.FC = () => {
                               setCustomerPhone(cust.phone);
                               setShowCustomerSuggestions(false);
                             }}
-                            className="w-full px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-[#223630] transition flex items-center justify-between gap-2 cursor-pointer"
+                            className="w-full min-h-[40px] px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-[#223630] transition flex items-center justify-between gap-2 cursor-pointer"
                           >
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{cust.name}</div>
@@ -2439,12 +2633,12 @@ export const BillingCounter: React.FC = () => {
                   </div>
                 )}
 
-                {/* Gender Selector */}
+                {/* Gender Selector: 3 equal columns */}
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] block mb-1">
                     {'Gender:'}
                   </label>
-                  <div className="flex gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {([
                       { value: 'Male',   emoji: '👨',  labelEn: 'Male'   },
                       { value: 'Female', emoji: '👩',  labelEn: 'Female' },
@@ -2454,7 +2648,7 @@ export const BillingCounter: React.FC = () => {
                         key={g.value}
                         type="button"
                         onClick={() => setCustomerGender(g.value)}
-                        className={`flex-1 py-1 rounded-lg border text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
+                        className={`h-10 lg:h-auto lg:py-1 rounded-xl lg:rounded-lg border text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
                           customerGender === g.value
                             ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 shadow-xs'
                             : 'border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-500 dark:text-[#8FA69C] hover:bg-slate-100 dark:hover:bg-[#223630]'
@@ -2467,12 +2661,12 @@ export const BillingCounter: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Age Group Selector */}
+                {/* Age Group Selector: 4 equal columns */}
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] block mb-1">
                     {'Age Group:'}
                   </label>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="grid grid-cols-4 gap-1.5 lg:gap-1">
                     {([
                       { value: 'Kids (<18)',      labelMr: '<18',      labelHi: '<18',      labelEn: '<18'    },
                       { value: 'Youth (18-25)',   labelMr: '18-25',    labelHi: '18-25',    labelEn: '18-25'  },
@@ -2483,7 +2677,7 @@ export const BillingCounter: React.FC = () => {
                         key={ag.value}
                         type="button"
                         onClick={() => setCustomerAgeGroup(ag.value)}
-                        className={`py-1 rounded-lg border text-[11px] font-bold transition-all text-center cursor-pointer active:scale-95 ${
+                        className={`h-10 lg:h-auto lg:py-1 rounded-xl lg:rounded-lg border text-[11px] font-bold transition-all text-center cursor-pointer active:scale-95 ${
                           customerAgeGroup === ag.value
                             ? 'border-purple-500 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 shadow-xs'
                             : 'border-slate-200 dark:border-[#24352F] bg-white dark:bg-[#131F1B] text-slate-500 dark:text-[#8FA69C] hover:bg-slate-100 dark:hover:bg-[#223630]'
@@ -2500,13 +2694,20 @@ export const BillingCounter: React.FC = () => {
 
         </div>
 
-        {/* Big Complete Sale / Checkout Button */}
-        <div className="pt-4 border-t border-slate-100 dark:border-[#24352F]">
+        {/* Sticky Complete Sale / Checkout Bar on Mobile (just above bottom nav; unsticks when keyboard open) */}
+        <div
+          data-pos-sticky-checkout
+          className={`${
+            isMobileKeyboardOpen
+              ? 'pt-2'
+              : 'fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.35rem)] left-0 right-0 z-30 px-3 py-2 bg-white/95 dark:bg-[#0B1210]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#24352F] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]'
+          } lg:static lg:p-0 lg:pt-4 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none lg:border-t lg:border-slate-100 lg:dark:border-[#24352F] lg:shadow-none`}
+        >
           <button
             disabled={cart.length === 0 || isCheckingOut}
             aria-busy={isCheckingOut}
             onClick={handleCheckout}
-            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 text-white font-black text-base shadow-lg shadow-emerald-600/20 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full min-h-[48px] py-3 lg:py-3.5 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 text-white font-black text-[13.5px] min-[390px]:text-sm sm:text-base shadow-lg shadow-emerald-600/20 active:scale-98 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
           >
             {isCheckingOut ? (
               <>
@@ -2515,8 +2716,8 @@ export const BillingCounter: React.FC = () => {
               </>
             ) : (
               <>
-                <Printer className="w-5 h-5" />
-                <span>{t('completeAndPrint')} ({'Pay'} ₹{netTotal.toFixed(2)})</span>
+                <Printer className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                <span className="truncate">{t('completeAndPrint')} ({'Pay'} ₹{netTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>
               </>
             )}
           </button>
