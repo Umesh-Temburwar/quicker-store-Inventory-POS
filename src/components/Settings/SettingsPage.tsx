@@ -1,17 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { hasConfiguredMasterPasscode, subscribeToSecuritySettings } from '../../lib/security';
 import { useActiveStoreProfile } from '../../services/storeProfileService';
-import { getEffectiveUserAccess } from '../../lib/permissions';
 import { NotificationPreferencesSection } from './NotificationPreferencesSection';
 import { BusinessSettingsSection } from './BusinessSettingsSection';
+import { SettingsShell } from './components/SettingsShell';
+import { useSettingsAccess } from './hooks/useSettingsAccess';
+import { useSettingsSearch, type SettingsSearchResult } from './hooks/useSettingsSearch';
 import {
-  SettingsSectionIndex,
-  useSettingsSectionNav,
-  buildSettingsPanelStyles,
-} from './SettingsSectionIndex';
+  findGroupBySectionAnchor,
+  getVisibleGroups,
+  type SettingsGroupId,
+  type SettingsSectionRef,
+} from './settingsRegistry';
 import { ProfileSection } from './sections/ProfileSection';
 import { SecuritySection } from './sections/SecuritySection';
 import { CloudSyncSection } from './sections/CloudSyncSection';
@@ -35,6 +37,19 @@ interface SettingsPageProps {
   isCheckingAppUpdate?: boolean;
 }
 
+const scrollToAnchorSmooth = (anchorId: string) => {
+  const target = document.getElementById(anchorId);
+  if (!target) return;
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const top = target.getBoundingClientRect().top + window.scrollY - 136;
+  window.scrollTo({
+    top: Math.max(0, top),
+    behavior: prefersReduced ? 'auto' : 'smooth',
+  });
+};
+
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenChangePasscode,
   onOpenPhotoDatabase,
@@ -48,15 +63,41 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 }) => {
   const { refreshData, isSyncing } = useStore();
   const activeStore = useActiveStoreProfile();
-  const { role, workerProfile, refreshProfileAvatars } = useAuth();
-  const isOwner = getEffectiveUserAccess(role, workerProfile).hasOwnerUiAccess;
+  const { refreshProfileAvatars } = useAuth();
+  const access = useSettingsAccess();
+  const { isOwner } = access;
 
-  // Section navigator: shows only the selected section
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const { sections, activeId, selectSection } = useSettingsSectionNav(contentRef, [isOwner]);
+  const visibleGroups = useMemo(() => getVisibleGroups(access), [access]);
+
+  const [activeGroupId, setActiveGroupId] = useState<SettingsGroupId>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const matched = findGroupBySectionAnchor(visibleGroups, window.location.hash);
+      if (matched) return matched.group.id;
+    }
+    return visibleGroups[0]?.id ?? 'account';
+  });
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const matched = findGroupBySectionAnchor(visibleGroups, window.location.hash);
+      if (matched?.section) return matched.section.sectionId;
+    }
+    return visibleGroups[0]?.sections[0]?.sectionId ?? null;
+  });
+  const [mobileView, setMobileView] = useState<'list' | 'detail'>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const matched = findGroupBySectionAnchor(visibleGroups, window.location.hash);
+      if (matched) return 'detail';
+    }
+    return 'list';
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedAnchorId, setHighlightedAnchorId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const [passcodeReady, setPasscodeReady] = useState(() => hasConfiguredMasterPasscode());
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+
+  const { results: searchResults, totalSearchableCount } = useSettingsSearch(searchQuery, access);
 
   useEffect(() => {
     return subscribeToSecuritySettings(() => {
@@ -64,125 +105,249 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     });
   }, []);
 
+  // Ensure activeGroupId remains valid if role/access changes
+  useEffect(() => {
+    if (!visibleGroups.some((g) => g.id === activeGroupId)) {
+      const fallback = visibleGroups[0];
+      if (fallback) {
+        setActiveGroupId(fallback.id);
+        setActiveSectionId(fallback.sections[0]?.sectionId ?? null);
+        setMobileView('list');
+      }
+    }
+  }, [visibleGroups, activeGroupId]);
+
+  const pulseHighlight = useCallback((anchorId: string) => {
+    if (highlightTimerRef.current) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedAnchorId(anchorId);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedAnchorId(null);
+      highlightTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const jumpToAnchor = useCallback(
+    (groupId: SettingsGroupId, anchorId: string, sectionId: string) => {
+      setActiveGroupId(groupId);
+      setActiveSectionId(sectionId);
+      setMobileView('detail');
+      if (typeof window !== 'undefined') {
+        try {
+          window.history.replaceState(null, '', `#${anchorId}`);
+        } catch {
+          // ignore history errors in restricted webviews
+        }
+      }
+      window.setTimeout(() => {
+        scrollToAnchorSmooth(anchorId);
+        pulseHighlight(anchorId);
+      }, 60);
+    },
+    [pulseHighlight]
+  );
+
+  // Sync with URL hash deep links on load and hashchange (role-safe)
+  useEffect(() => {
+    const applyHash = () => {
+      if (typeof window === 'undefined' || !window.location.hash) return;
+      const matched = findGroupBySectionAnchor(visibleGroups, window.location.hash);
+      if (!matched) return;
+      const targetSec = matched.section ?? matched.group.sections[0];
+      if (targetSec) {
+        setActiveGroupId(matched.group.id);
+        setActiveSectionId(targetSec.sectionId);
+        setMobileView('detail');
+        window.setTimeout(() => {
+          scrollToAnchorSmooth(targetSec.anchorId);
+          pulseHighlight(targetSec.anchorId);
+        }, 60);
+      }
+    };
+
+    if (typeof window !== 'undefined' && window.location.hash) {
+      applyHash();
+    }
+    window.addEventListener('hashchange', applyHash);
+    return () => window.removeEventListener('hashchange', applyHash);
+  }, [visibleGroups, pulseHighlight]);
+
+  // Scroll-spy for multi-section groups
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const activeGroup = visibleGroups.find((g) => g.id === activeGroupId);
+    if (!activeGroup || activeGroup.sections.length <= 1) return;
+
+    const elements = activeGroup.sections
+      .map((s) => document.getElementById(s.anchorId))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) {
+          const id = visible[0].target.getAttribute('data-settings-section');
+          if (id) setActiveSectionId(id);
+        }
+      },
+      { rootMargin: '-140px 0px -55% 0px', threshold: 0.05 }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [activeGroupId, visibleGroups]);
+
+  const handleSelectGroup = useCallback(
+    (groupId: SettingsGroupId, openMobileDetail = false) => {
+      const target = visibleGroups.find((g) => g.id === groupId);
+      if (!target) return;
+      setActiveGroupId(target.id);
+      setActiveSectionId(target.sections[0]?.sectionId ?? null);
+      if (openMobileDetail) {
+        setMobileView('detail');
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          window.history.replaceState(null, '', `#group-${target.id}`);
+        } catch {
+          // ignore
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [visibleGroups]
+  );
+
+  const handleSelectSection = useCallback(
+    (groupId: SettingsGroupId, section: SettingsSectionRef) => {
+      jumpToAnchor(groupId, section.anchorId, section.sectionId);
+    },
+    [jumpToAnchor]
+  );
+
+  const handleSelectSearchResult = useCallback(
+    (result: SettingsSearchResult) => {
+      setSearchQuery('');
+      jumpToAnchor(result.group.id, result.item.anchorId, result.item.sectionId);
+    },
+    [jumpToAnchor]
+  );
+
+  const handleSync = useCallback(() => {
+    refreshData();
+    void refreshProfileAvatars();
+  }, [refreshData, refreshProfileAvatars]);
+
   return (
-    <div className="-mx-2.5 -mt-2.5 sm:-mx-6 sm:-mt-6 min-h-full bg-slate-50 dark:bg-[#0B1210]">
-      {/* Sticky Page Header Bar with Sync Button */}
-      <div className="sticky top-0 z-20 bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#24352F]">
-        <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <h1 className="text-base font-bold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-              Settings &amp; Security
-            </h1>
-          </div>
-
-          <button
-            type="button"
-            disabled={isSyncing}
-            onClick={() => {
-              if (!isSyncing) {
-                refreshData();
-                void refreshProfileAvatars();
-              }
-            }}
-            aria-label="Sync Database"
-            className="h-9 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition active:scale-95 shrink-0 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync'}</span>
-          </button>
-        </div>
-
-        {/* Mobile / tablet: horizontal section chips (sticks with the header) */}
-        <div className="max-w-5xl mx-auto px-4">
-          <SettingsSectionIndex variant="strip" sections={sections} activeId={activeId} onSelect={selectSection} />
-        </div>
-      </div>
-
-      {/* One-section-at-a-time visibility + side slide animation */}
-      <style>{buildSettingsPanelStyles(sections)}</style>
-
-      {/* Main Content */}
-      <div className="max-w-5xl mx-auto px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 lg:items-start">
-        {/* Desktop: sticky section rail */}
-        <aside className="hidden lg:block sticky top-24 self-start">
-          <SettingsSectionIndex variant="rail" sections={sections} activeId={activeId} onSelect={selectSection} />
-        </aside>
-
-        {/* Section content column — only the selected section stays visible */}
-        <div
-          ref={contentRef}
-          data-settings-viewport="true"
-          data-active={activeId ?? ''}
-          className="min-w-0"
-        >
+    <>
+      <SettingsShell
+        groups={visibleGroups}
+        activeGroupId={activeGroupId}
+        activeSectionId={activeSectionId}
+        highlightedAnchorId={highlightedAnchorId}
+        mobileView={mobileView}
+        onSelectGroup={handleSelectGroup}
+        onSelectSection={handleSelectSection}
+        onMobileBack={() => setMobileView('list')}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResults={searchResults}
+        onSelectSearchResult={handleSelectSearchResult}
+        totalSearchableCount={totalSearchableCount}
+        isSyncing={isSyncing}
+        onSync={handleSync}
+        roleBadgeLabel={isOwner ? 'Owner' : 'Worker'}
+      >
+        {/* Group 1: Account & Profile (All users) */}
+        {activeGroupId === 'account' && (
           <ProfileSection
             passcodeReady={passcodeReady}
             onOpenDeleteAccount={() => setShowDeleteAccountModal(true)}
           />
+        )}
 
-          <DeleteAccountModal
-            isOpen={showDeleteAccountModal}
-            onClose={() => setShowDeleteAccountModal(false)}
+        {/* Group 2: Security & Access (Owner only) */}
+        {activeGroupId === 'security' && isOwner && (
+          <SecuritySection
+            passcodeReady={passcodeReady}
+            onOpenChangePasscode={onOpenChangePasscode}
+            onOpenWorkerManager={onOpenWorkerManager}
           />
+        )}
 
-          {isOwner && (
-            <SecuritySection
-              passcodeReady={passcodeReady}
-              onOpenChangePasscode={onOpenChangePasscode}
-              onOpenWorkerManager={onOpenWorkerManager}
-            />
-          )}
-
-          {isOwner && (
+        {/* Group 3: Business & Workspace (Owner only) */}
+        {activeGroupId === 'business' && isOwner && (
+          <>
+            <BusinessSettingsSection />
+            <ShopOnlineStoreSection />
             <div
               id="settings-notifications"
               data-settings-section="notifications"
               data-settings-label="Notifications"
-              className="scroll-mt-32"
+              className="scroll-mt-36"
             >
               <NotificationPreferencesSection />
             </div>
-          )}
+          </>
+        )}
 
-          {isOwner && <BusinessSettingsSection />}
+        {/* Group 4: Preferences & Appearance (All users) */}
+        {activeGroupId === 'preferences' && <PreferencesSection />}
 
-          <CloudSyncSection />
+        {/* Group 5: POS & Device Tools (All users; owner sees extra rows) */}
+        {activeGroupId === 'pos-tools' && <PosToolsHapticsSection isOwner={isOwner} />}
 
-          <PreferencesSection />
+        {/* Group 6: Data & Cloud Sync (Cloud Sync: All; Data & Photos: Owner) */}
+        {activeGroupId === 'data-sync' && (
+          <>
+            <CloudSyncSection />
+            {isOwner && (
+              <DataPhotosSection
+                onOpenPhotoDatabase={onOpenPhotoDatabase}
+                onOpenCategoryPhotos={onOpenCategoryPhotos}
+                onOpenBrandLogos={onOpenBrandLogos}
+                onOpenImageHealth={onOpenImageHealth}
+              />
+            )}
+          </>
+        )}
 
-          {isOwner && <ShopOnlineStoreSection />}
+        {/* Group 7: Help, Legal & About (About & Updates: Owner; Privacy & Terms: All) */}
+        {activeGroupId === 'help-legal' && (
+          <>
+            {isOwner && (
+              <AboutUpdatesSection
+                onOpenAppDownload={onOpenAppDownload}
+                onCheckAppUpdate={onCheckAppUpdate}
+                isCheckingAppUpdate={isCheckingAppUpdate}
+              />
+            )}
+            <PrivacyTermsSection />
+            {!isOwner && (
+              <p className="text-center text-[11px] text-slate-400 dark:text-[#7E968C] px-2 pt-1">
+                Shop branding, worker accounts, and Master Security PIN are managed by your Shop Owner ({activeStore.name}).
+              </p>
+            )}
+          </>
+        )}
+      </SettingsShell>
 
-          <PosToolsHapticsSection isOwner={isOwner} />
-
-          {isOwner && (
-            <AboutUpdatesSection
-              onOpenAppDownload={onOpenAppDownload}
-              onCheckAppUpdate={onCheckAppUpdate}
-              isCheckingAppUpdate={isCheckingAppUpdate}
-            />
-          )}
-
-          {!isOwner && (
-            <p className="text-center text-[11px] text-slate-400 dark:text-[#7E968C] px-2 pt-1">
-              Shop branding, worker accounts, and Master Security PIN are managed by your Shop Owner ({activeStore.name}).
-            </p>
-          )}
-
-          <PrivacyTermsSection />
-
-          {isOwner && (
-            <DataPhotosSection
-              onOpenPhotoDatabase={onOpenPhotoDatabase}
-              onOpenCategoryPhotos={onOpenCategoryPhotos}
-              onOpenBrandLogos={onOpenBrandLogos}
-              onOpenImageHealth={onOpenImageHealth}
-            />
-          )}
-        </div>
-      </div>
-    </div>
+      <DeleteAccountModal
+        isOpen={showDeleteAccountModal}
+        onClose={() => setShowDeleteAccountModal(false)}
+      />
+    </>
   );
 };
