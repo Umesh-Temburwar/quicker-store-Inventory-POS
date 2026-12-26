@@ -20,9 +20,12 @@ Pre-Run Checkpoint: `d147a57` (`checkpoint: before Phases 6-15 autonomous run (P
 | Phase 13 | Fixed Vite `__dirname` warning (`import.meta.dirname`), verified lazy chunks & bundle build | Completed | `vite build: 0` in 2.62s | Existing 800 kB main chunk warning remains (non-blocking) |
 | Phase 14 | 5 frontend Vitest suites (31 tests) + 7 server suites (76 tests) = **107/107 passing**, typecheck, frontend/server builds, registry & secret audit | Completed (E2E blocked: Playwright not installed) | `107/107 passed` | Manual browser & live Supabase tests pending |
 | Phase 15 | Safe cross-platform `scripts/setup.ps1` & `scripts/setup.sh`, `docs/database/QUIKER_DATABASE_SETUP_GUIDE.md`, final report, local checkpoint | Completed | Verified `.env.example` files clean | Zero push / zero deploy / zero APK build |
+| Post-15 Fix | Startup speed & refresh blank screen (`index-*.js` 1,073 KB → 368 KB, `SplashScreen` `opacity-0` StrictMode deadlock fix, timeouts, per-user workspace cache, `vercel.json` headers) | Completed | `typecheck:0`, `build:0`, live CDP verified | Commits `e13c0d9`, `6566e41` |
+| Catalogue 122–123 | Normalized India ISO `IN` (fixed `+91` rejection), SQL 123 auto-publish triggers (admin/DB & consenting MH GTIN -> all MH users), fast hash-anti-join RPCs, 8-bucket quarantine classifier, scope-keyed count stability & request sequencing, Desktop/Mobile responsive Inventory toolbar | Completed locally (SQL 123 + live DB benchmarks pending Supabase SQL Editor execution) | `typecheck:0`, `build:0`, `112/112` tests | Commits `04dd6d9`, `15d717e` + SQL `123` |
 
 ## Actions Requiring Explicit Production Approval
-- Execute SQL migrations in order (`116 → 117 → 119 → 120 → 121`) in Supabase SQL Editor after backup & preflight checks (**do not run 118 alone**).
+- Execute SQL migrations in order (`116 → 117 → 119 → 120 → 121 → 122 → 123`; note `122` already applied per user screenshot — run **`123`** next in Supabase SQL Editor after reviewing Section A preflight & Section B 8-bucket quarantine report). **Do not run 118 alone.**
+- Review the 1,385 quarantined items via SQL `123` Section B before selectively approving legitimate items with `fn_review_quarantined_catalogue_item`.
 - Push local branch to GitHub (`git push`).
 - Deploy backend (Render) and frontend (Vercel).
 - Build Android APK (Capacitor).
