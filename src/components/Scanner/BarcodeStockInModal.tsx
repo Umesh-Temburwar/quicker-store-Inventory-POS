@@ -22,7 +22,19 @@ import {
   productBelongsToBarcode,
   searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
-import { requestNativeCameraPermission } from '../../services/capacitorService';
+import {
+  isNativePlatform,
+  requestNativeCameraPermission,
+  scanBarcodeWithNativeMlkit,
+} from '../../services/capacitorService';
+import { CameraFocusOverlayControls } from './CameraFocusOverlayControls';
+import {
+  acquireBarcodeCameraStream,
+  optimizeTrackForBarcode,
+  setTrackZoom,
+  triggerTapToFocus,
+  type CameraZoomState,
+} from '../../utils/cameraFocusUtils';
 import {
   isSpeechRecognitionSupported,
   processVoiceTranscript,
@@ -91,6 +103,11 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const [isScanningCamera, setIsScanningCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [selectedRearDeviceId, setSelectedRearDeviceId] = useState<string | null>(null);
+  const [rearCameras, setRearCameras] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [cameraZoom, setCameraZoom] = useState<CameraZoomState | null>(null);
+  const [tapFocusPoint, setTapFocusPoint] = useState<{ xPct: number; yPct: number; key: number } | null>(null);
+  const tapFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hasTorch, setHasTorch] = useState(false);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -379,59 +396,10 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         throw new Error('Camera API is not supported in this browser environment');
       }
 
-      let stream: MediaStream | null = null;
-
-      // Tier 1: Ideal rear camera with smooth 30fps HD resolution
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: facingMode === 'environment' ? { ideal: 'environment' } : 'user',
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { ideal: 30 }
-          },
-          audio: false
-        });
-      } catch (err1) {
-        // Tier 2: Rear camera without resolution constraints
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: facingMode === 'environment' ? { ideal: 'environment' } : 'user'
-            },
-            audio: false
-          });
-        } catch (err2) {
-          // Tier 3: Search for rear camera in enumerateDevices
-          try {
-            const devices = await navigator.mediaDevices.enumerateDevices();
-            const videoDevices = devices.filter(d => d.kind === 'videoinput');
-            const rearDevice = videoDevices.find(d => {
-              const label = d.label.toLowerCase();
-              return label.includes('back') || label.includes('rear') || label.includes('environment');
-            });
-
-            if (rearDevice) {
-              stream = await navigator.mediaDevices.getUserMedia({
-                video: { deviceId: { exact: rearDevice.deviceId } },
-                audio: false
-              });
-            } else {
-              throw new Error('No explicit rear device found');
-            }
-          } catch (err3) {
-            // Tier 4: Universal fallback
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: true,
-              audio: false
-            });
-          }
-        }
-      }
-
-      if (!stream) {
-        throw new Error('Failed to acquire video stream');
-      }
+      const stream = await acquireBarcodeCameraStream(
+        facingMode,
+        facingMode === 'environment' ? selectedRearDeviceId : null
+      );
 
       // Guard against modal closing or camera switching while getUserMedia was pending
       if (sessionId !== cameraSessionRef.current) {
@@ -447,18 +415,6 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       videoElement.muted = true;
       await videoElement.play().catch(e => console.warn('Video play warning:', e));
 
-      // Attempt hardware continuous autofocus for mobile rear camera
-      try {
-        const videoTrack = stream.getVideoTracks()[0];
-        if (videoTrack && videoTrack.applyConstraints) {
-          await videoTrack.applyConstraints({
-            advanced: [{ focusMode: 'continuous' } as any]
-          });
-        }
-      } catch (focusErr) {
-        // focusMode optional, ignore if unsupported
-      }
-
       // Wait briefly for video dimensions so canvas can capture valid frames
       if (videoElement.videoWidth === 0) {
         await new Promise<void>(resolve => {
@@ -472,8 +428,11 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       }
 
       const track = stream.getVideoTracks()[0];
-      const capabilities: any = track?.getCapabilities ? track.getCapabilities() : {};
-      setHasTorch(Boolean(capabilities?.torch));
+      const focusCaps = await optimizeTrackForBarcode(track, 1.5);
+      if (sessionId !== cameraSessionRef.current) return;
+      setHasTorch(focusCaps.hasTorch);
+      setCameraZoom(focusCaps.zoom);
+      setRearCameras(focusCaps.rearCameras);
 
       // 2. Smooth Non-Blocking Time-Sliced Scanner Loop (Zero Main-Thread Hang)
       const hasNativeDetector = await isNativeBarcodeDetectorSupported();
@@ -619,7 +578,66 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   };
 
   const toggleFacingMode = () => {
+    setSelectedRearDeviceId(null);
     setFacingMode(prev => (prev === 'environment' ? 'user' : 'environment'));
+  };
+
+  const showFocusPulseAt = (xPct: number, yPct: number) => {
+    if (tapFocusTimerRef.current) clearTimeout(tapFocusTimerRef.current);
+    setTapFocusPoint({ xPct, yPct, key: Date.now() });
+    tapFocusTimerRef.current = setTimeout(() => setTapFocusPoint(null), 850);
+  };
+
+  const handleCameraTapFocus = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isScanningCamera) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const xRatio = (e.clientX - rect.left) / rect.width;
+    const yRatio = (e.clientY - rect.top) / rect.height;
+    showFocusPulseAt(xRatio * 100, yRatio * 100);
+    const track = streamRef.current?.getVideoTracks()?.[0];
+    void triggerTapToFocus(track, xRatio, yRatio);
+  };
+
+  const handleManualRefocus = () => {
+    if (!isScanningCamera) return;
+    showFocusPulseAt(50, 50);
+    const track = streamRef.current?.getVideoTracks()?.[0];
+    void triggerTapToFocus(track, 0.5, 0.5);
+  };
+
+  const handleSelectZoom = async (nextZoom: number) => {
+    const track = streamRef.current?.getVideoTracks()?.[0];
+    const applied = await setTrackZoom(track, nextZoom);
+    if (applied !== null) {
+      setCameraZoom((prev) => (prev ? { ...prev, current: applied } : prev));
+    }
+  };
+
+  const handleCycleRearLens = () => {
+    if (rearCameras.length <= 1) return;
+    const currentId =
+      selectedRearDeviceId || streamRef.current?.getVideoTracks()?.[0]?.getSettings?.().deviceId;
+    const idx = rearCameras.findIndex((c) => c.deviceId === currentId);
+    const nextCam = rearCameras[(idx + 1) % rearCameras.length];
+    if (nextCam) setSelectedRearDeviceId(nextCam.deviceId);
+  };
+
+  const handleNativeMlkitScan = async () => {
+    if (!isNativePlatform()) return;
+    unlockAudioFeedback();
+    stopCamera();
+    const res = await scanBarcodeWithNativeMlkit();
+    if (res.ok && res.barcode) {
+      handleBarcodeDetected(res.barcode);
+      return;
+    }
+    if (res.error && !res.cancelled) {
+      setErrorMessage(res.error);
+    }
+    if (isOpen && step === 'scan') {
+      void startCamera();
+    }
   };
 
   // AI OCR Fallback for damaged or scratched barcode labels
@@ -661,9 +679,10 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       stopCamera();
     }
     return () => {
+      if (tapFocusTimerRef.current) clearTimeout(tapFocusTimerRef.current);
       stopCamera();
     };
-  }, [isOpen, step, facingMode, initialProduct, initialBarcode, forceRegisterNew]);
+  }, [isOpen, step, facingMode, selectedRearDeviceId, initialProduct, initialBarcode, forceRegisterNew]);
 
   const handleBarcodeDetected = (code: string) => {
     const clean = code.trim();
@@ -1048,7 +1067,10 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
         {step === 'scan' ? (
           <>
             {/* Video Viewfinder & Overlay */}
-            <div className="relative bg-slate-950 flex-1 min-h-[280px] max-h-[360px] flex items-center justify-center overflow-hidden">
+            <div
+              onClick={handleCameraTapFocus}
+              className="relative bg-slate-950 flex-1 min-h-[280px] max-h-[360px] flex items-center justify-center overflow-hidden cursor-crosshair"
+            >
               <video
                 ref={videoRef}
                 className="w-full h-full object-cover"
@@ -1088,14 +1110,25 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                     </div>
 
                     <div className="absolute top-2 left-0 right-0 text-center text-[10px] font-bold text-white tracking-wider uppercase bg-emerald-900/85 rounded-md py-0.5 px-2.5 max-w-fit mx-auto shadow-sm">
-                      {tr('Hold barcode inside frame', 'बारकोड फ्रेम में रखें', 'बारकोड चौकटीत धरा')}
+                      {tr('Hold 15cm away • Tap screen to focus', '15cm दूर रखें • फोकस के लिए टैप करें', '15cm दूर धरा • फोकससाठी टॅप करा')}
                     </div>
                   </div>
                 </div>
               )}
 
+              <CameraFocusOverlayControls
+                isActive={isScanningCamera}
+                focusPoint={tapFocusPoint}
+                zoom={cameraZoom}
+                rearCameraCount={facingMode === 'environment' ? rearCameras.length : 0}
+                onRefocus={handleManualRefocus}
+                onSelectZoom={(z) => void handleSelectZoom(z)}
+                onCycleRearLens={handleCycleRearLens}
+                onNativeMlkitScan={isNativePlatform() ? () => void handleNativeMlkitScan() : undefined}
+              />
+
               {/* Floating Viewfinder Controls: Torch & Camera Switch Only */}
-              <div className="absolute top-3 right-3 flex items-center gap-2 z-20">
+              <div className="absolute top-3 right-3 flex items-center gap-2 z-20" onClick={(e) => e.stopPropagation()}>
                 {hasTorch && isScanningCamera && (
                   <button
                     type="button"
