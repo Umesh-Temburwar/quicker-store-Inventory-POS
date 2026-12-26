@@ -17,7 +17,8 @@
     <title>Quiker ERP — Inventory & POS Billing</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
     <script>
       (function() {
         // Progressive enhancement flag: scroll-reveal elements stay hidden ONLY when JS is available.
@@ -58,6 +59,19 @@
         gap: 10px;
         background: var(--bg, #FFFDF9);
         color: var(--fg, #1C1917);
+      }
+      html[data-theme="emerald-dark"] #pre-react-q-splash,
+      html.dark #pre-react-q-splash {
+        background: #0B1210;
+        color: #E7F0EC;
+      }
+      html[data-theme="emerald-light"] #pre-react-q-splash {
+        background: #F8FAFC;
+        color: #0F172A;
+      }
+      html[data-theme="mono"] #pre-react-q-splash {
+        background: #FFFFFF;
+        color: #171717;
       }
       @keyframes preReactQSpin {
         from { transform: rotate(-90deg); }
