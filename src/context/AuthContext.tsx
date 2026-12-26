@@ -46,6 +46,7 @@ import {
 import { clearCategoriesCache } from '../services/categoryService';
 import { clearBannersCache } from '../services/bannerService';
 import { isValidUuid, normalizePhoneNumber } from '../lib/sanitize';
+import { validateProfileFields } from '../lib/taxInvoiceUtils';
 
 export interface WorkerSessionProfile {
   storeId: string | null;
@@ -116,6 +117,11 @@ interface AuthContextType {
   hasCustomAvatar: boolean;
   ownerAvatarUrl: string;
   updateProfileAvatar: (nextUrl: string | null) => Promise<void>;
+  updateMyProfileInfo: (input: {
+    fullName: string;
+    phone: string;
+    phoneCountryCode: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   refreshProfileAvatars: () => Promise<void>;
   masterLockEnabled: boolean;
   setMasterLockEnabled: (enabled: boolean) => void;
@@ -1166,6 +1172,80 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     [user?.email, user?.id, role]
   );
 
+  const updateMyProfileInfo = useCallback(
+    async (input: {
+      fullName: string;
+      phone: string;
+      phoneCountryCode: string;
+    }): Promise<{ success: boolean; error?: string }> => {
+      if (!supabase || !user?.id) {
+        return { success: false, error: 'You must be signed in to update your profile.' };
+      }
+
+      const check = validateProfileFields(input.fullName, input.phone, input.phoneCountryCode);
+      if (!check.valid) {
+        return {
+          success: false,
+          error: check.fullNameError || check.phoneError || 'Please fix validation errors.',
+        };
+      }
+
+      try {
+        // Persist strictly to caller's own profile row via SECURITY DEFINER RPC (auth.uid()-scoped)
+        const { error: rpcErr } = await supabase.rpc('fn_update_my_profile', {
+          p_full_name: check.cleanName,
+          p_phone: check.cleanPhone,
+          p_phone_country_code: check.cleanCountryCode,
+        });
+
+        if (rpcErr) {
+          return {
+            success: false,
+            error: rpcErr.message || 'Could not save profile changes. Please try again.',
+          };
+        }
+
+        // Mirror contact metadata (NEVER touches role or auth phone_confirmed_at verification status)
+        const { data: updatedAuth, error: authErr } = await supabase.auth.updateUser({
+          data: {
+            full_name: check.cleanName,
+            phone: check.cleanPhone || null,
+            mobile: check.cleanPhone || null,
+            phone_country_code: check.cleanCountryCode,
+          },
+        });
+
+        if (!authErr && updatedAuth?.user) {
+          setUser(updatedAuth.user);
+        } else {
+          // Optimistically sync local React state if metadata mirror had a transient error
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  user_metadata: {
+                    ...(prev.user_metadata || {}),
+                    full_name: check.cleanName,
+                    phone: check.cleanPhone || null,
+                    mobile: check.cleanPhone || null,
+                    phone_country_code: check.cleanCountryCode,
+                  },
+                }
+              : prev
+          );
+        }
+
+        return { success: true };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Unexpected error while saving profile.',
+        };
+      }
+    },
+    [user?.id]
+  );
+
   const avatarUrl = customAvatarUrl || '';  // Empty string means no custom avatar; UI will show default Quiker logo
   const hasCustomAvatar = Boolean(customAvatarUrl);
   const ownerAvatarUrl = customOwnerAvatarUrl || '';  // Empty string means no custom avatar; UI will show default Quiker logo
@@ -1204,6 +1284,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         hasCustomAvatar,
         ownerAvatarUrl,
         updateProfileAvatar,
+        updateMyProfileInfo,
         refreshProfileAvatars,
         masterLockEnabled,
         setMasterLockEnabled,

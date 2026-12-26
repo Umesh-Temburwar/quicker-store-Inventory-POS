@@ -1,45 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Lock,
-  Fingerprint,
-  KeyRound,
-  Users,
   Activity,
-  Trash2,
+  ArrowRight,
   Loader2,
+  ShieldCheck,
+  Trash2,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useStore } from '../../../context/StoreContext';
-import { isBiometricSupported } from '../../../lib/biometricAuth';
-import { getCurrentDeviceLabel, type MasterUnlockMethod } from '../../../lib/security';
 import {
   isAuditStreamEnabledSync,
   setAuditStreamEnabled,
   subscribeToAuditStreamSetting,
 } from '../../../lib/auditStreamConfig';
 import { SettingSection, SettingRow, ToggleSwitch } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 interface SecuritySectionProps {
-  passcodeReady: boolean;
-  onOpenChangePasscode: () => void;
   onOpenWorkerManager?: () => void;
 }
 
 export const SecuritySection: React.FC<SecuritySectionProps> = ({
-  passcodeReady,
-  onOpenChangePasscode,
   onOpenWorkerManager,
 }) => {
-  const {
-    role,
-    masterLockEnabled,
-    setMasterLockEnabled,
-    unlockMethod,
-    setUnlockMethod,
-  } = useAuth();
+  const { role } = useAuth();
   const { adminActivities, clearAdminActivities } = useStore();
 
-  const [biometricSupported, setBiometricSupported] = useState(false);
   const [confirmClearAudit, setConfirmClearAudit] = useState(false);
   const [isClearingAudit, setIsClearingAudit] = useState(false);
   const [auditClearFeedback, setAuditClearFeedback] = useState<string | null>(null);
@@ -49,7 +36,6 @@ export const SecuritySection: React.FC<SecuritySectionProps> = ({
 
   useEffect(() => {
     const unsubAudit = subscribeToAuditStreamSetting(setIsAuditStreamEnabledState);
-    isBiometricSupported().then(setBiometricSupported).catch(() => setBiometricSupported(false));
     return () => {
       unsubAudit();
     };
@@ -79,108 +65,29 @@ export const SecuritySection: React.FC<SecuritySectionProps> = ({
     }
   };
 
+  const jumpToDeviceLock = () => {
+    try {
+      window.history.pushState(null, '', '#settings-device-lock');
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+
   return (
-    <SettingSection title="SECURITY" anchorId="settings-security" indexLabel="Security">
+    <SettingSection title="TEAM & SECURITY" anchorId="settings-security" indexLabel="Security">
+      {/* Pointer to relocated Device Lock & Master Passcode (no duplicate toggle here) */}
       <SettingRow
-        icon={<Lock className="w-5 h-5" />}
-        tone={masterLockEnabled ? 'emerald' : 'amber'}
-        title="Master Password Lock"
-        subtitle={
-          !passcodeReady
-            ? 'Set a master password first. The counter stays open until then.'
-            : masterLockEnabled
-            ? `ON on this device (${getCurrentDeviceLabel()}) — other devices stay separate`
-            : `OFF on this device (${getCurrentDeviceLabel()}) — other devices stay separate`
-        }
-        onClick={() => {
-          if (!passcodeReady) {
-            onOpenChangePasscode();
-            return;
-          }
-          setMasterLockEnabled(!masterLockEnabled);
-        }}
+        icon={<ShieldCheck className="w-5 h-5" />}
+        tone="teal"
+        title="Device Lock & Master Passcode"
+        subtitle="Managed in Account & Profile (per-device lock & PIN)"
         rightContent={
-          <ToggleSwitch
-            checked={passcodeReady && masterLockEnabled}
-            onChange={() => {
-              if (!passcodeReady) {
-                onOpenChangePasscode();
-                return;
-              }
-              setMasterLockEnabled(!masterLockEnabled);
-            }}
-            ariaLabel="Master Password Lock"
-          />
+          <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: 'var(--brand-primary)' }}>
+            Open <ArrowRight className="w-3.5 h-3.5" />
+          </span>
         }
-      />
-
-      {masterLockEnabled && (
-        <div className="px-4 py-3.5 space-y-2.5 bg-white dark:bg-[#131F1B]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-              <Fingerprint className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[14px] font-semibold text-slate-900 dark:text-[#E7F0EC] leading-snug">
-                Unlock Method
-              </div>
-              <div className="text-xs text-slate-500 dark:text-[#8FA69C] leading-snug">
-                {unlockMethod === 'fingerprint'
-                  ? 'Unlock with mobile fingerprint (password fallback available)'
-                  : unlockMethod === 'password'
-                  ? 'Unlock using master password only'
-                  : 'Unlock with mobile fingerprint or master password'}
-              </div>
-            </div>
-          </div>
-
-          <div
-            role="radiogroup"
-            aria-label="Master password unlock method"
-            className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#0F1916] border border-slate-200/80 dark:border-[#24352F]"
-          >
-            {(
-              [
-                { id: 'password', label: 'Password' },
-                { id: 'fingerprint', label: 'Fingerprint' },
-                { id: 'both', label: 'Both' },
-              ] as Array<{ id: MasterUnlockMethod; label: string }>
-            ).map((opt) => {
-              const active = unlockMethod === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setUnlockMethod(opt.id)}
-                  className={`min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    active
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-[#9DB2A9] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <p className="text-[11px] text-slate-400 dark:text-[#7E968C]">
-            {biometricSupported
-              ? '✓ Fingerprint / biometric sensor ready on this device.'
-              : 'Fingerprint unlocks automatically on mobile phones with a biometric sensor.'}
-          </p>
-        </div>
-      )}
-
-      <SettingRow
-        icon={<KeyRound className="w-5 h-5" />}
-        tone="emerald"
-        title="Change Master Passcode"
-        subtitle="Numeric digits passcode (any length)"
-        onClick={onOpenChangePasscode}
-        showChevron
+        onClick={jumpToDeviceLock}
       />
 
       {onOpenWorkerManager && role === 'Owner' && (
@@ -189,6 +96,7 @@ export const SecuritySection: React.FC<SecuritySectionProps> = ({
           tone="emerald"
           title="Workers, IDs & Passwords"
           subtitle="Create Worker IDs, customize usernames, passwords & store permissions"
+          rightContent={<SettingsScopeBadge scope="whole_store" />}
           onClick={onOpenWorkerManager}
           showChevron
         />
@@ -198,20 +106,22 @@ export const SecuritySection: React.FC<SecuritySectionProps> = ({
         icon={<Activity className="w-5 h-5" />}
         tone="amber"
         title="Live Audit Stream"
-        subtitle={isAuditStreamEnabled ? 'Active (ON)' : 'Paused (OFF)'}
+        subtitle={isAuditStreamEnabled ? 'Active (ON) — browser preference only' : 'Paused (OFF) — browser preference only'}
         onClick={role === 'Owner' ? handleToggleAuditStream : undefined}
         disabled={role !== 'Owner'}
         rightContent={
-          <ToggleSwitch
-            checked={isAuditStreamEnabled}
-            onChange={handleToggleAuditStream}
-            disabled={role !== 'Owner'}
-            ariaLabel="Live Audit Stream"
-          />
+          <div className="flex items-center gap-2">
+            <SettingsScopeBadge scope="this_device" className="hidden sm:inline-flex" />
+            <ToggleSwitch
+              checked={isAuditStreamEnabled}
+              onChange={handleToggleAuditStream}
+              disabled={role !== 'Owner'}
+              ariaLabel="Live Audit Stream"
+            />
+          </div>
         }
       />
 
-      {/* Delete / Clear Live Audit Stream Data (Owner only) */}
       {role === 'Owner' && (
         <div className="px-4 py-3.5 bg-white dark:bg-[#131F1B] space-y-2.5">
           <div className="flex items-center justify-between gap-3">
@@ -220,8 +130,11 @@ export const SecuritySection: React.FC<SecuritySectionProps> = ({
                 <Trash2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[14px] font-semibold text-slate-900 dark:text-[#E7F0EC] leading-snug">
-                  Delete Live Audit Stream Data
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="text-[14px] font-semibold text-slate-900 dark:text-[#E7F0EC] leading-snug">
+                    Delete Live Audit Stream Data
+                  </div>
+                  <SettingsScopeBadge scope="whole_store" />
                 </div>
                 <div className="text-xs text-slate-500 dark:text-[#8FA69C] leading-snug">
                   {auditClearFeedback

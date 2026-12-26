@@ -8,6 +8,7 @@ import { BusinessSettingsSection } from './BusinessSettingsSection';
 import { SettingsShell } from './components/SettingsShell';
 import { useSettingsAccess } from './hooks/useSettingsAccess';
 import { useSettingsSearch, type SettingsSearchResult } from './hooks/useSettingsSearch';
+import { UnsavedChangesProvider, useUnsavedChangesContext } from './hooks/useUnsavedChanges';
 import {
   findGroupBySectionAnchor,
   getVisibleGroups,
@@ -19,6 +20,7 @@ import { SecuritySection } from './sections/SecuritySection';
 import { CloudSyncSection } from './sections/CloudSyncSection';
 import { PreferencesSection } from './sections/PreferencesSection';
 import { ShopOnlineStoreSection } from './sections/ShopOnlineStoreSection';
+import { TaxInvoiceSection } from './parts/TaxInvoiceSection';
 import { PosToolsHapticsSection } from './sections/PosToolsHapticsSection';
 import { AboutUpdatesSection } from './sections/AboutUpdatesSection';
 import { PrivacyTermsSection } from './sections/PrivacyTermsSection';
@@ -50,7 +52,7 @@ const scrollToAnchorSmooth = (anchorId: string) => {
   });
 };
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({
+const SettingsPageInner: React.FC<SettingsPageProps> = ({
   onOpenChangePasscode,
   onOpenPhotoDatabase,
   onOpenCategoryPhotos,
@@ -66,6 +68,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const { refreshProfileAvatars } = useAuth();
   const access = useSettingsAccess();
   const { isOwner } = access;
+  const { guardNavigation } = useUnsavedChangesContext();
 
   const visibleGroups = useMemo(() => getVisibleGroups(access), [access]);
 
@@ -105,7 +108,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     });
   }, []);
 
-  // Ensure activeGroupId remains valid if role/access changes
   useEffect(() => {
     if (!visibleGroups.some((g) => g.id === activeGroupId)) {
       const fallback = visibleGroups[0];
@@ -159,20 +161,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     [pulseHighlight]
   );
 
-  // Sync with URL hash deep links on load and hashchange (role-safe)
+  // Sync with URL hash deep links (including #settings-device-lock alias & browser Back/Forward)
   useEffect(() => {
     const applyHash = () => {
       if (typeof window === 'undefined' || !window.location.hash) return;
       const matched = findGroupBySectionAnchor(visibleGroups, window.location.hash);
       if (!matched) return;
       const targetSec = matched.section ?? matched.group.sections[0];
-      if (targetSec) {
+      const targetAnchor = matched.highlightAnchor ?? targetSec?.anchorId;
+      if (targetSec && targetAnchor) {
         setActiveGroupId(matched.group.id);
         setActiveSectionId(targetSec.sectionId);
         setMobileView('detail');
         window.setTimeout(() => {
-          scrollToAnchorSmooth(targetSec.anchorId);
-          pulseHighlight(targetSec.anchorId);
+          scrollToAnchorSmooth(targetAnchor);
+          pulseHighlight(targetAnchor);
         }, 60);
       }
     };
@@ -218,42 +221,64 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleSelectGroup = useCallback(
     (groupId: SettingsGroupId, openMobileDetail = false) => {
+      if (groupId === activeGroupId) {
+        if (openMobileDetail) setMobileView('detail');
+        return;
+      }
       const target = visibleGroups.find((g) => g.id === groupId);
       if (!target) return;
-      setActiveGroupId(target.id);
-      setActiveSectionId(target.sections[0]?.sectionId ?? null);
-      if (openMobileDetail) {
-        setMobileView('detail');
-      }
-      if (typeof window !== 'undefined') {
-        try {
-          const nextHash = `#group-${target.id}`;
-          if (window.location.hash !== nextHash) {
-            window.history.pushState(null, '', nextHash);
-          }
-        } catch {
-          // ignore
+      guardNavigation(() => {
+        setActiveGroupId(target.id);
+        setActiveSectionId(target.sections[0]?.sectionId ?? null);
+        if (openMobileDetail) {
+          setMobileView('detail');
         }
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
+        if (typeof window !== 'undefined') {
+          try {
+            const nextHash = `#group-${target.id}`;
+            if (window.location.hash !== nextHash) {
+              window.history.pushState(null, '', nextHash);
+            }
+          } catch {
+            // ignore
+          }
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      });
     },
-    [visibleGroups]
+    [activeGroupId, visibleGroups, guardNavigation]
   );
 
   const handleSelectSection = useCallback(
     (groupId: SettingsGroupId, section: SettingsSectionRef) => {
-      jumpToAnchor(groupId, section.anchorId, section.sectionId);
+      if (groupId === activeGroupId) {
+        jumpToAnchor(groupId, section.anchorId, section.sectionId);
+        return;
+      }
+      guardNavigation(() => {
+        jumpToAnchor(groupId, section.anchorId, section.sectionId);
+      });
     },
-    [jumpToAnchor]
+    [activeGroupId, guardNavigation, jumpToAnchor]
   );
 
   const handleSelectSearchResult = useCallback(
     (result: SettingsSearchResult) => {
       setSearchQuery('');
-      jumpToAnchor(result.group.id, result.item.anchorId, result.item.sectionId);
+      if (result.group.id === activeGroupId) {
+        jumpToAnchor(result.group.id, result.item.anchorId, result.item.sectionId);
+        return;
+      }
+      guardNavigation(() => {
+        jumpToAnchor(result.group.id, result.item.anchorId, result.item.sectionId);
+      });
     },
-    [jumpToAnchor]
+    [activeGroupId, guardNavigation, jumpToAnchor]
   );
+
+  const handleMobileBack = useCallback(() => {
+    guardNavigation(() => setMobileView('list'));
+  }, [guardNavigation]);
 
   const handleSync = useCallback(() => {
     refreshData();
@@ -270,7 +295,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         mobileView={mobileView}
         onSelectGroup={handleSelectGroup}
         onSelectSection={handleSelectSection}
-        onMobileBack={() => setMobileView('list')}
+        onMobileBack={handleMobileBack}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         searchResults={searchResults}
@@ -280,21 +305,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         onSync={handleSync}
         roleBadgeLabel={isOwner ? 'Owner' : 'Worker'}
       >
-        {/* Group 1: Account & Profile (All users) */}
+        {/* Group 1: Account & Profile (All users; owner sees Device Lock & Passcode) */}
         {activeGroupId === 'account' && (
           <ProfileSection
             passcodeReady={passcodeReady}
+            onOpenChangePasscode={onOpenChangePasscode}
             onOpenDeleteAccount={() => setShowDeleteAccountModal(true)}
           />
         )}
 
         {/* Group 2: Security & Access (Owner only) */}
         {activeGroupId === 'security' && isOwner && (
-          <SecuritySection
-            passcodeReady={passcodeReady}
-            onOpenChangePasscode={onOpenChangePasscode}
-            onOpenWorkerManager={onOpenWorkerManager}
-          />
+          <SecuritySection onOpenWorkerManager={onOpenWorkerManager} />
         )}
 
         {/* Group 3: Business & Workspace (Owner only) */}
@@ -302,6 +324,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <>
             <BusinessSettingsSection />
             <ShopOnlineStoreSection />
+            <TaxInvoiceSection />
             <div
               id="settings-notifications"
               data-settings-section="notifications"
@@ -361,3 +384,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     </>
   );
 };
+
+export const SettingsPage: React.FC<SettingsPageProps> = (props) => (
+  <UnsavedChangesProvider>
+    <SettingsPageInner {...props} />
+  </UnsavedChangesProvider>
+);

@@ -26,6 +26,7 @@ import { completeLegacyBusinessLocation } from '../../../services/workspaceServi
 import { QuickerStoreLogo } from '../../Common/QuickerStoreLogo';
 import { QLoader } from '../../brand/QLoader';
 import { SettingSection, SettingRow, ToggleSwitch } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 export const ShopOnlineStoreSection: React.FC = () => {
   const activeStore = useActiveStoreProfile();
@@ -134,14 +135,16 @@ export const ShopOnlineStoreSection: React.FC = () => {
       logo_url: shopLogoInput.trim() || '',
       tagline: shopTaglineInput,
       phone: shopPhoneInput,
+      email: activeStore.email,
       address: shopAddressInput,
       city: shopCityInput,
       state: shopStateInput,
       pincode: shopPincodeInput,
-      gst_number: shopGstInput,
+      gst_number: activeStore.gst_number || '',
       fssai_number: shopFssaiInput,
       upi_id: shopUpiInput,
       bill_footer_note: shopFooterInput,
+      invoice_prefix: activeStore.invoice_prefix || undefined,
     });
     if (res.error) {
       setIsSavingShopBranding(false);
@@ -207,6 +210,12 @@ export const ShopOnlineStoreSection: React.FC = () => {
         onSubmit={(e) => void handleSaveShopBranding(e)}
         className="p-4 bg-white dark:bg-[#131F1B] space-y-4"
       >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-500 dark:text-[#8FA69C]">
+            Shop branding, address, online store status &amp; delivery ETA
+          </span>
+          <SettingsScopeBadge scope="whole_store" />
+        </div>
         <input
           ref={storeLogoInputRef}
           type="file"
@@ -399,15 +408,25 @@ export const ShopOnlineStoreSection: React.FC = () => {
 
           <div>
             <label className="block text-[11px] font-bold text-slate-600 dark:text-[#8FA69C] mb-1">
-              GSTIN (Optional)
+              GSTIN (Edited in Tax &amp; Invoice)
             </label>
-            <input
-              type="text"
-              value={shopGstInput}
-              onChange={(e) => setShopGstInput(e.target.value.toUpperCase())}
-              placeholder="27ABCDE1234F1Z5"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-50/70 dark:bg-[#1A2A25] text-slate-900 dark:text-white text-xs font-mono uppercase focus:outline-none focus:border-slate-300 dark:focus:border-[#344A42]"
-            />
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  window.history.pushState(null, '', '#settings-tax-invoice');
+                } catch {
+                  // ignore
+                }
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-[#24352F] bg-slate-100/70 dark:bg-[#0B1210] text-slate-700 dark:text-slate-200 text-xs font-mono flex items-center justify-between hover:border-emerald-500 cursor-pointer"
+            >
+              <span className="truncate">{activeStore.gst_number || 'Not configured'}</span>
+              <span className="font-sans font-bold text-[11px] text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">
+                Edit →
+              </span>
+            </button>
           </div>
 
           <div>

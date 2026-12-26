@@ -4,6 +4,7 @@ import { useStore } from '../../../context/StoreContext';
 import { useTheme, BRAND_THEMES } from '../../../context/ThemeContext';
 import { getActiveLocale, getPlannedLocales } from '../../../i18n/localeRegistry';
 import { SettingSection, SettingRow } from '../SettingsPrimitives';
+import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 export const PreferencesSection: React.FC = () => {
   const { setActiveView } = useStore();
@@ -23,10 +24,13 @@ export const PreferencesSection: React.FC = () => {
               Active: {themeMeta.label} ({themeMeta.mode === 'dark' ? 'Dark' : 'Light'})
             </p>
           </div>
-          <span
-            className="w-4 h-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
-            style={{ backgroundColor: themeMeta.primary }}
-          />
+          <div className="flex items-center gap-2 shrink-0">
+            <SettingsScopeBadge scope="this_device" />
+            <span
+              className="w-4 h-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
+              style={{ backgroundColor: themeMeta.primary }}
+            />
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {BRAND_THEMES.map((meta) => {

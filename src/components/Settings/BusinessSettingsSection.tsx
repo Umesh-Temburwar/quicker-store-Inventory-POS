@@ -14,6 +14,8 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { SettingSection } from './SettingsPrimitives';
+import { JoinWorkspaceCard } from './parts/JoinWorkspaceCard';
+import { SettingsScopeBadge } from './components/SettingsScopeBadge';
 import { useStore } from '../../context/StoreContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
@@ -180,6 +182,12 @@ export const BusinessSettingsSection: React.FC = () => {
       title="Business & Workspace"
     >
       <div className="p-4 space-y-5">
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
+            Workspaces, branches, categories, modules &amp; team invitations
+          </p>
+          <SettingsScopeBadge scope="whole_store" />
+        </div>
         {status && (
           <div
             role="status"
@@ -530,6 +538,9 @@ export const BusinessSettingsSection: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Join another active workspace using a one-time invitation token */}
+        <JoinWorkspaceCard />
       </div>
     </SettingSection>
   );

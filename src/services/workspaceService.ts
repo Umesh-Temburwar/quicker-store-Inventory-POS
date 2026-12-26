@@ -508,20 +508,32 @@ export const createBusinessWorkspace = async (
 
 export const acceptBusinessInvitation = async (
   userId: string,
-  token: string
-): Promise<{ success: boolean; storeId?: string; branchId?: string | null; role?: string; error?: string }> => {
+  token: string,
+  options?: { autoSwitch?: boolean }
+): Promise<{
+  success: boolean;
+  storeId?: string;
+  storeName?: string;
+  branchId?: string | null;
+  role?: string;
+  error?: string;
+}> => {
   const clean = token.trim();
   if (!clean) return { success: false, error: 'Invitation token is required.' };
+  const autoSwitch = options?.autoSwitch !== false;
 
   if (supabase) {
     const { data, error } = await supabase.rpc('fn_accept_business_invitation', { p_token: clean });
     if (!error && data && typeof data === 'object') {
       const r = data as Record<string, any>;
-      saveStoredLastWorkspace(userId, r.store_id, r.branch_id ?? null);
+      if (autoSwitch) {
+        saveStoredLastWorkspace(userId, r.store_id, r.branch_id ?? null);
+      }
       invalidateWorkspaceCache();
       return {
         success: true,
         storeId: r.store_id,
+        storeName: r.store_name ?? undefined,
         branchId: r.branch_id ?? null,
         role: r.role,
       };
@@ -535,11 +547,14 @@ export const acceptBusinessInvitation = async (
     token: clean,
   });
   if (apiRes.ok && apiRes.data) {
-    saveStoredLastWorkspace(userId, apiRes.data.store_id, apiRes.data.branch_id ?? null);
+    if (autoSwitch) {
+      saveStoredLastWorkspace(userId, apiRes.data.store_id, apiRes.data.branch_id ?? null);
+    }
     invalidateWorkspaceCache();
     return {
       success: true,
       storeId: apiRes.data.store_id,
+      storeName: apiRes.data.store_name ?? undefined,
       branchId: apiRes.data.branch_id ?? null,
       role: apiRes.data.role,
     };
@@ -953,7 +968,7 @@ export const deleteWorkspacePermanentlyServer = async (
         return {
           success: false,
           error:
-            'Please run SQL migration 116 (supabase/migrations/116_phase116_all_in_one_complete_update.sql) in Supabase SQL Editor first.',
+            'Please run SQL migration 117 (supabase/migrations/117_phase117_permanent_account_and_workspace_delete.sql) in Supabase SQL Editor first.',
         };
       }
       return { success: false, error: error.message };
