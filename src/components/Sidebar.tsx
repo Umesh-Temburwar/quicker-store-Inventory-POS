@@ -5,6 +5,7 @@ import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useUnsavedChangesContext } from './Settings/hooks/useUnsavedChanges';
 import { getEffectiveUserAccess, canAccessView, getDefaultAllowedView, getWorkerDisplayRole } from '../lib/permissions';
 import { MAIN_SCROLL_CONTAINER_ID } from '../utils/scrollUtils';
 import {
@@ -84,6 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenHelp
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
+  const { guardNavigation } = useUnsavedChangesContext();
   const { t, tr } = useLanguage();
   const activeStore = useActiveStoreProfile();
   const { user, role, workerProfile, setRole, signOut, avatarUrl, ownerAvatarUrl } = useAuth();
@@ -364,10 +366,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [t, tr, expiringActionCount, metrics.expiredBatchesCount, metrics.lowStockCount, metrics.pendingOnlineOrdersCount, onOpenPhotoDatabase, userAccess]);
 
   const handleNavigate = (view: AppView, isMobileDrawer: boolean) => {
-    setActiveView(view);
-    setIsProfilePopoverOpen(false);
-    setConfirmSignOut(false);
-    if (isMobileDrawer) onCloseMobile();
+    const go = () => {
+      setActiveView(view);
+      setIsProfilePopoverOpen(false);
+      setConfirmSignOut(false);
+      if (isMobileDrawer) onCloseMobile();
+    };
+    if (view !== activeView) {
+      guardNavigation(go);
+    } else {
+      go();
+    }
   };
 
   // Touch swipe-left to close mobile drawer
@@ -828,7 +837,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               setConfirmSignOut(false);
                               if (isMobileDrawer) onCloseMobile();
                               if (!isCurrent) {
-                                void switchWorkspace(ws.store_id);
+                                guardNavigation(() => void switchWorkspace(ws.store_id));
                               }
                             }}
                             className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
@@ -853,7 +862,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           onClick={() => {
                             setIsProfilePopoverOpen(false);
                             if (isMobileDrawer) onCloseMobile();
-                            openWorkspacesPage();
+                            guardNavigation(() => openWorkspacesPage());
                           }}
                           className="h-7 rounded-lg border border-slate-200 dark:border-[#24352F] text-[10px] font-bold text-slate-600 dark:text-[#A3B8AF] hover:bg-slate-100 dark:hover:bg-[#1A2A25] cursor-pointer"
                         >
@@ -973,7 +982,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             setConfirmSignOut(false);
                             setIsProfilePopoverOpen(false);
                             if (isMobileDrawer) onCloseMobile();
-                            signOut();
+                            guardNavigation(() => void signOut());
                           }}
                           className="h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
                         >

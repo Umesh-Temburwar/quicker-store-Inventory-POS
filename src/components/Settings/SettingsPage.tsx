@@ -8,7 +8,7 @@ import { BusinessSettingsSection } from './BusinessSettingsSection';
 import { SettingsShell } from './components/SettingsShell';
 import { useSettingsAccess } from './hooks/useSettingsAccess';
 import { useSettingsSearch, type SettingsSearchResult } from './hooks/useSettingsSearch';
-import { UnsavedChangesProvider, useUnsavedChangesContext } from './hooks/useUnsavedChanges';
+import { useUnsavedChangesContext } from './hooks/useUnsavedChanges';
 import {
   findGroupBySectionAnchor,
   getVisibleGroups,
@@ -386,7 +386,5 @@ const SettingsPageInner: React.FC<SettingsPageProps> = ({
 };
 
 export const SettingsPage: React.FC<SettingsPageProps> = (props) => (
-  <UnsavedChangesProvider>
-    <SettingsPageInner {...props} />
-  </UnsavedChangesProvider>
+  <SettingsPageInner {...props} />
 );

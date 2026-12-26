@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, FileText, Receipt } from 'lucide-react';
+import { Eye, FileText, Printer, Receipt } from 'lucide-react';
+import { openInvoicePrintWindow, type InvoicePaperFormat } from '../../../lib/invoiceRenderer';
+import { recordSettingsAuditEvent } from '../../../lib/settingsSyncAudit';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { INDIAN_STATES } from '../../../config/businessCatalog';
 import { updateBusinessSettings } from '../../../services/workspaceService';
@@ -248,6 +250,18 @@ export const TaxInvoiceSection: React.FC = () => {
       setStatusMessage({
         type: 'success',
         text: 'Tax & invoice preferences saved. Historical invoices remain unchanged.',
+      });
+      void recordSettingsAuditEvent({
+        storeId: activeWorkspace.store_id,
+        action: 'settings.tax_invoice_updated',
+        entityType: 'business_settings',
+        entityId: activeWorkspace.store_id,
+        metadata: {
+          gstRegistered: form.gstRegistered,
+          pricingMode: form.pricingMode,
+          paperSize: form.paperSize,
+          invoicePrefix: form.invoicePrefix,
+        },
       });
       setTimeout(() => setStatusMessage(null), 4000);
       return true;
@@ -657,6 +671,63 @@ export const TaxInvoiceSection: React.FC = () => {
                   }`}
                 >
                   A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fmt: InvoicePaperFormat = previewMode === 'a4' ? 'a4' : form.paperSize === 'thermal_58mm' ? 'thermal_58mm' : 'thermal_80mm';
+                    openInvoicePrintWindow(
+                      {
+                        invoiceNo: sampleInvoiceNo,
+                        dateTimeLabel: 'Sample Date',
+                        businessName: form.registeredBusinessName || activeStore.name || 'Your Business Name',
+                        businessAddress: activeStore.address || '',
+                        businessPhone: activeStore.phone || '+91 98XXXXXXXX',
+                        businessState: form.state || 'Maharashtra',
+                        businessStateCode: stateCode,
+                        gstin: form.gstRegistered ? form.gstin : null,
+                        fssai: activeStore.fssai_number,
+                        logoUrl: form.showLogoOnReceipt ? activeStore.logo_url : null,
+                        upiId: activeStore.upi_id,
+                        footerNote: activeStore.bill_footer_note,
+                        terms: form.invoiceTerms,
+                        pricingMode: form.pricingMode,
+                        roundingMode: form.taxRounding,
+                        isGstInvoice: form.gstRegistered,
+                        showLogo: form.showLogoOnReceipt,
+                        showGstBreakdown: form.showGstBreakdown,
+                        showContact: form.showContactOnInvoice,
+                        showPaymentMethods: form.showPaymentMethods,
+                        showUpiQr: form.showUpiQr,
+                        showHsnSac: form.hsnSacEnabled,
+                        items: [
+                          {
+                            name: 'Sample Product',
+                            quantity: 2,
+                            unit: 'pcs',
+                            unitPrice: 225,
+                            hsnSac: form.defaultHsnSac || null,
+                            gstRate: form.defaultGstRate,
+                            lineTotal: 450,
+                          },
+                        ],
+                        subtotal: 450,
+                        discount: 0,
+                        taxableValue: sampleBreakdown.taxableValue,
+                        cgstTotal: sampleBreakdown.cgst,
+                        sgstTotal: sampleBreakdown.sgst,
+                        igstTotal: sampleBreakdown.igst,
+                        roundOff: sampleBreakdown.roundOff,
+                        grandTotal: sampleBreakdown.grandTotal,
+                        isSamplePreview: true,
+                      },
+                      fmt
+                    );
+                  }}
+                  className="h-7 px-2.5 rounded-lg border border-emerald-500 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Printer className="w-3 h-3" aria-hidden="true" />
+                  <span>Print Preview</span>
                 </button>
               </div>
             </div>

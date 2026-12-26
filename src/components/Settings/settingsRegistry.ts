@@ -282,6 +282,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ownerOnly: true,
   },
   {
+    id: 'profile-devices',
+    groupId: 'account',
+    sectionId: 'profile',
+    anchorId: 'settings-device-lock',
+    title: 'Registered Devices',
+    description: 'View or remove synced per-device security entries linked to your account',
+    keywords: ['device', 'devices', 'registered', 'revoke', 'remove', 'synced', 'session'],
+    aliases: ['my devices', 'active devices', 'logged in devices'],
+    ownerOnly: true,
+  },
+  {
     id: 'profile-lock-counter',
     groupId: 'account',
     sectionId: 'profile',

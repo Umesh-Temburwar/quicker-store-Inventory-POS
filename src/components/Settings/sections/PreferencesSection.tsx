@@ -1,16 +1,20 @@
 import React from 'react';
-import { Globe, LifeBuoy } from 'lucide-react';
+import { Globe, LifeBuoy, Loader2 } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
 import { useTheme, BRAND_THEMES } from '../../../context/ThemeContext';
-import { getActiveLocale, getPlannedLocales } from '../../../i18n/localeRegistry';
+import { useLanguage } from '../../../context/LanguageContext';
+import { LOCALE_REGISTRY, type SupportedLocaleCode } from '../../../i18n/localeRegistry';
 import { SettingSection, SettingRow } from '../SettingsPrimitives';
 import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 
 export const PreferencesSection: React.FC = () => {
   const { setActiveView } = useStore();
   const { brandTheme, setBrandTheme, themeMeta } = useTheme();
-  const activeLocale = getActiveLocale();
-  const plannedLocales = getPlannedLocales();
+  const { locale, setLocale, isLoadingLocale, ti } = useLanguage();
+
+  const handleSelectLocale = (code: SupportedLocaleCode) => {
+    void setLocale(code);
+  };
 
   return (
     <SettingSection title="PREFERENCES" anchorId="settings-preferences" indexLabel="Preferences">
@@ -18,7 +22,7 @@ export const PreferencesSection: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-[#E7F0EC]">
-              App &amp; Website Theme (4 Themes)
+              {ti('settings.themeTitle')}
             </h4>
             <p className="text-xs text-slate-500 dark:text-[#8FA69C]">
               Active: {themeMeta.label} ({themeMeta.mode === 'dark' ? 'Dark' : 'Light'})
@@ -64,8 +68,8 @@ export const PreferencesSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Multilingual Architecture Scaffold (Option C — honest status, no fake toggles) */}
-      <div className="p-4 bg-white dark:bg-[#131F1B] space-y-2">
+      {/* Phase 8 Multilingual Selector (Instant Switch, Lazy Dictionaries, Honest Beta Labels) */}
+      <div className="p-4 bg-white dark:bg-[#131F1B] space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div
@@ -77,33 +81,50 @@ export const PreferencesSection: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[15px] font-semibold text-slate-900 dark:text-[#E7F0EC]">
-                  App Language
+                  {ti('settings.languageTitle')}
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50">
-                  {activeLocale.englishName} (Active)
-                </span>
+                {isLoadingLocale && <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />}
               </div>
               <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 leading-relaxed">
-                Full multilingual support is planned for a future update. Only English is active across the ERP right now.
+                {ti('settings.languageNote')} Regional packs are marked Beta (untranslated keys automatically fall back to English; awaiting native-speaker review).
               </p>
             </div>
           </div>
+          <SettingsScopeBadge scope="account" />
         </div>
-        <div className="flex flex-wrap gap-1.5 pl-[52px]">
-          {plannedLocales.slice(0, 6).map((locale) => (
-            <span
-              key={locale.code}
-              className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border border-slate-200 dark:border-[#24352F] text-slate-500 dark:text-[#8FA69C] bg-slate-50/70 dark:bg-[#0F1A17]"
-              title={`${locale.englishName} (${locale.region}) — planned`}
-            >
-              {locale.nativeName}
-            </span>
-          ))}
-          {plannedLocales.length > 6 && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium text-slate-400 dark:text-[#6B847A]">
-              +{plannedLocales.length - 6} more planned
-            </span>
-          )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {LOCALE_REGISTRY.map((item) => {
+            const isSelected = locale === item.code;
+            const isBeta = item.code !== 'en';
+            return (
+              <button
+                key={item.code}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => handleSelectLocale(item.code)}
+                className={`min-h-[52px] px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
+                  isSelected
+                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/50 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-[#24352F] bg-slate-50/60 dark:bg-[#0F1A17] text-slate-700 dark:text-[#B3C8BF] hover:border-emerald-400/60'
+                }`}
+              >
+                <div className="text-xs font-bold truncate">{item.nativeName}</div>
+                <div className="flex items-center justify-between gap-1 mt-0.5">
+                  <span className="text-[10px] opacity-75 truncate">{item.englishName}</span>
+                  <span
+                    className={`text-[9px] font-bold px-1 rounded ${
+                      isBeta
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    }`}
+                  >
+                    {isBeta ? 'Beta' : 'Full'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 

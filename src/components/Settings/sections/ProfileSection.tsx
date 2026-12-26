@@ -25,6 +25,8 @@ import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
 import { StickySaveBar } from '../components/StickySaveBar';
 import { useRegisterDirtySection, useUnsavedChangesContext } from '../hooks/useUnsavedChanges';
 import { useSettingsAccess } from '../hooks/useSettingsAccess';
+import { DeviceManagementCard } from '../parts/DeviceManagementCard';
+import { recordSettingsAuditEvent } from '../../../lib/settingsSyncAudit';
 
 interface ProfileSectionProps {
   passcodeReady: boolean;
@@ -151,12 +153,19 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
         return false;
       }
       setProfileStatus({ type: 'success', text: 'Profile updated across your account.' });
+      void recordSettingsAuditEvent({
+        storeId: activeWorkspace?.store_id,
+        action: 'profile.updated',
+        entityType: 'profile',
+        entityId: user?.id,
+        metadata: { countryCode: validation.cleanCountryCode, hasPhone: Boolean(validation.cleanPhone) },
+      });
       setTimeout(() => setProfileStatus(null), 4000);
       return true;
     } finally {
       setIsSavingProfile(false);
     }
-  }, [isSavingProfile, validation, updateMyProfileInfo]);
+  }, [isSavingProfile, validation, updateMyProfileInfo, activeWorkspace?.store_id, user?.id]);
 
   useRegisterDirtySection('profile-info', {
     label: 'Account Profile',
@@ -677,6 +686,9 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
           />
         </section>
       )}
+
+      {/* Card 2b: Registered Synced Devices (Phase 9) */}
+      {isOwner && <DeviceManagementCard />}
 
       {/* Card 3: Session & Danger Zone */}
       <section
