@@ -1489,7 +1489,7 @@ export const BillingCounter: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         
         {/* LEFT COLUMN: Product Catalog & Fast Selection (Pinned viewport height on desktop so Slide-to-Billing box is always visible!) */}
-        <div className={`lg:col-span-7 flex flex-col space-y-2.5 sm:space-y-3 lg:h-[calc(100dvh-var(--nav-h)-5.75rem)] lg:min-h-[460px] lg:overflow-hidden ${mobileTab === 'cart' ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`lg:col-span-7 flex flex-col space-y-2.5 sm:space-y-3 lg:h-[calc(100dvh-var(--nav-h)-6.75rem)] lg:min-h-[420px] lg:overflow-hidden ${mobileTab === 'cart' ? 'hidden lg:flex' : 'flex'}`}>
         
         {/* Desktop Search & Category Filter Pills */}
         <div className="hidden lg:block bg-white dark:bg-[#131F1B] p-3.5 rounded-2xl border border-slate-200/90 dark:border-[#24352F] shadow-xs space-y-2 transition-colors">
@@ -1725,7 +1725,7 @@ export const BillingCounter: React.FC = () => {
             }}
             aria-label="Scan barcode to add item to bill"
             title="Scan Barcode"
-            className="lg:hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+12rem)] z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+            className="lg:hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+12.75rem)] z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
           >
             <Barcode className="w-6 h-6 shrink-0" />
             <span className="hidden sm:inline">Scan</span>
@@ -2552,7 +2552,7 @@ export const BillingCounter: React.FC = () => {
 
       {/* Floating Slide-to-Billing Box on Mobile POS Products View (Always visible so cashier can slide anytime!) */}
       {mobileTab === 'products' && (
-        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.25rem)] left-3 right-3 z-30 animate-fadeIn">
+        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.65rem)] left-3 right-3 z-30 animate-fadeIn">
           <div className="w-full p-2 rounded-2xl bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md shadow-xl shadow-slate-900/20 dark:shadow-black/50 border border-emerald-500/40 dark:border-emerald-700/60 space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2 min-w-0 flex-1">
