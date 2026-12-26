@@ -113,28 +113,6 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [globalScannedBarcode, setGlobalScannedBarcode] = useState<string | null>(null);
 
-  // Global USB / Bluetooth scanner fallback when on Dashboard/Operations views outside POS & Inventory
-  useHardwareBarcodeScanner({
-    enabled:
-      ['dashboard', 'reorder', 'expiry', 'purchases', 'damages', 'sales', 'returns'].includes(activeView) &&
-      canAccessView('inventory', userAccess) &&
-      !globalScannedBarcode &&
-      !isAddProductOpen &&
-      !isReturnModalOpen &&
-      !isPhotoDatabaseOpen &&
-      !isCategoryPhotosOpen &&
-      !isBrandLogosOpen &&
-      !isWorkerManagerOpen &&
-      !isChangePasscodeOpen &&
-      !isAppDownloadOpen &&
-      !isShortcutsOpen &&
-      !isMobileSidebarOpen,
-    onScan: (code) => {
-      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) return;
-      setGlobalScannedBarcode(code);
-    },
-  });
-
   // In-App Remote Update Manager (Automatic update check on startup + manual check in Settings)
   const {
     updateInfo,
@@ -153,6 +131,29 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
     }
   });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Global USB / Bluetooth scanner fallback when on Dashboard/Operations views outside POS & Inventory
+  useHardwareBarcodeScanner({
+    enabled:
+      ['dashboard', 'reorder', 'expiry', 'purchases', 'damages', 'sales', 'returns'].includes(activeView) &&
+      canAccessView('inventory', userAccess) &&
+      !globalScannedBarcode &&
+      !isAddProductOpen &&
+      !isReturnModalOpen &&
+      !isPhotoDatabaseOpen &&
+      !isCategoryPhotosOpen &&
+      !isBrandLogosOpen &&
+      !isWorkerManagerOpen &&
+      !isChangePasscodeOpen &&
+      !isAppDownloadOpen &&
+      !isShortcutsOpen &&
+      !isUpdateModalOpen &&
+      !isMobileSidebarOpen,
+    onScan: (code) => {
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) return;
+      setGlobalScannedBarcode(code);
+    },
+  });
 
   const handleToggleSidebarCollapse = () => {
     setIsSidebarCollapsed((prev) => {
