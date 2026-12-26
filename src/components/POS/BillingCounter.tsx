@@ -46,7 +46,12 @@ import { QuickProductRegisterModal } from '../Scanner/QuickProductRegisterModal'
 import { ProductImage } from '../Common/ProductImage';
 import { HoldableImageBox } from '../Common/HoldableImageBox';
 import { ProductImagePreviewModal } from '../Common/ProductImagePreviewModal';
-import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
+import {
+  getBarcodeCandidates,
+  normalizeBarcodeInput,
+  productBelongsToBarcode,
+  searchProductByBarcodeOnline
+} from '../../lib/barcodeService';
 import { requestMotionPermission, isMobileDevice } from '../../hooks/useShakeDetector';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import confetti from 'canvas-confetti';
@@ -2601,11 +2606,11 @@ export const BillingCounter: React.FC = () => {
         onBarcodeScanned={async (code) => {
           playBeepSound();
           setSearchQuery(code);
-          const clean = code.trim();
-          const candidates = [clean, '0' + clean, clean.replace(/^0+/, '')];
+          const clean = normalizeBarcodeInput(code);
+          const candidates = getBarcodeCandidates(clean);
 
           // 1. Instant local products cache lookup (0ms latency)
-          const localMatch = products.find(p => p.barcode && candidates.includes(p.barcode.trim()));
+          const localMatch = products.find((p) => productBelongsToBarcode(p.barcode, candidates));
           if (localMatch) {
             if (localMatch.stock_quantity > 0) {
               addToCart(localMatch, 1);

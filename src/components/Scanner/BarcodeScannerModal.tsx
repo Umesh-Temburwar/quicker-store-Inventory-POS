@@ -14,7 +14,12 @@ import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Product } from '../../types';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
-import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
+import {
+  getBarcodeCandidates,
+  normalizeBarcodeInput,
+  productBelongsToBarcode,
+  searchProductByBarcodeOnline
+} from '../../lib/barcodeService';
 import { ProductImage } from '../Common/ProductImage';
 import { QuickProductRegisterModal } from './QuickProductRegisterModal';
 import { requestNativeCameraPermission } from '../../services/capacitorService';
@@ -81,14 +86,18 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [validationResult, setValidationResult] = useState<BarcodeValidationResult | null>(null);
   const [matchedSource, setMatchedSource] = useState<'product_barcodes' | 'products' | 'rpc' | 'local' | 'catalogue' | null>(null);
   const [showQuickRegister, setShowQuickRegister] = useState(false);
+  const [isLookingUp, setIsLookingUp] = useState(false);
 
-  // Instant auto-lookup when user types complete barcode digits
+  // Debounced auto-lookup for typed complete barcodes (avoids cutting off EAN-13 at digit 12!)
   useEffect(() => {
-    const clean = manualInput.trim();
-    if ((clean.length === 12 || clean.length === 13) && /^\d+$/.test(clean)) {
-      handleBarcodeDetected(clean);
-    }
-  }, [manualInput]);
+    if (!isOpen) return;
+    const clean = normalizeBarcodeInput(manualInput);
+    if (!/^\d+$/.test(clean) || ![8, 12, 13, 14].includes(clean.length)) return;
+    const timer = setTimeout(() => {
+      void handleBarcodeDetected(clean);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [manualInput, isOpen]);
 
   // Stop camera tracks cleanly
   const stopCamera = () => {
@@ -457,7 +466,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const handleBarcodeDetected = async (code: string) => {
     playBeepSound();
-    const clean = code.trim();
+    const clean = normalizeBarcodeInput(code);
+    if (!clean) return;
     setScannedCode(clean);
 
     const val = validateBarcode(clean);
@@ -467,16 +477,20 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       onBarcodeScanned(clean);
     }
 
-    // 1. Lookup in local product list with candidate variations
-    const candidates = [clean, '0' + clean, clean.replace(/^0+/, '')];
-    const found = products.find(p => p.barcode && candidates.includes(p.barcode.trim()));
+    // 1. Lookup in local product list with full GTIN-8/12/13/14 normalization
+    const candidates = getBarcodeCandidates(clean);
+    const found = products.find(
+      (p) => productBelongsToBarcode(p.barcode, candidates) || p.id === clean
+    );
     if (found) {
       setMatchedProduct(found);
       setMatchedSource('local');
+      setIsLookingUp(false);
       return;
     }
 
-    // 2. Lookup in online Supabase catalog (product_barcodes + products + catalogue)
+    // 2. Lookup in online Supabase catalog (product_barcodes + products + state shared catalogue)
+    setIsLookingUp(true);
     try {
       const result = await searchProductByBarcodeOnline(clean);
       if (result.found && result.product) {
@@ -486,6 +500,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       }
     } catch (e) {
       console.warn('Online barcode scanner lookup failed:', e);
+    } finally {
+      setIsLookingUp(false);
     }
 
     setMatchedProduct(null);
@@ -808,20 +824,31 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 )}
                 {matchedSource === 'catalogue' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 text-[10px] font-bold border border-sky-300 dark:border-sky-800">
-                    <span>📦 46K+ Master Catalogue</span>
+                    <span>Shared Catalogue — Not in Shop</span>
                   </span>
                 )}
-                {matchedSource === 'products' && (
+                {matchedProduct && matchedSource !== 'catalogue' && matchedProduct.stock_quantity <= 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold border border-rose-300 dark:border-rose-800">
+                    <span>Out of Stock — In Shop</span>
+                  </span>
+                )}
+                {(matchedSource === 'products' || matchedSource === 'product_barcodes' || matchedSource === 'local') &&
+                  matchedProduct && matchedProduct.stock_quantity > 0 && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-800">
-                    <span>{'🏪 Shop Stock'}</span>
+                    <span>Shop Stock</span>
                   </span>
                 )}
               </div>
             </div>
 
-            {matchedProduct ? (
-              <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+            {isLookingUp ? (
+              <div className="p-3 bg-slate-50 dark:bg-[#1A2A25] rounded-xl border border-slate-200 dark:border-[#24352F] flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-[#8FA69C]">
+                <RefreshCw className="w-4 h-4 text-emerald-600 animate-spin shrink-0" />
+                <span>Searching shop &amp; shared database...</span>
+              </div>
+            ) : matchedProduct ? (
+              <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800/60 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <ProductImage
                     src={matchedProduct.image_url}
                     alt={matchedProduct.name}
@@ -835,21 +862,30 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <span className="truncate">{getProductDisplayName(matchedProduct)}</span>
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-[#8FA69C] mt-0.5 truncate">
-                      {'Rate:'} ₹{matchedProduct.selling_price} / {matchedProduct.unit} | {'Stock:'} {matchedProduct.stock_quantity} {matchedProduct.unit}
+                      {matchedSource === 'catalogue'
+                        ? `Database match • Set rate & qty on Stock In`
+                        : matchedProduct.selling_price > 0
+                        ? `Rate: ₹${matchedProduct.selling_price} / ${matchedProduct.unit} | Stock: ${matchedProduct.stock_quantity} ${matchedProduct.unit}`
+                        : `Stock: ${matchedProduct.stock_quantity} ${matchedProduct.unit} • Set rate on Stock In`}
                     </div>
                   </div>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => {
                     if (onProductSelected) onProductSelected(matchedProduct);
                     onClose();
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer active:scale-[0.97] transition shrink-0"
                 >
                   {mode === 'pos'
                     ? '+ Add to Bill'
-                    : 'Select'}
+                    : matchedSource === 'catalogue'
+                    ? '+ Add to Shop & Stock In'
+                    : matchedProduct.stock_quantity <= 0
+                    ? '+ Stock In'
+                    : 'Stock In / Select'}
                 </button>
               </div>
             ) : (
