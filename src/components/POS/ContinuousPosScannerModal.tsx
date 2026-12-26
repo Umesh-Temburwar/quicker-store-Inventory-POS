@@ -51,6 +51,14 @@ import type { Product, ProductBatch, SaleItem } from '../../types';
 import type { BusinessSettingsData } from '../../types/workspace';
 import { ProductImage } from '../Common/ProductImage';
 import { SlideToBillingControl } from './SlideToBillingControl';
+import { CameraFocusOverlayControls } from '../Scanner/CameraFocusOverlayControls';
+import {
+  acquireBarcodeCameraStream,
+  optimizeTrackForBarcode,
+  setTrackZoom,
+  triggerTapToFocus,
+  type CameraZoomState,
+} from '../../utils/cameraFocusUtils';
 
 export interface ScanFeedbackState {
   id: number;
@@ -143,6 +151,11 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [selectedRearDeviceId, setSelectedRearDeviceId] = useState<string | null>(null);
+  const [rearCameras, setRearCameras] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [cameraZoom, setCameraZoom] = useState<CameraZoomState | null>(null);
+  const [tapFocusPoint, setTapFocusPoint] = useState<{ xPct: number; yPct: number; key: number } | null>(null);
+  const tapFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hasTorch, setHasTorch] = useState(false);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readSoundPreference);
@@ -260,6 +273,8 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     }
     setTorchEnabled(false);
     setHasTorch(false);
+    setCameraZoom(null);
+    setTapFocusPoint(null);
     setCameraStatus(nextStatus);
   }, []);
 
@@ -495,27 +510,10 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
         return;
       }
 
-      let stream: MediaStream | null = null;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: facingMode === 'environment' ? { ideal: 'environment' } : 'user',
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { ideal: 30 },
-          },
-          audio: false,
-        });
-      } catch {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facingMode === 'environment' ? { ideal: 'environment' } : 'user' },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
-      }
+      const stream = await acquireBarcodeCameraStream(
+        facingMode,
+        facingMode === 'environment' ? selectedRearDeviceId : null
+      );
 
       if (sessionId !== cameraSessionRef.current) {
         stream.getTracks().forEach((t) => t.stop());
@@ -529,17 +527,6 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       videoElement.setAttribute('autoplay', 'true');
       videoElement.muted = true;
       await videoElement.play().catch(() => {});
-
-      try {
-        const videoTrack = stream.getVideoTracks()[0];
-        if (videoTrack?.applyConstraints) {
-          await videoTrack.applyConstraints({
-            advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
-          });
-        }
-      } catch {
-        // continuous autofocus unsupported on this device
-      }
 
       if (videoElement.videoWidth === 0) {
         await new Promise<void>((resolve) => {
@@ -558,8 +545,11 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
       }
 
       const track = stream.getVideoTracks()[0];
-      const capabilities = (track?.getCapabilities ? track.getCapabilities() : {}) as { torch?: boolean };
-      setHasTorch(Boolean(capabilities?.torch));
+      const focusCaps = await optimizeTrackForBarcode(track, 1.5);
+      if (sessionId !== cameraSessionRef.current) return;
+      setHasTorch(focusCaps.hasTorch);
+      setCameraZoom(focusCaps.zoom);
+      setRearCameras(focusCaps.rearCameras);
 
       const hasNativeDetector = await isNativeBarcodeDetectorSupported();
       const codeReader = createBarcodeReader();
@@ -652,7 +642,7 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           : `Camera unavailable (${eObj.name || 'Device error'}). Use Photo scan, Manual entry, or USB scanner.`
       );
     }
-  }, [facingMode, stopCamera]);
+  }, [facingMode, selectedRearDeviceId, stopCamera]);
 
   // Modal lifecycle: start camera ONCE on open; clean up completely on close or unmount
   useEffect(() => {
@@ -689,12 +679,61 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [isOpen, startCamera, stopCamera]);
 
-  // Clear frame mood pulse timer on unmount
+  // Clear frame mood and tap-to-focus pulse timers on unmount
   useEffect(() => {
     return () => {
       if (frameMoodTimerRef.current) clearTimeout(frameMoodTimerRef.current);
+      if (tapFocusTimerRef.current) clearTimeout(tapFocusTimerRef.current);
     };
   }, []);
+
+  const showFocusPulseAt = useCallback((xPct: number, yPct: number) => {
+    if (tapFocusTimerRef.current) clearTimeout(tapFocusTimerRef.current);
+    setTapFocusPoint({ xPct, yPct, key: Date.now() });
+    tapFocusTimerRef.current = setTimeout(() => {
+      setTapFocusPoint(null);
+    }, 850);
+  }, []);
+
+  const handleCameraTapFocus = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (cameraStatus !== 'scanning') return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const xRatio = (e.clientX - rect.left) / rect.width;
+      const yRatio = (e.clientY - rect.top) / rect.height;
+      showFocusPulseAt(xRatio * 100, yRatio * 100);
+      const track = streamRef.current?.getVideoTracks()?.[0];
+      void triggerTapToFocus(track, xRatio, yRatio);
+    },
+    [cameraStatus, showFocusPulseAt]
+  );
+
+  const handleManualRefocus = useCallback(() => {
+    if (cameraStatus !== 'scanning') return;
+    showFocusPulseAt(50, 50);
+    const track = streamRef.current?.getVideoTracks()?.[0];
+    void triggerTapToFocus(track, 0.5, 0.5);
+  }, [cameraStatus, showFocusPulseAt]);
+
+  const handleSelectZoom = useCallback(async (nextZoom: number) => {
+    const track = streamRef.current?.getVideoTracks()?.[0];
+    const applied = await setTrackZoom(track, nextZoom);
+    if (applied !== null) {
+      setCameraZoom((prev) => (prev ? { ...prev, current: applied } : prev));
+    }
+  }, []);
+
+  const handleCycleRearLens = useCallback(() => {
+    if (rearCameras.length <= 1) return;
+    const currentId =
+      selectedRearDeviceId || streamRef.current?.getVideoTracks()?.[0]?.getSettings?.().deviceId;
+    const idx = rearCameras.findIndex((c) => c.deviceId === currentId);
+    const nextCamera = rearCameras[(idx + 1) % rearCameras.length];
+    if (nextCamera) {
+      setSelectedRearDeviceId(nextCamera.deviceId);
+    }
+  }, [rearCameras, selectedRearDeviceId]);
 
   // Scroll most recently scanned item into view cleanly
   useEffect(() => {
@@ -906,7 +945,10 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
           className="shrink-0 lg:col-span-5 lg:h-full lg:min-h-0 flex flex-col bg-white dark:bg-[#131F1B] lg:rounded-2xl border-b lg:border border-slate-200 dark:border-[#24352F] overflow-hidden shadow-2xs"
         >
           {/* Compact on mobile (h-32 sm:h-40) so Scanned Products + Slide to Billing stay completely visible! */}
-          <div className="relative bg-slate-950 h-32 sm:h-40 lg:flex-1 lg:min-h-[220px] flex items-center justify-center overflow-hidden">
+          <div
+            onClick={handleCameraTapFocus}
+            className="relative bg-slate-950 h-32 sm:h-40 lg:flex-1 lg:min-h-[220px] flex items-center justify-center overflow-hidden cursor-crosshair"
+          >
             <video
               ref={videoRef}
               className="w-full h-full object-cover"
@@ -924,17 +966,27 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
                   <div className="absolute inset-0 animate-scanner-sweep motion-reduce:animate-none pointer-events-none">
                     <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-300 to-transparent shadow-[0_0_12px_#10b981]" />
                   </div>
-                  <div className="absolute bottom-1 inset-x-0 text-center px-1">
+                  <div className="absolute top-1 inset-x-0 text-center px-1">
                     <span className="px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-bold text-white tracking-wide inline-block">
-                      Position barcode inside the frame &bull; Stays active
+                      Hold 15cm away &bull; Tap screen to focus
                     </span>
                   </div>
                 </div>
               </div>
             )}
 
+            <CameraFocusOverlayControls
+              isActive={cameraStatus === 'scanning'}
+              focusPoint={tapFocusPoint}
+              zoom={cameraZoom}
+              rearCameraCount={facingMode === 'environment' ? rearCameras.length : 0}
+              onRefocus={handleManualRefocus}
+              onSelectZoom={(z) => void handleSelectZoom(z)}
+              onCycleRearLens={handleCycleRearLens}
+            />
+
             {/* Top Floating Viewfinder Controls */}
-            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-20">
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-20" onClick={(e) => e.stopPropagation()}>
               {hasTorch && cameraStatus === 'scanning' && (
                 <button
                   type="button"
