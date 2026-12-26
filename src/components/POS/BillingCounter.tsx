@@ -49,10 +49,11 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { QLoader } from '../brand/QLoader';
-import { FilterChip, ChipRow, SearchBar, StatusBadge, StickyActionBar, BrandFilterSheet } from '../Common/UI';
+import { FilterChip, ChipRow, SearchBar, StatusBadge, BrandFilterSheet } from '../Common/UI';
 import { supabase } from '../../lib/supabase';
 import { exportReportToPDF, printReport, downloadReportPDF, viewReportPDF } from '../../lib/exportUtils';
 import { ContinuousPosScannerModal } from './ContinuousPosScannerModal';
+import { SlideToBillingControl } from './SlideToBillingControl';
 import { QuickProductRegisterModal } from '../Scanner/QuickProductRegisterModal';
 import { ProductImage } from '../Common/ProductImage';
 import { HoldableImageBox } from '../Common/HoldableImageBox';
@@ -388,6 +389,26 @@ export const BillingCounter: React.FC = () => {
   
   // Mobile responsive tab (Products vs Cart/Checkout)
   const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products');
+  const billReviewRef = useRef<HTMLDivElement | null>(null);
+  const [isBillHighlighted, setIsBillHighlighted] = useState(false);
+
+  const handleSlideToBillingSection = useCallback(() => {
+    setMobileTab('cart');
+    setIsBillHighlighted(true);
+    window.requestAnimationFrame(() => {
+      if (billReviewRef.current) {
+        billReviewRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isBillHighlighted) return;
+    const timer = window.setTimeout(() => setIsBillHighlighted(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [isBillHighlighted]);
 
   // Scoped draft cart state (strictly isolated per user + business/store + branch + counter)
   const cartScopeKey = useMemo(
@@ -1633,7 +1654,11 @@ export const BillingCounter: React.FC = () => {
         </div>
 
         {/* Product Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 lg:overflow-y-auto lg:max-h-[calc(100vh-14rem)] lg:min-h-[420px] pr-1 pb-6 lg:pb-0">
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 lg:overflow-y-auto lg:max-h-[calc(100vh-14rem)] lg:min-h-[420px] pr-1 ${
+            cart.length > 0 ? 'pb-48 lg:pb-2' : 'pb-24 lg:pb-2'
+          }`}
+        >
           {filteredProducts.length === 0 ? (
             /^\d{5,}$/.test(searchQuery.trim()) ? (
               <div className="col-span-full py-10 px-5 bg-gradient-to-br from-emerald-50 via-white to-teal-50 dark:from-emerald-950/20 dark:via-[#131F1B] dark:to-[#1A2A25] rounded-2xl border-2 border-dashed border-emerald-500/50 text-center flex flex-col items-center justify-center space-y-3 shadow-sm">
@@ -1694,30 +1719,7 @@ export const BillingCounter: React.FC = () => {
           )}
         </div>
 
-        {/* STICKY BILL BAR (Visible on mobile when bill has items) */}
-        {mobileTab === 'products' && cart.length > 0 && (
-          <StickyActionBar className="lg:hidden" onClick={() => setMobileTab('cart')}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                <ShoppingCart className="w-4 h-4 text-white" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs sm:text-sm font-black tracking-tight block truncate">
-                  {cart.reduce((sum, item) => sum + item.quantity, 0)} items • ₹{netTotal.toFixed(0)}
-                </span>
-                <span className="text-[10px] text-emerald-100 font-medium block truncate">
-                  Tap to view bill &amp; checkout
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 bg-white text-emerald-800 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs shrink-0">
-              <span>View Bill</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </div>
-          </StickyActionBar>
-        )}
-
-        {/* MOBILE FLOATING SCAN FAB (Matches Stock & Inventory FAB logo & position) */}
+        {/* MOBILE FLOATING SCAN FAB (Positioned cleanly above Slide-to-Billing box when cart has items) */}
         {mobileTab === 'products' && (
           <button
             type="button"
@@ -1729,7 +1731,7 @@ export const BillingCounter: React.FC = () => {
             title="Scan Barcode"
             className={`lg:hidden fixed right-4 ${
               cart.length > 0
-                ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+9.5rem)]'
+                ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+12.5rem)]'
                 : 'bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)]'
             } z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer`}
           >
@@ -1738,8 +1740,48 @@ export const BillingCounter: React.FC = () => {
           </button>
         )}
 
-        {/* DESKTOP BOTTOM SCAN FAB (Matches Stock & Inventory FAB logo) */}
-        <div className="hidden lg:flex sticky bottom-4 z-20 justify-end pointer-events-none pt-1">
+        {/* DESKTOP BOTTOM ACTION BAR: Slide to Billing Box + Scan FAB */}
+        <div className="hidden lg:flex sticky bottom-2 z-20 items-stretch gap-3 pt-2">
+          <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 dark:border-[#24352F] bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md p-2.5 shadow-lg shadow-slate-900/10 dark:shadow-black/40 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-black flex items-center justify-center tabular-nums">
+                  {totalCartUnits}
+                </span>
+                <span className="text-xs font-bold text-slate-700 dark:text-[#C5D6CE] truncate">
+                  {cart.length > 0
+                    ? `${cart.length} ${cart.length === 1 ? 'product' : 'products'} (${totalCartUnits} qty)`
+                    : 'Add products to start billing'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={decrementLastAddedProduct}
+                    aria-label={lastAddedItemName ? `Remove last added ${lastAddedItemName}` : 'Remove last added product'}
+                    title={lastAddedItemName ? `Undo last: ${lastAddedItemName}` : 'Decrease last added product'}
+                    className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] text-slate-700 dark:text-[#A3B8AF] text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Minus className="w-3 h-3" />
+                    <span>Undo</span>
+                  </button>
+                )}
+                <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  ₹{netTotal.toFixed(2)}
+                </span>
+              </div>
+            </div>
+            <SlideToBillingControl
+              disabled={cart.length === 0}
+              itemCount={totalCartUnits}
+              netPayable={netTotal}
+              onComplete={handleSlideToBillingSection}
+              label="Slide to Billing"
+              reviewButtonLabel="Go to Bill"
+            />
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -1748,7 +1790,7 @@ export const BillingCounter: React.FC = () => {
             }}
             aria-label="Scan barcode to add item to bill"
             title="Scan Barcode"
-            className="pointer-events-auto h-14 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+            className="h-auto min-h-[56px] px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer shrink-0"
           >
             <Barcode className="w-6 h-6 shrink-0" />
             <span>Scan</span>
@@ -1757,7 +1799,14 @@ export const BillingCounter: React.FC = () => {
       </div>
 
       {/* RIGHT COLUMN: Active Cart, Customer Info & Payment Checkout */}
-      <div className={`lg:col-span-5 flex flex-col bg-white dark:bg-[#131F1B] rounded-2xl border border-slate-200/90 dark:border-[#24352F] shadow-sm p-4 sm:p-5 justify-between transition-colors ${mobileTab === 'products' ? 'hidden lg:flex' : 'flex'} pb-24 sm:pb-5`}>
+      <div
+        ref={billReviewRef}
+        className={`lg:col-span-5 scroll-mt-4 flex flex-col bg-white dark:bg-[#131F1B] rounded-2xl border p-4 sm:p-5 justify-between transition-all duration-300 ${
+          isBillHighlighted
+            ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/40 shadow-xl shadow-emerald-500/15'
+            : 'border-slate-200/90 dark:border-[#24352F] shadow-sm'
+        } ${mobileTab === 'products' ? 'hidden lg:flex' : 'flex'} pb-24 sm:pb-5`}
+      >
         <div className="space-y-4">
           
           {/* Header, Draft Bill Metadata, Scan More Products & Clear */}
@@ -2509,51 +2558,50 @@ export const BillingCounter: React.FC = () => {
 
       </div>
 
-      {/* Floating Bottom Cart Bar on Mobile (Appears when products are selected on phone) */}
+      {/* Floating Slide-to-Billing Box on Mobile POS Products View */}
       {cart.length > 0 && mobileTab === 'products' && (
-        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] left-3 right-3 z-30 animate-fadeIn">
-          <div className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xl shadow-emerald-600/30 flex items-center justify-between gap-2 border border-white/20">
-            <button
-              type="button"
-              onClick={() => setMobileTab('cart')}
-              className="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-98 transition-transform cursor-pointer"
-            >
-              <div className="min-w-[30px] h-[30px] px-1.5 rounded-full bg-white/20 flex items-center justify-center text-xs font-black shrink-0 tabular-nums">
-                {totalCartUnits}
+        <div className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] left-3 right-3 z-30 animate-fadeIn">
+          <div className="w-full p-2.5 rounded-2xl bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md shadow-xl shadow-slate-900/20 dark:shadow-black/50 border border-emerald-500/40 dark:border-emerald-700/60 space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="min-w-[26px] h-[26px] px-1.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-black shrink-0 tabular-nums">
+                  {totalCartUnits}
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-[#C5D6CE] block leading-tight truncate">
+                    {cart.length} {cart.length === 1 ? 'product' : 'products'} ({totalCartUnits} qty)
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-[10px] text-emerald-100 font-bold block leading-tight truncate">
-                  Cart Ready &bull; {cart.length} {cart.length === 1 ? 'product' : 'products'} ({totalCartUnits} qty)
-                </span>
-                <span className="text-sm font-black leading-tight tabular-nums">
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    decrementLastAddedProduct();
+                  }}
+                  aria-label={lastAddedItemName ? `Remove last added ${lastAddedItemName}` : 'Remove last added product'}
+                  title={lastAddedItemName ? `Undo last: ${lastAddedItemName}` : 'Decrease last added product'}
+                  className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-[#1A2A25] hover:bg-slate-200 dark:hover:bg-[#223630] active:scale-95 text-slate-700 dark:text-[#A3B8AF] flex items-center justify-center gap-1 text-[11px] font-bold border border-slate-200 dark:border-[#24352F] transition cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Undo</span>
+                </button>
+                <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 leading-tight tabular-nums">
                   ₹{netTotal.toFixed(2)}
                 </span>
               </div>
-            </button>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  decrementLastAddedProduct();
-                }}
-                aria-label={lastAddedItemName ? `Remove last added ${lastAddedItemName}` : 'Remove last added product'}
-                title={lastAddedItemName ? `Undo last: ${lastAddedItemName}` : 'Decrease last added product'}
-                className="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 active:scale-90 text-white flex items-center justify-center border border-white/25 transition cursor-pointer"
-              >
-                <Minus className="w-4 h-4 stroke-[2.5]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileTab('cart')}
-                className="flex items-center gap-1.5 text-xs font-black bg-white/20 hover:bg-white/30 active:scale-95 px-3 py-2 rounded-xl transition cursor-pointer"
-              >
-                <span>{'View Bill'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
             </div>
+
+            <SlideToBillingControl
+              disabled={cart.length === 0}
+              itemCount={totalCartUnits}
+              netPayable={netTotal}
+              onComplete={handleSlideToBillingSection}
+              label="Slide to Billing"
+              reviewButtonLabel="Go to Bill"
+            />
           </div>
         </div>
       )}

@@ -54,6 +54,21 @@ export const SlideToBillingControl: React.FC<SlideToBillingControlProps> = ({
     }
   }, [disabled]);
 
+  // Re-arm slider shortly after completion so staying mounted or returning with items still allows sliding again
+  useEffect(() => {
+    if (!isCompleted) return;
+    const timer = window.setTimeout(() => {
+      completedRef.current = false;
+      isDraggingRef.current = false;
+      currentOffsetRef.current = 0;
+      setDragOffsetPx(0);
+      setProgress(0);
+      setIsDragging(false);
+      setIsCompleted(false);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [isCompleted]);
+
   const computeMaxTravel = useCallback(() => {
     const track = trackRef.current;
     if (!track) return 200;
