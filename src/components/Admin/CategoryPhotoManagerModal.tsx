@@ -17,6 +17,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { CategoryRecord } from '../../types';
+import { useUserCategories } from '../../utils/userCategories';
 import {
   fetchCategories,
   updateCategoryPhotoUrl,
@@ -36,6 +37,7 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
 }) => {
   const { products } = useStore();
   const { t } = useLanguage();
+  const { categories: userCategories } = useUserCategories();
 
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -76,17 +78,40 @@ export const CategoryPhotoManagerModal: React.FC<CategoryPhotoManagerModalProps>
     return counts;
   }, [products]);
 
+  // Merge THIS user's configured categories with photo records (user-to-user scoped)
+  const scopedCategories = useMemo(() => {
+    const byName = new Map<string, CategoryRecord>();
+    for (const c of categories) {
+      byName.set(c.name.trim().toLowerCase(), c);
+    }
+    const list: CategoryRecord[] = [];
+    for (const uc of userCategories) {
+      const existing = byName.get(uc.id.trim().toLowerCase());
+      if (existing) {
+        list.push(existing);
+      } else {
+        list.push({
+          id: '',
+          name: uc.label,
+          image_url: DEFAULT_CATEGORY_IMAGES[uc.id] || '',
+          is_active: true
+        });
+      }
+    }
+    return list;
+  }, [categories, userCategories]);
+
   // Filtered categories
   const filteredCategories = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return categories;
-    return categories.filter(
+    if (!q) return scopedCategories;
+    return scopedCategories.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         (c.marathi_name && c.marathi_name.toLowerCase().includes(q)) ||
         (c.hindi_name && c.hindi_name.toLowerCase().includes(q))
     );
-  }, [categories, searchQuery]);
+  }, [scopedCategories, searchQuery]);
 
   // Open editor for a category
   const handleSelectCategoryToEdit = (cat: CategoryRecord) => {

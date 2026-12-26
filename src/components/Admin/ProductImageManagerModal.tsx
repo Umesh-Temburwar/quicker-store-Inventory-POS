@@ -6,6 +6,7 @@ import {
   Barcode, Camera, Upload, RefreshCw, Loader2
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { useUserCategories } from '../../utils/userCategories';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { ProductImage, clearFailedImageUrl } from '../Common/ProductImage';
@@ -337,20 +338,16 @@ export const ProductImageManagerModal: React.FC<ProductImageManagerModalProps> =
     }
   };
 
-  // Categories list
+  const { categories: userCategories } = useUserCategories();
+
+  // User/business-configured categories (plus any category actually used by shop products)
   const categories = useMemo(() => {
-    const defaultCats = [
-      'All', 'Dairy', 'Milk', 'Paneer & Butter', 'Curd & Lassi', 'Ghee', 
-      'Sweets', 'Ice Cream', 'Beverages', 'Bakery & Snacks', 'Groceries', 
-      'Dry Fruits & Spices', 'Frozen & Instant', 'Cleaning & Household', 
-      'Personal Care', 'Pooja & Festivities', 'Stationery & General'
-    ];
-    const set = new Set<string>(defaultCats);
+    const set = new Set<string>(['All', ...userCategories.map((c) => c.id)]);
     products.forEach((p: Product) => {
       if (p.category) set.add(p.category);
     });
     return Array.from(set);
-  }, [products]);
+  }, [userCategories, products]);
 
   // Filtered products for display (fallback if offline or loading)
   const filteredProducts = useMemo(() => {
