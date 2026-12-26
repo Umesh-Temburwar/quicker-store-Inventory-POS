@@ -103,16 +103,6 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
   const [minStockAlert, setMinStockAlert] = useState<string>('15');
   const [barcode, setBarcode] = useState<string>('');
   const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
-
-  // Support USB / Bluetooth barcode scanner directly inside Add/Edit Product modal
-  useHardwareBarcodeScanner({
-    enabled: isOpen && !showBarcodeScanner && !cropFile,
-    capture: true,
-    onScan: (code) => {
-      playBeepSound();
-      setBarcode(code);
-    },
-  });
   const [isSaving, setIsSaving] = useState(false);
   const [showPhotoHint, setShowPhotoHint] = useState(false);
   const [touchedFields, setTouchedFields] = useState<{
@@ -138,6 +128,16 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
     extension: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Support USB / Bluetooth barcode scanner directly inside Add/Edit Product modal
+  useHardwareBarcodeScanner({
+    enabled: isOpen && !showBarcodeScanner && !cropFile,
+    capture: true,
+    onScan: (code) => {
+      playBeepSound();
+      setBarcode(code);
+    },
+  });
 
   // Auto-translation states
   const [isTranslating, setIsTranslating] = useState(false);
