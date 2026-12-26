@@ -71,7 +71,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           onClick={onScanBarcode}
           aria-label="Scan barcode with camera"
           title="Scan barcode with camera"
-          className={`h-8 w-8 rounded-lg flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 ${
+          className={`lg:hidden h-8 w-8 rounded-lg flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 ${
             barcodeActive
               ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-500 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-[#20322B]'

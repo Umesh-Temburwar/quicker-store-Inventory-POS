@@ -51,6 +51,7 @@ import {
   requestNativeCameraPermission,
   scanBarcodeWithNativeMlkit,
 } from '../../services/capacitorService';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
 import type { Product, ProductBatch, SaleItem } from '../../types';
 import type { BusinessSettingsData } from '../../types/workspace';
 import { ProductImage } from '../Common/ProductImage';
@@ -149,8 +150,6 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
   // Per-store barcode lookup cache + in-flight request deduplication
   const lookupCacheRef = useRef<Map<string, BarcodeSearchResult>>(new Map());
   const inFlightLookupRef = useRef<Map<string, Promise<BarcodeSearchResult>>>(new Map());
-  const hardwareBufferRef = useRef('');
-  const hardwareLastKeyTimeRef = useRef(0);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -771,42 +770,16 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     }
   }, [lastScannedProductId, lastScannedAt]);
 
-  // Hardware USB / Bluetooth keyboard-wedge scanner listener (works even without camera)
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+  // Hardware USB / Bluetooth keyboard-wedge scanner listener (works with or without camera)
+  useHardwareBarcodeScanner({
+    enabled: isOpen,
+    capture: true,
+    onScan: (code) => {
       if (!scanSessionActiveRef.current || isTransitioningRef.current) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      // Do not steal keystrokes from manual inputs, search inputs, or quantity fields
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
-        return;
-      }
-
-      const now = Date.now();
-      if (e.key === 'Enter') {
-        const buffered = hardwareBufferRef.current.trim();
-        hardwareBufferRef.current = '';
-        if (buffered.length >= 4) {
-          e.preventDefault();
-          unlockAudioFeedback();
-          void processScannedBarcodeRef.current(buffered, { bypassReArm: true });
-        }
-        return;
-      }
-
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (now - hardwareLastKeyTimeRef.current > 120) {
-          hardwareBufferRef.current = '';
-        }
-        hardwareBufferRef.current += e.key;
-        hardwareLastKeyTimeRef.current = now;
-      }
-    };
-
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isOpen]);
+      unlockAudioFeedback();
+      void processScannedBarcodeRef.current(code, { bypassReArm: true });
+    },
+  });
 
   const toggleTorch = async () => {
     try {
@@ -1346,38 +1319,40 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
             )}
           </div>
 
-          {/* STICKY LIVE CART SUMMARY + SLIDE TO BILLING (Compact single-row summary so Slide track is always visible) */}
-          <div className="shrink-0 p-2.5 sm:p-3.5 bg-slate-50/95 dark:bg-[#16231E] border-t border-slate-200 dark:border-[#24352F] space-y-2.5">
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Products</span>
-                <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
-                  {summary.uniqueProducts}
-                </strong>
+          {/* STICKY LIVE CART SUMMARY + SLIDE TO BILLING (Appears as soon as a product is scanned for billing) */}
+          {cart.length > 0 && (
+            <div className="shrink-0 p-2.5 sm:p-3.5 bg-slate-50/95 dark:bg-[#16231E] border-t border-slate-200 dark:border-[#24352F] space-y-2.5 animate-fadeIn">
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
+                  <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Products</span>
+                  <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
+                    {summary.uniqueProducts}
+                  </strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
+                  <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Total units</span>
+                  <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
+                    {summary.totalUnits}
+                  </strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/60">
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 block leading-tight">
+                    Cart total
+                  </span>
+                  <strong className="text-sm font-black text-emerald-800 dark:text-emerald-300 tabular-nums">
+                    ₹{summary.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F]">
-                <span className="text-[10px] text-slate-500 dark:text-[#8FA69C] block leading-tight">Total units</span>
-                <strong className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
-                  {summary.totalUnits}
-                </strong>
-              </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/60">
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 block leading-tight">
-                  Cart total
-                </span>
-                <strong className="text-sm font-black text-emerald-800 dark:text-emerald-300 tabular-nums">
-                  ₹{summary.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-                </strong>
-              </div>
-            </div>
 
-            <SlideToBillingControl
-              disabled={cart.length === 0}
-              itemCount={cart.length}
-              netPayable={summary.netPayable}
-              onComplete={handleSlideToBillingFinish}
-            />
-          </div>
+              <SlideToBillingControl
+                disabled={false}
+                itemCount={cart.length}
+                netPayable={summary.netPayable}
+                onComplete={handleSlideToBillingFinish}
+              />
+            </div>
+          )}
         </section>
       </div>
     </div>

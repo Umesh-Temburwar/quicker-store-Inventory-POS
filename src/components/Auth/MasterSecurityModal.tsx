@@ -608,12 +608,18 @@ export const MasterSecurityModal: React.FC<MasterSecurityModalProps> = ({ isOpen
 
           {/* Compact Verified Profile Pill */}
           <div className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[var(--surface-2)] border border-[var(--border)] pl-1.5 pr-3 py-1">
-            <div className="w-7 h-7 rounded-full overflow-hidden border border-[var(--border)] bg-[var(--surface-1)] shrink-0">
-              <img
-                src={avatarUrl}
-                alt={userName}
-                className="w-full h-full object-cover"
-              />
+            <div className="w-7 h-7 rounded-full overflow-hidden border border-[var(--border)] bg-[var(--surface-1)] flex items-center justify-center shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={userName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[11px] font-bold text-[var(--fg)]">
+                  {(userName[0] || 'U').toUpperCase()}
+                </span>
+              )}
             </div>
             <span className="text-xs font-semibold text-[var(--fg)]">{pillLabel}</span>
             <BadgeCheck className="w-4 h-4 text-[var(--brand-primary)] shrink-0" aria-hidden="true" />

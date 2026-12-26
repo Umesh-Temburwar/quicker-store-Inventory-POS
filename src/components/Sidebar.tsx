@@ -909,11 +909,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <img
-                            src={ownerAvatarUrl}
-                            alt="Shop Owner"
-                            className="w-5 h-5 rounded-full object-cover border border-amber-400 shrink-0"
-                          />
+                          {ownerAvatarUrl ? (
+                            <img
+                              src={ownerAvatarUrl}
+                              alt="Shop Owner"
+                              className="w-5 h-5 rounded-full object-cover border border-amber-400 shrink-0"
+                            />
+                          ) : (
+                            <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-400 flex items-center justify-center text-[10px] shrink-0">👑</span>
+                          )}
                           <span className="truncate">Shop Owner ({'Owner'})</span>
                         </span>
                         {role === 'Owner' && (

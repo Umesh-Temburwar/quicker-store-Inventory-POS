@@ -545,7 +545,11 @@ export const DailySalesTracker: React.FC = () => {
                                 : 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/40'
                             }`}>
                               {isOwnerSale ? (
-                                <img src={ownerAvatarUrl} alt="" className="w-3.5 h-3.5 rounded-full object-cover border border-amber-400 shrink-0" />
+                                ownerAvatarUrl ? (
+                                  <img src={ownerAvatarUrl} alt="" className="w-3.5 h-3.5 rounded-full object-cover border border-amber-400 shrink-0" />
+                                ) : (
+                                  <span>👑</span>
+                                )
                               ) : (
                                 <span>👤</span>
                               )}

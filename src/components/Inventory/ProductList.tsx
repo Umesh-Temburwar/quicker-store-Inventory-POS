@@ -60,6 +60,8 @@ import {
   productBelongsToBarcode,
   searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
+import { isDirectBarcodeEntry } from '../../utils/hardwareBarcodeUtils';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { useUserCategories } from '../../utils/userCategories';
@@ -187,6 +189,46 @@ export const ProductList: React.FC<ProductListProps> = ({
   useEffect(() => {
     setIsBarcodeScannerOpen(showBarcodeScanner || showBarcodeStockIn);
   }, [showBarcodeScanner, showBarcodeStockIn, setIsBarcodeScannerOpen]);
+
+  // USB / Bluetooth HID barcode scanner handler on Inventory page (for Instock, Lookup, Edit)
+  const handleHardwareInventoryScan = useCallback(
+    (rawCode: string) => {
+      const clean = normalizeBarcodeInput(rawCode);
+      if (!clean) return;
+      unlockAudioFeedback();
+      playBeepSound();
+
+      const candidates = getBarcodeCandidates(clean);
+      const localMatch = products.find(
+        (p) => productBelongsToBarcode(p.barcode, candidates) || p.id === clean
+      );
+      if (localMatch) {
+        setSearchQuery(clean);
+        setDetailSheetState({ product: localMatch, initialMode: 'in' });
+        return;
+      }
+
+      setPendingNewBarcode(clean);
+      setForceRegisterNewBarcode(false);
+      setShowBarcodeStockIn(true);
+    },
+    [products]
+  );
+
+  useHardwareBarcodeScanner({
+    enabled:
+      !showBarcodeScanner &&
+      !showBarcodeStockIn &&
+      !detailSheetState &&
+      !selectedProductForBatches &&
+      !selectedProductForStockIn &&
+      !showMoreSheet &&
+      !showBrandSheet &&
+      !showImageManager &&
+      !showBannersManager &&
+      !previewImageProduct,
+    onScan: handleHardwareInventoryScan,
+  });
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -1185,9 +1227,15 @@ export const ProductList: React.FC<ProductListProps> = ({
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  const q = searchQuery.trim();
-                  if (/^\d{5,}$/.test(q) || filteredProducts.length === 1) {
+                  const q = (e.currentTarget.value || searchQuery).trim();
+                  if (isDirectBarcodeEntry(q)) {
+                    e.preventDefault();
+                    handleHardwareInventoryScan(q);
+                    return;
+                  }
+                  if (filteredProducts.length === 1) {
                     playBeepSound();
+                    setDetailSheetState({ product: filteredProducts[0], initialMode: 'in' });
                   }
                 }
               }}
@@ -1709,7 +1757,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       )}
 
-      {/* FLOATING ACTION BUTTON (FAB): Barcode Scan (Bottom Right, above Mobile Bottom Nav) */}
+      {/* FLOATING ACTION BUTTON (FAB): Barcode Scan (Mobile Only, Bottom Right above Mobile Bottom Nav) */}
       <button
         type="button"
         onClick={() => {
@@ -1718,7 +1766,7 @@ export const ProductList: React.FC<ProductListProps> = ({
         }}
         aria-label="Scan barcode for stock lookup or stock in"
         title="Scan Barcode"
-        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] lg:bottom-6 lg:right-6 z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
+        className="lg:hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-30 h-14 w-14 sm:w-auto sm:px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-lg shadow-emerald-900/30 border border-emerald-400/30 inline-flex items-center justify-center gap-2 font-bold text-xs transition-all duration-150 ease-out motion-reduce:transition-none cursor-pointer"
       >
         <Barcode className="w-6 h-6 shrink-0" />
         <span className="hidden sm:inline">Scan</span>

@@ -292,12 +292,16 @@ export const OwnerAdminCounterWidget: React.FC = () => {
           {/* a) Header row: Admin name & role chip only. Right side: Refresh & Registration toggle */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 pb-2 border-b border-slate-100 dark:border-[#24352F]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400/80 bg-white dark:bg-[#1A2A25] shrink-0">
-                <img 
-                  src={ownerAvatarUrl} 
-                  alt="Shop Owner" 
-                  className="w-full h-full object-cover" 
-                />
+              <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400/80 bg-white dark:bg-[#1A2A25] flex items-center justify-center shrink-0">
+                {ownerAvatarUrl ? (
+                  <img 
+                    src={ownerAvatarUrl} 
+                    alt="Shop Owner" 
+                    className="w-full h-full object-cover" 
+                  />
+                ) : (
+                  <span className="text-base">👑</span>
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-2">
