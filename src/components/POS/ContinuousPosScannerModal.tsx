@@ -51,6 +51,7 @@ import {
   requestNativeCameraPermission,
   scanBarcodeWithNativeMlkit,
 } from '../../services/capacitorService';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
 import type { Product, ProductBatch, SaleItem } from '../../types';
 import type { BusinessSettingsData } from '../../types/workspace';
 import { ProductImage } from '../Common/ProductImage';
@@ -149,8 +150,6 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
   // Per-store barcode lookup cache + in-flight request deduplication
   const lookupCacheRef = useRef<Map<string, BarcodeSearchResult>>(new Map());
   const inFlightLookupRef = useRef<Map<string, Promise<BarcodeSearchResult>>>(new Map());
-  const hardwareBufferRef = useRef('');
-  const hardwareLastKeyTimeRef = useRef(0);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -771,42 +770,16 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     }
   }, [lastScannedProductId, lastScannedAt]);
 
-  // Hardware USB / Bluetooth keyboard-wedge scanner listener (works even without camera)
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+  // Hardware USB / Bluetooth keyboard-wedge scanner listener (works with or without camera)
+  useHardwareBarcodeScanner({
+    enabled: isOpen,
+    capture: true,
+    onScan: (code) => {
       if (!scanSessionActiveRef.current || isTransitioningRef.current) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      // Do not steal keystrokes from manual inputs, search inputs, or quantity fields
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
-        return;
-      }
-
-      const now = Date.now();
-      if (e.key === 'Enter') {
-        const buffered = hardwareBufferRef.current.trim();
-        hardwareBufferRef.current = '';
-        if (buffered.length >= 4) {
-          e.preventDefault();
-          unlockAudioFeedback();
-          void processScannedBarcodeRef.current(buffered, { bypassReArm: true });
-        }
-        return;
-      }
-
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (now - hardwareLastKeyTimeRef.current > 120) {
-          hardwareBufferRef.current = '';
-        }
-        hardwareBufferRef.current += e.key;
-        hardwareLastKeyTimeRef.current = now;
-      }
-    };
-
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isOpen]);
+      unlockAudioFeedback();
+      void processScannedBarcodeRef.current(code, { bypassReArm: true });
+    },
+  });
 
   const toggleTorch = async () => {
     try {

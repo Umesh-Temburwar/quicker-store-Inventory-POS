@@ -81,6 +81,8 @@ const ManageWorkspacePage = lazyWithRetry(() => import('./components/Workspaces/
 const SupportPage = lazyWithRetry(() => import('./components/Support/SupportPage').then(m => ({ default: m.SupportPage })));
 const ActivationCheckout = lazyWithRetry(() => import('./components/Subscription/ActivationCheckout').then(m => ({ default: m.ActivationCheckout })));
 const BillingSubscriptionView = lazyWithRetry(() => import('./components/Subscription/BillingSubscriptionView').then(m => ({ default: m.BillingSubscriptionView })));
+const BarcodeStockInModal = lazyWithRetry(() => import('./components/Scanner/BarcodeStockInModal').then(m => ({ default: m.BarcodeStockInModal })));
+import { useHardwareBarcodeScanner } from './hooks/useHardwareBarcodeScanner';
 
 type WorkspaceScreen =
   | 'app'
@@ -109,6 +111,29 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
   const [isWorkerManagerOpen, setIsWorkerManagerOpen] = useState(false);
   const [isAppDownloadOpen, setIsAppDownloadOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [globalScannedBarcode, setGlobalScannedBarcode] = useState<string | null>(null);
+
+  // Global USB / Bluetooth scanner fallback when on Dashboard/Operations views outside POS & Inventory
+  useHardwareBarcodeScanner({
+    enabled:
+      ['dashboard', 'reorder', 'expiry', 'purchases', 'damages', 'sales', 'returns'].includes(activeView) &&
+      canAccessView('inventory', userAccess) &&
+      !globalScannedBarcode &&
+      !isAddProductOpen &&
+      !isReturnModalOpen &&
+      !isPhotoDatabaseOpen &&
+      !isCategoryPhotosOpen &&
+      !isBrandLogosOpen &&
+      !isWorkerManagerOpen &&
+      !isChangePasscodeOpen &&
+      !isAppDownloadOpen &&
+      !isShortcutsOpen &&
+      !isMobileSidebarOpen,
+    onScan: (code) => {
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) return;
+      setGlobalScannedBarcode(code);
+    },
+  });
 
   // In-App Remote Update Manager (Automatic update check on startup + manual check in Settings)
   const {
@@ -641,6 +666,18 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
             isOpen={isShortcutsOpen}
             onClose={() => setIsShortcutsOpen(false)}
             onOpenSupport={() => setActiveView('support')}
+          />
+        </Suspense>
+      )}
+
+      {/* Global USB / Bluetooth Scanner Quick Stock-In Modal (outside POS & Inventory) */}
+      {globalScannedBarcode && (
+        <Suspense fallback={null}>
+          <BarcodeStockInModal
+            isOpen={Boolean(globalScannedBarcode)}
+            initialBarcode={globalScannedBarcode}
+            onClose={() => setGlobalScannedBarcode(null)}
+            onSuccess={() => setGlobalScannedBarcode(null)}
           />
         </Suspense>
       )}

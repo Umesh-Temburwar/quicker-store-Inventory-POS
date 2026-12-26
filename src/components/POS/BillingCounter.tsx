@@ -65,6 +65,8 @@ import {
   searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
 import { requestMotionPermission, isMobileDevice } from '../../hooks/useShakeDetector';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
+import { isDirectBarcodeEntry } from '../../utils/hardwareBarcodeUtils';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import confetti from 'canvas-confetti';
 import { playSuccessChime, playBeepSound, playWarningBeep, unlockAudioFeedback } from '../../utils/audioUtils';
@@ -449,8 +451,6 @@ export const BillingCounter: React.FC = () => {
   const [showCustomerDetails, setShowCustomerDetails] = useState<boolean>(false);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const hardwarePosBufferRef = useRef('');
-  const hardwarePosLastKeyAtRef = useRef(0);
 
   // Restore scoped draft cart ONLY for the current user + store + branch (never leaks across users/businesses)
   useEffect(() => {
@@ -834,74 +834,72 @@ export const BillingCounter: React.FC = () => {
     [batches, cart, getProductDisplayName]
   );
 
-  // Hardware USB/Bluetooth keyboard-wedge scanner on Bill Review screen (when modal scanner is closed)
-  useEffect(() => {
-    if (showBarcodeScanner || showQuickRegisterModal || isSuccessModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+  const handleDirectBarcodeScan = useCallback(
+    async (rawCode: string, options?: { clearSearch?: boolean }) => {
+      const scanned = normalizeBarcodeInput(rawCode);
+      if (!scanned) return;
+      unlockAudioFeedback();
+      const candidates = getBarcodeCandidates(scanned);
+      const localMatch = products.find(
+        (p) => p.is_active && productBelongsToBarcode(p.barcode, candidates)
+      );
+      if (localMatch) {
+        const res = addToCart(localMatch, 1, { silent: true });
+        if (res.ok) {
+          playBeepSound();
+          if (options?.clearSearch) setSearchQuery('');
+        } else {
+          playWarningBeep();
+          setCheckoutError(`"${localMatch.name}" cannot be added (${res.reason?.replace(/_/g, ' ')}).`);
+        }
         return;
       }
-      const now = Date.now();
-      if (e.key === 'Enter') {
-        const scanned = normalizeBarcodeInput(hardwarePosBufferRef.current);
-        hardwarePosBufferRef.current = '';
-        if (scanned.length >= 4) {
-          e.preventDefault();
-          unlockAudioFeedback();
-          const candidates = getBarcodeCandidates(scanned);
-          const localMatch = products.find(
-            (p) => p.is_active && productBelongsToBarcode(p.barcode, candidates)
-          );
-          if (localMatch) {
-            const res = addToCart(localMatch, 1, { silent: true });
-            if (res.ok) playBeepSound();
-            else {
-              playWarningBeep();
-              setCheckoutError(`"${localMatch.name}" cannot be added (${res.reason?.replace(/_/g, ' ')}).`);
-            }
-            return;
+
+      try {
+        const onlineRes = await searchProductByBarcodeOnline(scanned);
+        if (
+          onlineRes.found &&
+          onlineRes.product &&
+          onlineRes.source !== 'catalogue' &&
+          onlineRes.product.stock_quantity > 0
+        ) {
+          const res = addToCart(onlineRes.product, 1, { silent: true });
+          if (res.ok) {
+            playBeepSound();
+            if (options?.clearSearch) setSearchQuery('');
+          } else {
+            playWarningBeep();
+            setCheckoutError(
+              `"${onlineRes.product.name}" cannot be added (${res.reason?.replace(/_/g, ' ')}).`
+            );
           }
-          void searchProductByBarcodeOnline(scanned).then((onlineRes) => {
-            if (onlineRes.found && onlineRes.product && onlineRes.source !== 'catalogue' && onlineRes.product.stock_quantity > 0) {
-              const res = addToCart(onlineRes.product, 1, { silent: true });
-              if (res.ok) playBeepSound();
-            } else {
-              playWarningBeep();
-              if (canQuickRegisterProduct && !onlineRes.found) {
-                setQuickRegisterBarcode(scanned);
-                setShowQuickRegisterModal(true);
-              } else {
-                setCheckoutError(
-                  onlineRes.source === 'catalogue'
-                    ? `"${onlineRes.product?.name}" has 0 local shop stock. Receive stock in Inventory first.`
-                    : `Scanned barcode ${scanned} not found or out of stock.`
-                );
-              }
-            }
-          });
+        } else {
+          playWarningBeep();
+          if (canQuickRegisterProduct && !onlineRes.found) {
+            setQuickRegisterBarcode(scanned);
+            setShowQuickRegisterModal(true);
+          } else {
+            setCheckoutError(
+              onlineRes.source === 'catalogue'
+                ? `"${onlineRes.product?.name}" has 0 local shop stock. Receive stock in Inventory first.`
+                : `Scanned barcode ${scanned} not found or out of stock.`
+            );
+          }
         }
-        return;
+      } catch {
+        playWarningBeep();
       }
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (now - hardwarePosLastKeyAtRef.current > 100) {
-          hardwarePosBufferRef.current = '';
-        }
-        hardwarePosBufferRef.current += e.key;
-        hardwarePosLastKeyAtRef.current = now;
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    showBarcodeScanner,
-    showQuickRegisterModal,
-    isSuccessModalOpen,
-    products,
-    addToCart,
-    canQuickRegisterProduct,
-  ]);
+    },
+    [products, addToCart, canQuickRegisterProduct]
+  );
+
+  // Unified USB/Bluetooth HID scanner across POS Products & Bill Review (Desktop + Mobile OTG/BT)
+  useHardwareBarcodeScanner({
+    enabled: !showBarcodeScanner && !showQuickRegisterModal && !isSuccessModalOpen,
+    onScan: (code) => {
+      void handleDirectBarcodeScan(code);
+    },
+  });
 
   const handleQuickCalc = useCallback((product: Product) => {
     setQuickCalcProduct(product);
@@ -1373,17 +1371,17 @@ export const BillingCounter: React.FC = () => {
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    const q = searchQuery.trim();
+                    const q = (e.currentTarget.value || searchQuery).trim();
+                    if (isDirectBarcodeEntry(q)) {
+                      e.preventDefault();
+                      void handleDirectBarcodeScan(q, { clearSearch: true });
+                      return;
+                    }
                     if (filteredProducts.length === 1) {
                       e.preventDefault();
                       playBeepSound();
                       addToCart(filteredProducts[0], 1);
                       setSearchQuery('');
-                    } else if (filteredProducts.length === 0 && /^\d{5,}$/.test(q)) {
-                      e.preventDefault();
-                      playBeepSound();
-                      setQuickRegisterBarcode(q);
-                      setShowQuickRegisterModal(true);
                     }
                   }
                 }}
@@ -1503,15 +1501,16 @@ export const BillingCounter: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    const q = searchQuery.trim();
+                    const q = (e.currentTarget.value || searchQuery).trim();
+                    if (isDirectBarcodeEntry(q)) {
+                      e.preventDefault();
+                      void handleDirectBarcodeScan(q, { clearSearch: true });
+                      return;
+                    }
                     if (filteredProducts.length === 1) {
                       playBeepSound();
                       addToCart(filteredProducts[0], 1);
                       setSearchQuery('');
-                    } else if (filteredProducts.length === 0 && /^\d{5,}$/.test(q)) {
-                      playBeepSound();
-                      setQuickRegisterBarcode(q);
-                      setShowQuickRegisterModal(true);
                     }
                   }
                 }}

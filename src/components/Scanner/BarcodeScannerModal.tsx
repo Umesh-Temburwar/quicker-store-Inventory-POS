@@ -27,6 +27,7 @@ import {
   requestNativeCameraPermission,
   scanBarcodeWithNativeMlkit,
 } from '../../services/capacitorService';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
 import { CameraFocusOverlayControls } from './CameraFocusOverlayControls';
 import {
   acquireBarcodeCameraStream,
@@ -479,6 +480,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       stopCamera();
     };
   }, [isOpen, facingMode, selectedRearDeviceId]);
+
+  useHardwareBarcodeScanner({
+    enabled: isOpen && !isLookingUp,
+    capture: true,
+    onScan: (code) => {
+      unlockAudioFeedback();
+      void handleBarcodeDetected(code);
+    },
+  });
 
   const handleBarcodeDetected = async (code: string) => {
     playBeepSound();

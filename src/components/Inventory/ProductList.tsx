@@ -60,6 +60,8 @@ import {
   productBelongsToBarcode,
   searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
+import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner';
+import { isDirectBarcodeEntry } from '../../utils/hardwareBarcodeUtils';
 import { useAuth } from '../../context/AuthContext';
 import { getEffectiveUserAccess } from '../../lib/permissions';
 import { useUserCategories } from '../../utils/userCategories';
@@ -187,6 +189,46 @@ export const ProductList: React.FC<ProductListProps> = ({
   useEffect(() => {
     setIsBarcodeScannerOpen(showBarcodeScanner || showBarcodeStockIn);
   }, [showBarcodeScanner, showBarcodeStockIn, setIsBarcodeScannerOpen]);
+
+  // USB / Bluetooth HID barcode scanner handler on Inventory page (for Instock, Lookup, Edit)
+  const handleHardwareInventoryScan = useCallback(
+    (rawCode: string) => {
+      const clean = normalizeBarcodeInput(rawCode);
+      if (!clean) return;
+      unlockAudioFeedback();
+      playBeepSound();
+
+      const candidates = getBarcodeCandidates(clean);
+      const localMatch = products.find(
+        (p) => productBelongsToBarcode(p.barcode, candidates) || p.id === clean
+      );
+      if (localMatch) {
+        setSearchQuery(clean);
+        setDetailSheetState({ product: localMatch, initialMode: 'in' });
+        return;
+      }
+
+      setPendingNewBarcode(clean);
+      setForceRegisterNewBarcode(false);
+      setShowBarcodeStockIn(true);
+    },
+    [products]
+  );
+
+  useHardwareBarcodeScanner({
+    enabled:
+      !showBarcodeScanner &&
+      !showBarcodeStockIn &&
+      !detailSheetState &&
+      !selectedProductForBatches &&
+      !selectedProductForStockIn &&
+      !showMoreSheet &&
+      !showBrandSheet &&
+      !showImageManager &&
+      !showBannersManager &&
+      !previewImageProduct,
+    onScan: handleHardwareInventoryScan,
+  });
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -1185,9 +1227,15 @@ export const ProductList: React.FC<ProductListProps> = ({
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  const q = searchQuery.trim();
-                  if (/^\d{5,}$/.test(q) || filteredProducts.length === 1) {
+                  const q = (e.currentTarget.value || searchQuery).trim();
+                  if (isDirectBarcodeEntry(q)) {
+                    e.preventDefault();
+                    handleHardwareInventoryScan(q);
+                    return;
+                  }
+                  if (filteredProducts.length === 1) {
                     playBeepSound();
+                    setDetailSheetState({ product: filteredProducts[0], initialMode: 'in' });
                   }
                 }
               }}
