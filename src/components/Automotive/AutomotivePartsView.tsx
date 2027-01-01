@@ -89,7 +89,7 @@ const statusBadge = (status: AutomotiveDataSourceInfo['status']) => {
 export const AutomotivePartsView: React.FC = () => {
   const { refreshData } = useStore();
   const { activeWorkspace } = useWorkspace();
-  const storeId = activeWorkspace?.id || undefined;
+  const storeId = activeWorkspace?.store_id || undefined;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('lookup');
 

@@ -26,7 +26,7 @@ export const lookupAutomotive = async (
       store_id?: string;
     };
 
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, body.store_id, req.user?.accessToken);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, body.store_id, req.user?.accessToken, req.user?.authUserId);
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: body.barcode,
       oemNumber: body.oem_number,
@@ -55,7 +55,7 @@ export const lookupAutomotiveByBarcode = async (
     if (!code) throw new AppError('Barcode parameter required', 400, 'INVALID_BARCODE');
 
     const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken, req.user?.authUserId);
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: code,
       category: typeof req.query.category === 'string' ? (req.query.category as AutomotiveCategory) : undefined,
@@ -77,7 +77,7 @@ export const searchAutomotive = async (
 ): Promise<void> => {
   try {
     const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken, req.user?.authUserId);
 
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: typeof req.query.barcode === 'string' ? req.query.barcode : undefined,

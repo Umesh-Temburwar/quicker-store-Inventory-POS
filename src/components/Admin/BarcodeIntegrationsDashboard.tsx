@@ -26,6 +26,7 @@ import {
   searchGlobalCatalogue,
   submitProductForGlobalVerification,
   toggleBarcodeProviderEnabled,
+  type MatchedSourceSummary,
 } from '../../lib/barcodeService';
 import { lookupAutomotivePart, type CompatibleVehicleEntry } from '../../lib/automotiveService';
 import { QuickProductRegisterModal } from '../Scanner/QuickProductRegisterModal';
@@ -159,6 +160,7 @@ export const BarcodeIntegrationsDashboard: React.FC = () => {
     oemNumber?: string;
     partNumber?: string;
     compatibleVehicles?: CompatibleVehicleEntry[];
+    matchedSources?: MatchedSourceSummary[];
     error?: string;
   } | null>(null);
   const [registerBarcode, setRegisterBarcode] = useState<string | null>(null);
@@ -240,6 +242,7 @@ export const BarcodeIntegrationsDashboard: React.FC = () => {
           industry: testIndustry,
           storeId,
           preferExternal: preferExternalOnly,
+          includeExternal: true,
         }),
         testIndustry === 'auto_parts'
           ? lookupAutomotivePart({ barcode: clean, store_id: storeId }).catch(() => null)
@@ -263,6 +266,7 @@ export const BarcodeIntegrationsDashboard: React.FC = () => {
           oemNumber: autoProd?.oem_number || '',
           partNumber: autoProd?.part_number || '',
           compatibleVehicles: autoProd?.compatible_vehicles || [],
+          matchedSources: res.matchedSources || [],
         });
       } else if (autoProd) {
         setTestResult({
@@ -536,6 +540,23 @@ export const BarcodeIntegrationsDashboard: React.FC = () => {
                       <div className="text-[10px] text-slate-500 dark:text-[#8FA69C]">
                         License: {testResult.license}
                         {typeof testResult.confidence === 'number' ? ` · Confidence: ${testResult.confidence}%` : ''}
+                      </div>
+                    )}
+                    {testResult.matchedSources && testResult.matchedSources.length > 0 && (
+                      <div className="pt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-[#8FA69C]">
+                          All Matched Databases ({testResult.matchedSources.length}):
+                        </span>
+                        {testResult.matchedSources.map((ms, mIdx) => (
+                          <span
+                            key={`${ms.sourceCode}-${mIdx}`}
+                            className="px-2 py-0.5 rounded-md bg-white dark:bg-[#131F1B] border border-slate-200 dark:border-[#24352F] text-[10px] font-semibold text-slate-700 dark:text-[#C5D5CD]"
+                          >
+                            {formatBarcodeSourceLabel(ms.sourceCode)}
+                            {ms.productName ? `: ${ms.productName}` : ''}
+                            {ms.verified ? ' ✓' : ' (Ext)'}
+                          </span>
+                        ))}
                       </div>
                     )}
                   </div>

@@ -196,35 +196,56 @@ export class BarcodeLookupService {
   /**
    * Resolves the caller's authorized store ID safely when omitted from API calls.
    */
-  async resolveStoreIdForUser(userId?: string, requestedStoreId?: string, accessToken?: string): Promise<string | undefined> {
+  async resolveStoreIdForUser(
+    userId?: string,
+    requestedStoreId?: string,
+    accessToken?: string,
+    authUserId?: string
+  ): Promise<string | undefined> {
     const db = getEffectiveDbClient(accessToken);
-    if (!isSupabaseConfigured() || !db || !userId) {
+    const effectiveAuthId = authUserId || userId;
+    if (!isSupabaseConfigured() || !db || !effectiveAuthId) {
       return requestedStoreId;
     }
 
     if (requestedStoreId) {
+      const idFilter =
+        userId && authUserId && userId !== authUserId
+          ? `auth_user_id.eq.${authUserId},auth_user_id.eq.${userId}`
+          : `auth_user_id.eq.${effectiveAuthId}`;
+
       const { data: bizMember } = await db
         .from('business_memberships')
         .select('store_id')
-        .eq('auth_user_id', userId)
+        .or(idFilter)
         .eq('store_id', requestedStoreId)
         .eq('status', 'active')
         .maybeSingle();
       if (bizMember?.store_id) return bizMember.store_id;
 
+      const memberFilter =
+        userId && authUserId && userId !== authUserId
+          ? `user_id.eq.${userId},user_id.eq.${authUserId}`
+          : `user_id.eq.${effectiveAuthId}`;
+
       const { data: member } = await db
         .from('store_memberships')
         .select('store_id')
-        .eq('user_id', userId)
+        .or(memberFilter)
         .eq('store_id', requestedStoreId)
         .eq('is_active', true)
         .maybeSingle();
       if (member?.store_id) return member.store_id;
 
+      const profFilter =
+        userId && authUserId && userId !== authUserId
+          ? `id.eq.${userId},auth_user_id.eq.${authUserId}`
+          : `id.eq.${effectiveAuthId},auth_user_id.eq.${effectiveAuthId}`;
+
       const { data: prof } = await db
         .from('profiles')
         .select('store_id, role')
-        .or(`id.eq.${userId},auth_user_id.eq.${userId}`)
+        .or(profFilter)
         .limit(1)
         .maybeSingle();
       if (prof?.role === 'super_admin') return requestedStoreId;
@@ -234,10 +255,15 @@ export class BarcodeLookupService {
       throw new AppError('Unauthorized workspace scope requested', 403, 'FORBIDDEN_STORE');
     }
 
+    const profFilter =
+      userId && authUserId && userId !== authUserId
+        ? `id.eq.${userId},auth_user_id.eq.${authUserId}`
+        : `id.eq.${effectiveAuthId},auth_user_id.eq.${effectiveAuthId}`;
+
     const { data: prof } = await db
       .from('profiles')
       .select('store_id')
-      .or(`id.eq.${userId},auth_user_id.eq.${userId}`)
+      .or(profFilter)
       .limit(1)
       .maybeSingle();
     if (prof?.store_id) return prof.store_id;
@@ -245,7 +271,7 @@ export class BarcodeLookupService {
     const { data: bizMember } = await db
       .from('business_memberships')
       .select('store_id')
-      .eq('auth_user_id', userId)
+      .eq('auth_user_id', effectiveAuthId)
       .eq('status', 'active')
       .limit(1)
       .maybeSingle();
@@ -915,6 +941,7 @@ export class BarcodeLookupService {
     countryHint?: string;
     formatHint?: BarcodeSymbology;
     preferExternal?: boolean;
+    includeExternal?: boolean;
     bypassCache?: boolean;
   }): Promise<BarcodeLookupResponse> {
     const started = Date.now();
@@ -961,17 +988,20 @@ export class BarcodeLookupService {
       });
     }
 
-    // Step 5: Organization inventory first (unless explicitly testing external providers)
+    // Step 5 & 6: Organization inventory & Global catalogue
+    let internalHit: {
+      product: StandardProductResponse;
+      matchedScope: 'organization_inventory' | 'global_catalog';
+      sourceRecords: SourceRecordEntry[];
+      localProduct: BarcodeLookupResponse['localProduct'];
+    } | null = null;
+
     if (!input.preferExternal) {
       const orgHit = await this.lookupOrganizationInventory(parsed.lookupCandidates, input.storeId, input.accessToken);
       if (orgHit) {
-        return finish({
-          found: true,
+        internalHit = {
           product: orgHit.product,
           matchedScope: 'organization_inventory',
-          cacheHit: false,
-          parsed,
-          gs1Data: parsed.gs1Data,
           sourceRecords: [
             {
               sourceCode: 'internal_catalog',
@@ -985,29 +1015,33 @@ export class BarcodeLookupService {
               product: orgHit.product,
             },
           ],
-          conflictingRecords: [],
-          providersQueried: [],
-          providersSkipped: [],
           localProduct: orgHit.localProduct,
-          manualRegistrationRequired: false,
-        });
+        };
+      } else {
+        const globalHit = await this.lookupGlobalCatalogue(parsed.lookupCandidates, parsed.canonicalGtin14, input.accessToken);
+        if (globalHit) {
+          internalHit = {
+            product: globalHit.product,
+            matchedScope: 'global_catalog',
+            sourceRecords: globalHit.sourceRecords,
+            localProduct: null,
+          };
+        }
       }
 
-      // Step 6: Global shared catalogue second
-      const globalHit = await this.lookupGlobalCatalogue(parsed.lookupCandidates, parsed.canonicalGtin14, input.accessToken);
-      if (globalHit) {
+      if (internalHit && !input.includeExternal) {
         return finish({
           found: true,
-          product: globalHit.product,
-          matchedScope: 'global_catalog',
+          product: internalHit.product,
+          matchedScope: internalHit.matchedScope,
           cacheHit: false,
           parsed,
           gs1Data: parsed.gs1Data,
-          sourceRecords: globalHit.sourceRecords,
+          sourceRecords: internalHit.sourceRecords,
           conflictingRecords: [],
           providersQueried: [],
           providersSkipped: [],
-          localProduct: null,
+          localProduct: internalHit.localProduct,
           manualRegistrationRequired: false,
         });
       }
@@ -1021,20 +1055,28 @@ export class BarcodeLookupService {
         sourceRecords: SourceRecordEntry[];
         conflictingRecords: SourceRecordEntry[];
       }>(cacheKey, input.accessToken);
-      if (cached) {
+      if (cached && (cached.product || !internalHit)) {
+        const mergedSources = internalHit
+          ? [
+              ...internalHit.sourceRecords,
+              ...(cached.sourceRecords || []).filter(
+                (r) => !internalHit!.sourceRecords.some((i) => i.sourceCode === r.sourceCode)
+              ),
+            ]
+          : cached.sourceRecords || [];
         return finish({
-          found: Boolean(cached.product),
-          product: cached.product,
-          matchedScope: cached.product ? 'cache' : 'not_found',
-          cacheHit: true,
+          found: Boolean(internalHit || cached.product),
+          product: internalHit ? internalHit.product : cached.product,
+          matchedScope: internalHit ? internalHit.matchedScope : cached.product ? 'cache' : 'not_found',
+          cacheHit: Boolean(cached.product) && !internalHit,
           parsed,
           gs1Data: parsed.gs1Data,
-          sourceRecords: cached.sourceRecords || [],
+          sourceRecords: mergedSources,
           conflictingRecords: cached.conflictingRecords || [],
           providersQueried: [],
           providersSkipped: [{ providerId: 'cache', reason: 'Served from response cache' }],
-          localProduct: null,
-          manualRegistrationRequired: !cached.product,
+          localProduct: internalHit ? internalHit.localProduct : null,
+          manualRegistrationRequired: !internalHit && !cached.product,
         });
       }
     }
@@ -1052,6 +1094,22 @@ export class BarcodeLookupService {
     }
 
     if (activeAdapters.length === 0) {
+      if (internalHit) {
+        return finish({
+          found: true,
+          product: internalHit.product,
+          matchedScope: internalHit.matchedScope,
+          cacheHit: false,
+          parsed,
+          gs1Data: parsed.gs1Data,
+          sourceRecords: internalHit.sourceRecords,
+          conflictingRecords: [],
+          providersQueried: [],
+          providersSkipped: skipped,
+          localProduct: internalHit.localProduct,
+          manualRegistrationRequired: false,
+        });
+      }
       return finish({
         found: false,
         product: null,
@@ -1099,7 +1157,7 @@ export class BarcodeLookupService {
 
     const { merged, queried } = externalOutcome;
 
-    if (merged.primary) {
+      if (merged.primary) {
       await sharedBarcodeCache.set(
         cacheKey,
         {
@@ -1125,18 +1183,44 @@ export class BarcodeLookupService {
         detectedIndustry
       );
 
+      const combinedSources = internalHit
+        ? [
+            ...internalHit.sourceRecords,
+            ...merged.sourceRecords.filter(
+              (r) => !internalHit!.sourceRecords.some((i) => i.sourceCode === r.sourceCode)
+            ),
+          ]
+        : merged.sourceRecords;
+
       return finish({
         found: true,
-        product: merged.primary,
-        matchedScope: 'external_api',
+        product: internalHit ? internalHit.product : merged.primary,
+        matchedScope: internalHit ? internalHit.matchedScope : 'external_api',
         cacheHit: false,
         parsed,
         gs1Data: parsed.gs1Data,
-        sourceRecords: merged.sourceRecords,
+        sourceRecords: combinedSources,
         conflictingRecords: merged.conflictingRecords,
         providersQueried: queried,
         providersSkipped: skipped,
-        localProduct: null,
+        localProduct: internalHit ? internalHit.localProduct : null,
+        manualRegistrationRequired: false,
+      });
+    }
+
+    if (internalHit) {
+      return finish({
+        found: true,
+        product: internalHit.product,
+        matchedScope: internalHit.matchedScope,
+        cacheHit: false,
+        parsed,
+        gs1Data: parsed.gs1Data,
+        sourceRecords: internalHit.sourceRecords,
+        conflictingRecords: [],
+        providersQueried: queried,
+        providersSkipped: skipped,
+        localProduct: internalHit.localProduct,
         manualRegistrationRequired: false,
       });
     }

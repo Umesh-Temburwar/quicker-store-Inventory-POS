@@ -17,6 +17,7 @@ import { Product, ProductCategory, ProductUnit } from '../../types';
 import { playBeepSound, playSuccessChime, unlockAudioFeedback } from '../../utils/audioUtils';
 import { supabase } from '../../lib/supabase';
 import {
+  formatBarcodeSourceLabel,
   getBarcodeCandidates,
   normalizeBarcodeInput,
   productBelongsToBarcode,
@@ -1494,7 +1495,14 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                 <div className="min-w-0 flex-1">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/80 dark:bg-[#131F1B]/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24352F]">
                     {matchedSource === 'catalogue'
-                      ? 'Shared Catalogue — Not in Shop Yet'
+                      ? `${
+                          selectedProduct.id?.startsWith('ext-') || selectedProduct.source
+                            ? formatBarcodeSourceLabel(
+                                selectedProduct.source,
+                                selectedProduct.id?.startsWith('ext-') ? 'external_api' : 'global_catalog'
+                              )
+                            : 'Shared Catalogue'
+                        } — Not in Shop Yet`
                       : selectedProduct.stock_quantity <= 0
                       ? 'Out of Stock — Ready to Stock In'
                       : 'In Shop — Add More Stock'}

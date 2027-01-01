@@ -28,6 +28,17 @@ export interface Gs1ExtractedMetadata {
   netWeightKg?: number;
 }
 
+export interface MatchedSourceSummary {
+  sourceCode: string;
+  displayName: string;
+  productName: string;
+  brand?: string;
+  imageUrl?: string;
+  sourceLicense: string;
+  verified: boolean;
+  confidenceScore: number;
+}
+
 export interface BarcodeSearchResult {
   found: boolean;
   product: Product | null;
@@ -40,6 +51,8 @@ export interface BarcodeSearchResult {
   verified?: boolean;
   matchedScope?: string;
   manufacturer?: string;
+  matchedSources?: MatchedSourceSummary[];
+  providersQueried?: string[];
   attributes?: Record<string, string | number | boolean | string[]>;
   gs1Data?: Gs1ExtractedMetadata | null;
   backendError?: string;
@@ -514,7 +527,13 @@ async function getBackendAuthHeaders(): Promise<Record<string, string> | null> {
 
 export async function lookupBarcodeViaUniversalEngine(
   barcode: string,
-  options?: { industry?: string; category?: string; storeId?: string; preferExternal?: boolean }
+  options?: {
+    industry?: string;
+    category?: string;
+    storeId?: string;
+    preferExternal?: boolean;
+    includeExternal?: boolean;
+  }
 ): Promise<BarcodeSearchResult> {
   const clean = normalizeBarcodeInput(barcode);
   const headers = await getBackendAuthHeaders();
@@ -535,6 +554,7 @@ export async function lookupBarcodeViaUniversalEngine(
         ...(options?.industry ? { industry: options.industry } : {}),
         ...(options?.category ? { category: options.category } : {}),
         ...(options?.preferExternal ? { prefer_external: true } : {}),
+        ...(options?.includeExternal ? { include_external: true } : {}),
       }),
     });
     if (!res.ok) {
@@ -558,6 +578,19 @@ export async function lookupBarcodeViaUniversalEngine(
         gs1Data?: Gs1ExtractedMetadata | null;
         parsed?: { cleanCode?: string };
         localProduct?: { id?: string; selling_price?: number; stock_quantity?: number; unit?: string } | null;
+        providersQueried?: string[];
+        sourceRecords?: Array<{
+          sourceCode?: string;
+          displayName?: string;
+          sourceLicense?: string;
+          confidenceScore?: number;
+          product?: {
+            product_name?: string;
+            brand?: string;
+            image_url?: string;
+            verified?: boolean;
+          };
+        }>;
         product?: {
           barcode?: string;
           product_name?: string;
@@ -628,6 +661,19 @@ export async function lookupBarcodeViaUniversalEngine(
         Boolean(p.verified),
       matchedScope: payload.matchedScope,
       manufacturer: p.manufacturer || undefined,
+      matchedSources: Array.isArray(payload.sourceRecords)
+        ? payload.sourceRecords.map((sr) => ({
+            sourceCode: String(sr.sourceCode || ''),
+            displayName: String(sr.displayName || sr.sourceCode || ''),
+            productName: String(sr.product?.product_name || ''),
+            brand: sr.product?.brand || undefined,
+            imageUrl: sr.product?.image_url || undefined,
+            sourceLicense: String(sr.sourceLicense || ''),
+            verified: Boolean(sr.product?.verified),
+            confidenceScore: Number(sr.confidenceScore || 0),
+          }))
+        : undefined,
+      providersQueried: payload.providersQueried,
       attributes: p.attributes,
       gs1Data: payload.gs1Data || null,
     };
