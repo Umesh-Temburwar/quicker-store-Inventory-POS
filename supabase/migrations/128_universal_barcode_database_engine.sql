@@ -364,12 +364,13 @@ CREATE OR REPLACE VIEW public.v_organizations AS
 SELECT
     s.id,
     s.name,
-    s.business_type,
+    COALESCE(bs.primary_business_type, 'mixed_retail') AS business_type,
     s.country_code,
     s.state_code,
     s.is_active,
     s.created_at
-FROM public.stores s;
+FROM public.stores s
+LEFT JOIN public.business_settings bs ON bs.store_id = s.id;
 
 CREATE OR REPLACE VIEW public.v_inventory_balances AS
 SELECT
