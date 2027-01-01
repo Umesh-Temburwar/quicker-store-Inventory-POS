@@ -55,6 +55,7 @@ import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
 import {
   GlobalCatalogueProduct,
+  formatBarcodeSourceLabel,
   getBarcodeCandidates,
   normalizeBarcodeInput,
   productBelongsToBarcode,
@@ -823,6 +824,12 @@ export const ProductList: React.FC<ProductListProps> = ({
           `Available in ${stateLabel} State Catalogue`,
           `${stateLabel} राज्य कैटलॉग में उपलब्ध`,
           `${stateLabel} राज्य कॅटलॉगमध्ये उपलब्ध`
+        );
+      }
+      if (prod.id.startsWith('ext-') || prod.source) {
+        return formatBarcodeSourceLabel(
+          prod.source,
+          prod.id.startsWith('ext-') ? 'external_api' : 'global_catalog'
         );
       }
       // Legacy 'same_country' / 'global' are never produced by the Phase 110 RPCs.
@@ -1613,7 +1620,12 @@ export const ProductList: React.FC<ProductListProps> = ({
                                 : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
                             }`}
                           >
-                            {!isOwnProduct ? 'Database · Stock In' : `${prod.stock_quantity} ${prod.unit}`}
+                            {!isOwnProduct
+                              ? `${formatBarcodeSourceLabel(
+                                  prod.source,
+                                  prod.id.startsWith('ext-') ? 'external_api' : 'global_catalog'
+                                )} · Stock In`
+                              : `${prod.stock_quantity} ${prod.unit}`}
                           </span>
                           {isOwnProduct && (
                             <button
