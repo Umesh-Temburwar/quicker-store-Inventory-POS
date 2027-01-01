@@ -154,10 +154,14 @@ CREATE TABLE IF NOT EXISTS public.product_sources (
     attribution_required BOOLEAN NOT NULL DEFAULT FALSE,
     attribution_text TEXT,
     terms_url TEXT,
-    status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'evaluation_only', 'non_commercial_restricted', 'read_only_degraded', 'requires_enterprise_license', 'discontinued')),
+    status VARCHAR(48) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'evaluation_only', 'non_commercial_restricted', 'read_only_degraded', 'requires_enterprise_license', 'discontinued')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Ensure legacy or partially created tables also widen `status` before seed INSERTs
+ALTER TABLE public.product_sources
+    ALTER COLUMN status TYPE VARCHAR(48);
 
 INSERT INTO public.product_sources (
     source_code, display_name, base_url, license_class, source_license,
