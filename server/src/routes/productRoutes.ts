@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as productController from '../controllers/productController.js';
+import * as barcodeController from '../controllers/barcodeController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { requireRole } from '../middleware/rbacMiddleware.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
@@ -13,6 +14,20 @@ router.get(
   requireRole('admin', 'owner', 'manager', 'cashier'),
   validateQuery(productQuerySchema),
   productController.listProducts
+);
+
+router.get(
+  '/search',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager', 'cashier', 'inventory_staff'),
+  barcodeController.searchProductsCombined
+);
+
+router.get(
+  '/barcode/:code',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager', 'cashier', 'inventory_staff'),
+  barcodeController.lookupByCodeParam
 );
 
 router.get(

@@ -73,6 +73,7 @@ const CategoryPhotoManagerModal = lazyWithRetry(() => import('./components/Admin
 const BrandLogoManagerModal = lazyWithRetry(() => import('./components/Admin/BrandLogoManagerModal').then(m => ({ default: m.BrandLogoManagerModal })));
 const WorkerManagerModal = lazyWithRetry(() => import('./components/Admin/WorkerManagerModal').then(m => ({ default: m.WorkerManagerModal })));
 const ImageHealthView = lazyWithRetry(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
+const BarcodeIntegrationsDashboard = lazyWithRetry(() => import('./components/Admin/BarcodeIntegrationsDashboard').then(m => ({ default: m.BarcodeIntegrationsDashboard })));
 const SupplierPdfImportView = lazyWithRetry(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = lazyWithRetry(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
 const ManageBusinessPage = lazyWithRetry(() => import('./components/Workspaces/ManageBusinessPage').then(m => ({ default: m.ManageBusinessPage })));
@@ -547,6 +548,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
                   onOpenBrandLogos={() => setIsBrandLogosOpen(true)}
                   onOpenWorkerManager={() => setIsWorkerManagerOpen(true)}
                   onOpenImageHealth={() => setActiveView('image-health')}
+                  onOpenBarcodeIntegrations={() => setActiveView('barcode-integrations')}
                   onOpenAppDownload={() => setIsAppDownloadOpen(true)}
                   onCheckAppUpdate={() => checkNow(true)}
                   isCheckingAppUpdate={isCheckingAppUpdate}
@@ -554,6 +556,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
               )}
 
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
+              {activeView === 'barcode-integrations' && canAccessView('barcode-integrations', userAccess) && <BarcodeIntegrationsDashboard />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
               {activeView === 'manage-business' && canAccessView('manage-business', userAccess) && <ManageBusinessPage />}

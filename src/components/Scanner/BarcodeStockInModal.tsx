@@ -724,13 +724,18 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       return;
     }
 
-    // 2. Query online database (product_barcodes, products, fn_lookup_global_product, catalogue)
+    // 2. Query online database (product_barcodes, products, fn_lookup_global_product, catalogue, external universal engine)
     setIsLookingUp(true);
+    let extractedGs1: { batchNo?: string; expiryDate?: string; mfgDate?: string; gtin?: string } | null = null;
     try {
       const result = await searchProductByBarcodeOnline(clean);
+      if (result.gs1Data) {
+        extractedGs1 = result.gs1Data;
+        if (result.barcode) setBarcodeInput(result.barcode);
+      }
       if (result.found && result.product) {
         setMatchedSource(result.source);
-        proceedWithProduct(result.product);
+        proceedWithProduct(result.product, extractedGs1);
         return;
       }
     } catch (e) {
@@ -742,17 +747,25 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     setMatchedSource(null);
     // Not found -> Step 2: Register product
     stopCamera();
+    if (extractedGs1?.batchNo) setBatchNo(extractedGs1.batchNo);
+    if (extractedGs1?.expiryDate) setExpiryDate(extractedGs1.expiryDate);
+    if (extractedGs1?.mfgDate) setMfgDate(extractedGs1.mfgDate);
     setStep('register');
     setNewProdName('');
   };
 
-  const proceedWithProduct = (product: Product) => {
+  const proceedWithProduct = (
+    product: Product,
+    gs1Meta?: { batchNo?: string; expiryDate?: string; mfgDate?: string } | null
+  ) => {
     stopCamera();
     setSelectedProduct(product);
     setPurchasePrice(product.purchase_price > 0 ? product.purchase_price : '');
     setSellingPrice(product.selling_price > 0 ? product.selling_price : '');
     setQuantity((prev) => (prev === '' || Number(prev) <= 0 ? 10 : prev));
-    setBatchNo(generateBatchNumber());
+    setBatchNo(gs1Meta?.batchNo || generateBatchNumber());
+    if (gs1Meta?.expiryDate) setExpiryDate(gs1Meta.expiryDate);
+    if (gs1Meta?.mfgDate) setMfgDate(gs1Meta.mfgDate);
     setStep('details');
   };
 

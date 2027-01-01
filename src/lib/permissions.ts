@@ -89,8 +89,9 @@ export const canAccessView = (
       return true;
     case 'photo-db':
     case 'image-health':
+    case 'barcode-integrations':
     case 'billing':
-      // Owner-only catalog image administration & SaaS billing
+      // Owner-only catalog image administration, API integrations & SaaS billing
       return false;
     case 'dashboard':
     case 'analytics':

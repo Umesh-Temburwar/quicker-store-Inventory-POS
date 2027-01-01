@@ -9,6 +9,7 @@
  */
 
 import { supabase } from './supabase';
+import { getApiBaseUrl } from './apiBase';
 import { sanitizePostgrestSearch } from './sanitize';
 import {
   PRODUCT_BARCODE_SELECT_COLS,
@@ -17,12 +18,26 @@ import {
 import { Product, ProductCategory, ProductUnit } from '../types';
 import { validateBarcode, BarcodeValidationResult } from '../utils/barcodeChecksum';
 
+export interface Gs1ExtractedMetadata {
+  gtin?: string;
+  batchNo?: string;
+  expiryDate?: string;
+  mfgDate?: string;
+  serialNumber?: string;
+  count?: number;
+  netWeightKg?: number;
+}
+
 export interface BarcodeSearchResult {
   found: boolean;
   product: Product | null;
   barcode: string;
   source: 'product_barcodes' | 'products' | 'rpc' | 'local' | 'catalogue';
   validation?: BarcodeValidationResult;
+  externalSource?: string;
+  externalLicense?: string;
+  confidenceScore?: number;
+  gs1Data?: Gs1ExtractedMetadata | null;
 }
 
 /**
@@ -407,6 +422,26 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     }
   }
 
+  // 6. Universal Multi-Industry Barcode Database Engine (Backend Express API fallback)
+  try {
+    const engineRes = await lookupBarcodeViaUniversalEngine(clean);
+    if (engineRes.found && engineRes.product) {
+      return engineRes;
+    }
+    if (engineRes.gs1Data) {
+      return {
+        found: false,
+        product: null,
+        barcode: engineRes.barcode || clean,
+        source: 'local',
+        validation: validateBarcode(engineRes.barcode || clean),
+        gs1Data: engineRes.gs1Data,
+      };
+    }
+  } catch {
+    // Non-blocking when offline or backend unreachable
+  }
+
   return {
     found: false,
     product: null,
@@ -414,6 +449,173 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
     source: 'local',
     validation: validateBarcode(clean)
   };
+}
+
+async function getBackendAuthHeaders(): Promise<Record<string, string> | null> {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return null;
+    return {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function lookupBarcodeViaUniversalEngine(
+  barcode: string,
+  options?: { industry?: string; category?: string; storeId?: string; preferExternal?: boolean }
+): Promise<BarcodeSearchResult> {
+  const clean = normalizeBarcodeInput(barcode);
+  const headers = await getBackendAuthHeaders();
+  if (!headers || !clean) {
+    return { found: false, product: null, barcode: clean, source: 'local' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5500);
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/barcode/lookup`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers,
+      body: JSON.stringify({
+        barcode: barcode.trim(),
+        ...(options?.storeId ? { store_id: options.storeId } : {}),
+        ...(options?.industry ? { industry: options.industry } : {}),
+        ...(options?.category ? { category: options.category } : {}),
+        ...(options?.preferExternal ? { prefer_external: true } : {}),
+      }),
+    });
+    if (!res.ok) {
+      return { found: false, product: null, barcode: clean, source: 'local' };
+    }
+    const json = (await res.json()) as {
+      data?: {
+        found?: boolean;
+        matchedScope?: string;
+        gs1Data?: Gs1ExtractedMetadata | null;
+        parsed?: { cleanCode?: string };
+        localProduct?: { id?: string; selling_price?: number; stock_quantity?: number; unit?: string } | null;
+        product?: {
+          barcode?: string;
+          product_name?: string;
+          brand?: string;
+          category?: string;
+          description?: string;
+          image_url?: string;
+          manufacturer?: string;
+          country?: string;
+          quantity?: string;
+          unit?: string;
+          source?: string;
+          source_license?: string;
+          confidence_score?: number;
+        } | null;
+      };
+    };
+
+    const payload = json?.data;
+    const p = payload?.product;
+    const resolvedBarcode = payload?.parsed?.cleanCode || p?.barcode || clean;
+
+    if (!payload?.found || !p || !p.product_name) {
+      return {
+        found: false,
+        product: null,
+        barcode: resolvedBarcode,
+        source: 'local',
+        validation: validateBarcode(resolvedBarcode),
+        gs1Data: payload?.gs1Data || null,
+      };
+    }
+
+    const isOrgHit = payload.matchedScope === 'organization_inventory' && payload.localProduct?.id;
+    const mappedProduct: Product = {
+      id: isOrgHit ? String(payload.localProduct!.id) : `ext-${resolvedBarcode}`,
+      name: p.product_name,
+      brand: p.brand || undefined,
+      category: (p.category as ProductCategory) || 'General Retail',
+      unit: (p.unit as ProductUnit) || 'Piece',
+      pack_size: p.quantity || undefined,
+      purchase_price: 0,
+      selling_price: isOrgHit ? Number(payload.localProduct?.selling_price || 0) : 0,
+      stock_quantity: isOrgHit ? Number(payload.localProduct?.stock_quantity || 0) : 0,
+      min_stock_alert: 5,
+      barcode: p.barcode || resolvedBarcode,
+      image_url: p.image_url || undefined,
+      source: p.source || undefined,
+      image_attribution: p.source_license || undefined,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+
+    return {
+      found: true,
+      product: mappedProduct,
+      barcode: p.barcode || resolvedBarcode,
+      source: isOrgHit ? 'products' : 'catalogue',
+      validation: validateBarcode(p.barcode || resolvedBarcode),
+      externalSource: p.source,
+      externalLicense: p.source_license,
+      confidenceScore: p.confidence_score,
+      gs1Data: payload.gs1Data || null,
+    };
+  } catch {
+    return { found: false, product: null, barcode: clean, source: 'local' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchBarcodeIntegrationsDashboard(storeId?: string) {
+  const headers = await getBackendAuthHeaders();
+  if (!headers) throw new Error('Authentication required');
+  const qs = storeId ? `?store_id=${encodeURIComponent(storeId)}` : '';
+  const res = await fetch(`${getApiBaseUrl()}/integrations${qs}`, { headers });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error?.message || 'Failed to load integrations status');
+  return json.data;
+}
+
+export async function toggleBarcodeProviderEnabled(providerId: string, enabled: boolean) {
+  const headers = await getBackendAuthHeaders();
+  if (!headers) throw new Error('Authentication required');
+  const res = await fetch(`${getApiBaseUrl()}/integrations/providers/${encodeURIComponent(providerId)}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ enabled }),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error?.message || 'Failed to update provider');
+  return json.data;
+}
+
+export async function fetchBarcodeLookupHistory(storeId?: string, limit = 50) {
+  const headers = await getBackendAuthHeaders();
+  if (!headers) return [];
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (storeId) params.set('store_id', storeId);
+  const res = await fetch(`${getApiBaseUrl()}/barcode/history?${params.toString()}`, { headers });
+  if (!res.ok) return [];
+  const json = await res.json();
+  return json?.data?.items || [];
+}
+
+export async function fetchUnknownBarcodesQueue(storeId?: string, limit = 50) {
+  const headers = await getBackendAuthHeaders();
+  if (!headers) return [];
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (storeId) params.set('store_id', storeId);
+  const res = await fetch(`${getApiBaseUrl()}/barcode/unknown?${params.toString()}`, { headers });
+  if (!res.ok) return [];
+  const json = await res.json();
+  return json?.data?.items || [];
 }
 
 /**

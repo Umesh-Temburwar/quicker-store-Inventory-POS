@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Image as ImageIcon, Layers, Tag, HeartPulse } from 'lucide-react';
+import { Image as ImageIcon, Layers, Tag, HeartPulse, Globe } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
 import { SettingSection, SettingRow } from '../SettingsPrimitives';
 import { SettingsScopeBadge } from '../components/SettingsScopeBadge';
@@ -10,6 +10,7 @@ interface DataPhotosSectionProps {
   onOpenCategoryPhotos?: () => void;
   onOpenBrandLogos?: () => void;
   onOpenImageHealth?: () => void;
+  onOpenBarcodeIntegrations?: () => void;
 }
 
 export const DataPhotosSection: React.FC<DataPhotosSectionProps> = ({
@@ -17,6 +18,7 @@ export const DataPhotosSection: React.FC<DataPhotosSectionProps> = ({
   onOpenCategoryPhotos,
   onOpenBrandLogos,
   onOpenImageHealth,
+  onOpenBarcodeIntegrations,
 }) => {
   const { products } = useStore();
 
@@ -76,6 +78,17 @@ export const DataPhotosSection: React.FC<DataPhotosSectionProps> = ({
           subtitle="Fix missing, broken, or non-square product photos"
           onClick={onOpenImageHealth}
           badgeCount={imageIssueCount}
+          showChevron
+        />
+      )}
+
+      {onOpenBarcodeIntegrations && (
+        <SettingRow
+          icon={<Globe className="w-5 h-5" />}
+          tone="emerald"
+          title="Barcode Database & API Integrations"
+          subtitle="Open Food/Beauty/Products, Pharma, Books, Quotas & Unknown Barcodes"
+          onClick={onOpenBarcodeIntegrations}
           showChevron
         />
       )}
