@@ -401,4 +401,79 @@ REVOKE ALL ON FUNCTION public.fn_adopt_catalogue_product_into_store(UUID, TEXT, 
 GRANT EXECUTE ON FUNCTION public.fn_lookup_global_product(TEXT, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.fn_adopt_catalogue_product_into_store(UUID, TEXT, NUMERIC, NUMERIC, NUMERIC, TEXT, TEXT, TEXT) TO authenticated, service_role;
 
+-- 7. EXPLICIT TABLE PRIVILEGES FOR PHASE 128 & 129 TABLES
+--    Fixes "permission denied for table product_sources / api_provider_configs / automotive_*"
+DO $$
+DECLARE
+    v_tbl TEXT;
+    v_all_tables TEXT[] := ARRAY[
+        'public.product_brands',
+        'public.product_images',
+        'public.product_sources',
+        'public.product_source_records',
+        'public.api_provider_configs',
+        'public.api_rate_limits',
+        'public.api_response_cache',
+        'public.barcode_lookup_logs',
+        'public.barcode_unknown_queue',
+        'public.automotive_data_sources',
+        'public.automotive_manufacturers',
+        'public.automotive_brands',
+        'public.automotive_vehicle_models',
+        'public.automotive_vehicle_variants',
+        'public.automotive_parts',
+        'public.automotive_part_barcodes',
+        'public.automotive_oem_numbers',
+        'public.automotive_cross_references',
+        'public.automotive_vehicle_fitments',
+        'public.automotive_part_images'
+    ];
+    v_read_only_auth TEXT[] := ARRAY[
+        'public.product_brands',
+        'public.product_sources',
+        'public.product_source_records',
+        'public.api_provider_configs',
+        'public.automotive_data_sources',
+        'public.automotive_manufacturers',
+        'public.automotive_brands',
+        'public.automotive_vehicle_models',
+        'public.automotive_vehicle_variants'
+    ];
+    v_rls_rw_auth TEXT[] := ARRAY[
+        'public.product_images',
+        'public.barcode_lookup_logs',
+        'public.barcode_unknown_queue',
+        'public.automotive_parts',
+        'public.automotive_part_barcodes',
+        'public.automotive_oem_numbers',
+        'public.automotive_cross_references',
+        'public.automotive_vehicle_fitments',
+        'public.automotive_part_images'
+    ];
+BEGIN
+    FOREACH v_tbl IN ARRAY v_all_tables LOOP
+        IF to_regclass(v_tbl) IS NOT NULL THEN
+            EXECUTE format('GRANT ALL ON TABLE %s TO service_role;', v_tbl);
+            EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC, anon;', v_tbl);
+        END IF;
+    END LOOP;
+
+    FOREACH v_tbl IN ARRAY v_read_only_auth LOOP
+        IF to_regclass(v_tbl) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT ON TABLE %s TO authenticated;', v_tbl);
+        END IF;
+    END LOOP;
+
+    FOREACH v_tbl IN ARRAY v_rls_rw_auth LOOP
+        IF to_regclass(v_tbl) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE %s TO authenticated;', v_tbl);
+        END IF;
+    END LOOP;
+
+    GRANT SELECT, INSERT ON TABLE public.catalogue_products TO authenticated;
+    GRANT ALL ON TABLE public.catalogue_products TO service_role;
+    GRANT SELECT, INSERT ON TABLE public.catalogue_product_barcodes TO authenticated;
+    GRANT ALL ON TABLE public.catalogue_product_barcodes TO service_role;
+END $$;
+
 COMMIT;
