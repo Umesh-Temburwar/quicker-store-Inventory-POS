@@ -56,6 +56,7 @@ export type AppView =
   | 'support'
   | 'image-health'
   | 'barcode-integrations'
+  | 'automotive-parts'
   | 'supplier-pdf-import'
   | 'ecommerce-orders'
   | 'manage-business'
@@ -500,7 +501,7 @@ export const VALID_APP_VIEWS: AppView[] = [
   'dashboard', 'pos', 'sales', 'inventory', 'purchases', 
   'damages', 'udhar', 'expenses', 'analytics', 'billing', 'reorder', 
   'expiry', 'returns', 'settings', 'support', 'image-health', 'barcode-integrations',
-  'supplier-pdf-import', 'ecommerce-orders',
+  'automotive-parts', 'supplier-pdf-import', 'ecommerce-orders',
   'manage-business', 'manage-branches', 'manage-workspace'
 ];
 

@@ -23,6 +23,10 @@ import {
   searchProductByBarcodeOnline
 } from '../../lib/barcodeService';
 import {
+  lookupAutomotivePart,
+  type AutomotiveProductResponse,
+} from '../../lib/automotiveService';
+import {
   isNativePlatform,
   requestNativeCameraPermission,
   scanBarcodeWithNativeMlkit,
@@ -118,6 +122,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   const [scanTarget, setScanTarget] = useState<'barcode' | 'numbers'>('barcode');
   const [validationResult, setValidationResult] = useState<BarcodeValidationResult | null>(null);
   const [matchedSource, setMatchedSource] = useState<'product_barcodes' | 'products' | 'rpc' | 'local' | 'catalogue' | null>(null);
+  const [automotiveMatch, setAutomotiveMatch] = useState<AutomotiveProductResponse | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
 
   // Debounced auto-search when user types complete GTIN-8/12/13/14 digits (prevents cutting off EAN-13 at digit 12)
@@ -720,12 +725,21 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
 
     if (localMatch) {
       setMatchedSource('local');
+      setAutomotiveMatch(null);
+      void lookupAutomotivePart({ barcode: clean })
+        .then((autoRes) => {
+          if (autoRes.found && autoRes.product) {
+            setAutomotiveMatch(autoRes.product);
+          }
+        })
+        .catch(() => {});
       proceedWithProduct(localMatch);
       return;
     }
 
     // 2. Query online database (product_barcodes, products, fn_lookup_global_product, catalogue, external universal engine)
     setIsLookingUp(true);
+    setAutomotiveMatch(null);
     let extractedGs1: { batchNo?: string; expiryDate?: string; mfgDate?: string; gtin?: string } | null = null;
     try {
       const result = await searchProductByBarcodeOnline(clean);
@@ -735,7 +749,42 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
       }
       if (result.found && result.product) {
         setMatchedSource(result.source);
+        void lookupAutomotivePart({ barcode: clean })
+          .then((autoRes) => {
+            if (autoRes.found && autoRes.product) {
+              setAutomotiveMatch(autoRes.product);
+            }
+          })
+          .catch(() => {});
         proceedWithProduct(result.product, extractedGs1);
+        return;
+      }
+
+      // 3. Fallback: check specialized Automotive Spare Parts Barcode Engine (OEM / MPN / fitment)
+      const autoRes = await lookupAutomotivePart({ barcode: clean }).catch(() => null);
+      if (autoRes?.found && autoRes.product) {
+        setAutomotiveMatch(autoRes.product);
+        setMatchedSource('catalogue');
+        proceedWithProduct(
+          {
+            id: `auto-${Date.now()}`,
+            name: autoRes.product.product_name,
+            brand: autoRes.product.brand || autoRes.product.manufacturer || '',
+            category: autoRes.product.category || defaultCategory,
+            unit: 'Piece',
+            purchase_price: 0,
+            selling_price: 0,
+            stock_quantity: 0,
+            min_stock_threshold: 2,
+            barcode: autoRes.product.barcode || clean,
+            image_url: autoRes.product.image_url || undefined,
+            source: autoRes.product.source,
+            image_attribution: autoRes.product.source_license,
+            is_active: true,
+            created_at: new Date().toISOString(),
+          },
+          extractedGs1
+        );
         return;
       }
     } catch (e) {
@@ -1457,6 +1506,30 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
                     Barcode: <strong>{selectedProduct.barcode || barcodeInput}</strong> | Current Stock:{' '}
                     <strong>{selectedProduct.stock_quantity || 0} {selectedProduct.unit}</strong>
                   </p>
+                  {automotiveMatch && (
+                    <div className="mt-1.5 pt-1.5 border-t border-slate-200/70 dark:border-[#24352F] text-[11px] text-slate-700 dark:text-[#C5D5CD] space-y-0.5">
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        {automotiveMatch.manufacturer && (
+                          <span>Mfr: <strong>{automotiveMatch.manufacturer}</strong></span>
+                        )}
+                        {automotiveMatch.oem_number && (
+                          <span className="font-mono">OEM: <strong>{automotiveMatch.oem_number}</strong></span>
+                        )}
+                        {automotiveMatch.part_number && (
+                          <span className="font-mono">MPN: <strong>{automotiveMatch.part_number}</strong></span>
+                        )}
+                      </div>
+                      {automotiveMatch.compatible_vehicles.length > 0 && (
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                          Fits:{' '}
+                          {automotiveMatch.compatible_vehicles
+                            .slice(0, 3)
+                            .map((v) => `${v.make} ${v.model}`)
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

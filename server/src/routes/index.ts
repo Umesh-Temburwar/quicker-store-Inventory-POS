@@ -14,6 +14,7 @@ import subscriptionRoutes from './subscriptionRoutes.js';
 import workspaceRoutes from './workspaceRoutes.js';
 import barcodeRoutes from './barcodeRoutes.js';
 import integrationRoutes from './integrationRoutes.js';
+import automotiveRoutes from './automotiveRoutes.js';
 
 const router = Router();
 
@@ -21,6 +22,7 @@ router.use('/auth', authRoutes);
 router.use('/products', productRoutes);
 router.use('/barcode', barcodeRoutes);
 router.use('/integrations', integrationRoutes);
+router.use('/automotive', automotiveRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/brands', brandRoutes);
 router.use('/units', unitRoutes);

@@ -74,6 +74,7 @@ const BrandLogoManagerModal = lazyWithRetry(() => import('./components/Admin/Bra
 const WorkerManagerModal = lazyWithRetry(() => import('./components/Admin/WorkerManagerModal').then(m => ({ default: m.WorkerManagerModal })));
 const ImageHealthView = lazyWithRetry(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
 const BarcodeIntegrationsDashboard = lazyWithRetry(() => import('./components/Admin/BarcodeIntegrationsDashboard').then(m => ({ default: m.BarcodeIntegrationsDashboard })));
+const AutomotivePartsView = lazyWithRetry(() => import('./components/Automotive/AutomotivePartsView').then(m => ({ default: m.AutomotivePartsView })));
 const SupplierPdfImportView = lazyWithRetry(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = lazyWithRetry(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
 const ManageBusinessPage = lazyWithRetry(() => import('./components/Workspaces/ManageBusinessPage').then(m => ({ default: m.ManageBusinessPage })));
@@ -557,6 +558,7 @@ const MainContent: React.FC<{ isCatchAllNotFound?: boolean }> = ({ isCatchAllNot
 
               {activeView === 'image-health' && canAccessView('image-health', userAccess) && <ImageHealthView />}
               {activeView === 'barcode-integrations' && canAccessView('barcode-integrations', userAccess) && <BarcodeIntegrationsDashboard />}
+              {activeView === 'automotive-parts' && canAccessView('automotive-parts', userAccess) && <AutomotivePartsView />}
               {activeView === 'supplier-pdf-import' && canAccessView('supplier-pdf-import', userAccess) && <SupplierPdfImportView />}
               {activeView === 'ecommerce-orders' && canAccessView('ecommerce-orders', userAccess) && <EcommerceOrdersView />}
               {activeView === 'manage-business' && canAccessView('manage-business', userAccess) && <ManageBusinessPage />}
