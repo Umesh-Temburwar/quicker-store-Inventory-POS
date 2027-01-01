@@ -15,6 +15,8 @@ import { sharedRateLimiter } from '../services/barcode/rateLimiter.js';
 import { sharedCircuitBreaker } from '../services/barcode/circuitBreaker.js';
 import { clearProviderRuntimeOverrides } from '../services/barcode/adapters/baseAdapter.js';
 import { BarcodeLookupService } from '../services/barcode/barcodeLookupService.js';
+import { getEffectiveDbClient } from '../config/supabase.js';
+import { normalizeUserRole } from '../middleware/authMiddleware.js';
 
 const OWNER_TOKEN = 'dev-token-owner';
 const CASHIER_TOKEN = 'dev-token-cashier';
@@ -382,5 +384,12 @@ describe('Universal Barcode Database Engine — Parser, Matching, Adapters, Cach
       .set('Authorization', `Bearer ${CASHIER_TOKEN}`);
     expect(prodSearch.status).toBe(200);
     expect(Array.isArray(prodSearch.body.data.items)).toBe(true);
+  });
+
+  it('normalizes Supabase profile/membership roles and keeps test DB isolated safely', () => {
+    expect(normalizeUserRole('Owner')).toBe('owner');
+    expect(normalizeUserRole('Store Admin')).toBe('store_admin');
+    expect(normalizeUserRole('Inventory Staff')).toBe('inventory_staff');
+    expect(getEffectiveDbClient('fake-jwt-token')).toBeNull();
   });
 });

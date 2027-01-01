@@ -177,6 +177,7 @@ export interface BarcodeLookupContext {
   parsed: ParsedBarcodeInfo;
   storeId?: string;
   userId?: string;
+  accessToken?: string;
   industryHint?: BusinessIndustry;
   categoryHint?: string;
   countryHint?: string;

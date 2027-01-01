@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { supabaseAdmin, isSupabaseConfigured } from '../../config/supabase.js';
+import { getEffectiveDbClient, hasServiceRoleKey, isSupabaseConfigured, supabaseAdmin } from '../../config/supabase.js';
 import { AppError } from '../../utils/AppError.js';
 import { sanitizePostgrestSearch } from '../../utils/sanitize.js';
 import {
@@ -84,6 +84,7 @@ export interface ManualRegistrationInput {
   store_id?: string;
   user_id?: string;
   user_role?: string;
+  accessToken?: string;
 }
 
 const ADAPTER_INSTANCES: readonly BaseBarcodeProviderAdapter[] = [
@@ -106,6 +107,7 @@ export class BarcodeLookupService {
   private readonly adapters: readonly BaseBarcodeProviderAdapter[];
   private readonly recentLogs: LookupLogItem[] = [];
   private readonly unknownQueue = new Map<string, UnknownBarcodeEntry>();
+  private providerConfigsHydrated = false;
   private inMemoryTelemetry = {
     totalSearches: 0,
     successfulLookups: 0,
@@ -123,16 +125,51 @@ export class BarcodeLookupService {
     return this.adapters;
   }
 
+  private async syncProviderConfigsFromDb(accessToken?: string): Promise<void> {
+    if (this.providerConfigsHydrated || !isSupabaseConfigured()) return;
+    const db = getEffectiveDbClient(accessToken);
+    if (!db) return;
+    try {
+      const { data, error } = await db
+        .from('api_provider_configs')
+        .select('provider_id, enabled, priority, timeout_ms');
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (row?.provider_id) {
+            setProviderRuntimeOverride(String(row.provider_id), {
+              enabledOverride: typeof row.enabled === 'boolean' ? row.enabled : undefined,
+              priorityOverride: typeof row.priority === 'number' ? row.priority : undefined,
+              timeoutMs: typeof row.timeout_ms === 'number' && row.timeout_ms > 0 ? row.timeout_ms : undefined,
+            });
+          }
+        }
+        this.providerConfigsHydrated = true;
+      }
+    } catch {
+      // Non-blocking fallback to in-memory registry defaults
+    }
+  }
+
   /**
    * Resolves the caller's authorized store ID safely when omitted from API calls.
    */
-  async resolveStoreIdForUser(userId?: string, requestedStoreId?: string): Promise<string | undefined> {
-    if (!isSupabaseConfigured() || !supabaseAdmin || !userId) {
+  async resolveStoreIdForUser(userId?: string, requestedStoreId?: string, accessToken?: string): Promise<string | undefined> {
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db || !userId) {
       return requestedStoreId;
     }
 
     if (requestedStoreId) {
-      const { data: member } = await supabaseAdmin
+      const { data: bizMember } = await db
+        .from('business_memberships')
+        .select('store_id')
+        .eq('auth_user_id', userId)
+        .eq('store_id', requestedStoreId)
+        .eq('status', 'active')
+        .maybeSingle();
+      if (bizMember?.store_id) return bizMember.store_id;
+
+      const { data: member } = await db
         .from('store_memberships')
         .select('store_id')
         .eq('user_id', userId)
@@ -141,26 +178,35 @@ export class BarcodeLookupService {
         .maybeSingle();
       if (member?.store_id) return member.store_id;
 
-      const { data: prof } = await supabaseAdmin
+      const { data: prof } = await db
         .from('profiles')
-        .select('store_id, active_store_id, role')
+        .select('store_id, role')
         .or(`id.eq.${userId},auth_user_id.eq.${userId}`)
         .limit(1)
         .maybeSingle();
       if (prof?.role === 'super_admin') return requestedStoreId;
-      if (prof?.active_store_id === requestedStoreId || prof?.store_id === requestedStoreId) {
+      if (prof?.store_id === requestedStoreId) {
         return requestedStoreId;
       }
       throw new AppError('Unauthorized workspace scope requested', 403, 'FORBIDDEN_STORE');
     }
 
-    const { data: prof } = await supabaseAdmin
+    const { data: prof } = await db
       .from('profiles')
-      .select('active_store_id, store_id')
+      .select('store_id')
       .or(`id.eq.${userId},auth_user_id.eq.${userId}`)
       .limit(1)
       .maybeSingle();
-    return prof?.active_store_id || prof?.store_id || undefined;
+    if (prof?.store_id) return prof.store_id;
+
+    const { data: bizMember } = await db
+      .from('business_memberships')
+      .select('store_id')
+      .eq('auth_user_id', userId)
+      .eq('status', 'active')
+      .limit(1)
+      .maybeSingle();
+    return bizMember?.store_id || undefined;
   }
 
   /**
@@ -168,11 +214,13 @@ export class BarcodeLookupService {
    */
   private async lookupOrganizationInventory(
     candidates: string[],
-    storeId?: string
+    storeId?: string,
+    accessToken?: string
   ): Promise<{ product: StandardProductResponse; localProduct: BarcodeLookupResponse['localProduct'] } | null> {
     if (candidates.length === 0) return null;
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) {
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db) {
       const match = initialProducts.find(
         (p) => p.is_active && p.barcode && candidates.includes(p.barcode.trim().toUpperCase())
       );
@@ -220,7 +268,7 @@ export class BarcodeLookupService {
 
     // 1. Store's product_barcodes -> products (strictly filtered by store_id!)
     try {
-      const { data: bcRows } = await supabaseAdmin
+      const { data: bcRows } = await db
         .from('product_barcodes')
         .select(
           'barcode, products!inner(id, store_id, name, brand, category, unit, pack_size, selling_price, stock_quantity, image_url, barcode, is_active)'
@@ -268,7 +316,7 @@ export class BarcodeLookupService {
     }
 
     // 2. Direct products table query (strictly filtered by store_id!)
-    const { data: prodRows } = await supabaseAdmin
+    const { data: prodRows } = await db
       .from('products')
       .select('id, store_id, name, brand, category, unit, pack_size, selling_price, stock_quantity, image_url, barcode, is_active')
       .eq('store_id', storeId)
@@ -315,12 +363,14 @@ export class BarcodeLookupService {
    */
   private async lookupGlobalCatalogue(
     candidates: string[],
-    canonicalGtin14: string | null
+    canonicalGtin14: string | null,
+    accessToken?: string
   ): Promise<{ product: StandardProductResponse; sourceRecords: SourceRecordEntry[] } | null> {
-    if (!isSupabaseConfigured() || !supabaseAdmin || candidates.length === 0) return null;
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db || candidates.length === 0) return null;
 
     try {
-      const { data: barcodeMatches } = await supabaseAdmin
+      const { data: barcodeMatches } = await db
         .from('catalogue_product_barcodes')
         .select(
           'barcode_value, catalogue_products!inner(id, product_name, brand, category, manufacturer_gtin, image_url, description, manufacturer, country, quantity_label, unit, ingredients, nutrition, attributes, source_code, source_url, source_license, confidence_score, verification_status)'
@@ -338,7 +388,7 @@ export class BarcodeLookupService {
         if (canonicalGtin14) {
           orFilters.push(`gtin_normalized.eq.${canonicalGtin14}`);
         }
-        const { data: directRows } = await supabaseAdmin
+        const { data: directRows } = await db
           .from('catalogue_products')
           .select(
             'id, product_name, brand, category, manufacturer_gtin, image_url, description, manufacturer, country, quantity_label, unit, ingredients, nutrition, attributes, source_code, source_url, source_license, confidence_score, verification_status'
@@ -471,14 +521,15 @@ export class BarcodeLookupService {
     ctx: BarcodeLookupContext,
     industry: string
   ): Promise<void> {
-    if (!isSupabaseConfigured() || !supabaseAdmin) return;
+    const db = getEffectiveDbClient(ctx.accessToken);
+    if (!isSupabaseConfigured() || !db) return;
     if (!ctx.parsed.hasValidCheckDigit || ctx.parsed.isRestrictedCirculation) return;
 
     try {
       let catalogueProductId: string | null = null;
       const gtin = ctx.parsed.canonicalGtin14 || primary.barcode;
 
-      const { data: existingCat } = await supabaseAdmin
+      const { data: existingCat } = await db
         .from('catalogue_products')
         .select('id, verification_status')
         .or(`manufacturer_gtin.eq.${primary.barcode},gtin_normalized.eq.${gtin}`)
@@ -488,7 +539,7 @@ export class BarcodeLookupService {
       if (existingCat?.id) {
         catalogueProductId = existingCat.id;
       } else {
-        const { data: inserted } = await supabaseAdmin
+        const { data: inserted } = await db
           .from('catalogue_products')
           .insert([
             {
@@ -524,7 +575,7 @@ export class BarcodeLookupService {
         catalogueProductId = inserted?.id || null;
 
         if (catalogueProductId) {
-          await supabaseAdmin.from('catalogue_product_barcodes').upsert(
+          await db.from('catalogue_product_barcodes').upsert(
             [
               {
                 catalogue_product_id: catalogueProductId,
@@ -548,7 +599,7 @@ export class BarcodeLookupService {
 
       const conflictSources = new Set(conflictingRecords.map((r) => r.sourceCode));
       for (const rec of sourceRecords) {
-        await supabaseAdmin.from('product_source_records').upsert(
+        await db.from('product_source_records').upsert(
           [
             {
               catalogue_product_id: catalogueProductId,
@@ -576,6 +627,33 @@ export class BarcodeLookupService {
           { onConflict: 'source_code,barcode' }
         );
       }
+
+      if (primary.brand && primary.brand.trim().length >= 2) {
+        await db
+          .from('product_brands')
+          .upsert(
+            [
+              {
+                name: primary.brand.trim(),
+                manufacturer: primary.manufacturer?.trim() || null,
+                country: primary.country?.trim() || null,
+              },
+            ],
+            { onConflict: 'name' }
+          );
+      }
+
+      if (catalogueProductId && primary.image_url && /^https?:\/\//i.test(primary.image_url)) {
+        await db.from('product_images').insert([
+          {
+            catalogue_product_id: catalogueProductId,
+            image_url: primary.image_url,
+            source_code: primary.source,
+            source_license: primary.source_license,
+            is_primary: true,
+          },
+        ]);
+      }
     } catch {
       // Non-blocking audit/global-catalog save
     }
@@ -585,7 +663,8 @@ export class BarcodeLookupService {
     response: BarcodeLookupResponse,
     storeId?: string,
     userId?: string,
-    industryHint?: string
+    industryHint?: string,
+    accessToken?: string
   ): Promise<void> {
     this.inMemoryTelemetry.totalSearches += 1;
     if (response.found) {
@@ -644,10 +723,11 @@ export class BarcodeLookupService {
       });
     }
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) return;
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db) return;
 
     try {
-      await supabaseAdmin.from('barcode_lookup_logs').insert([
+      await db.from('barcode_lookup_logs').insert([
         {
           store_id: logItem.store_id,
           user_id: logItem.user_id,
@@ -667,7 +747,7 @@ export class BarcodeLookupService {
       ]);
 
       if (!response.found && response.parsed.cleanCode && storeId) {
-        await supabaseAdmin.from('barcode_unknown_queue').upsert(
+        await db.from('barcode_unknown_queue').upsert(
           [
             {
               store_id: storeId,
@@ -682,6 +762,33 @@ export class BarcodeLookupService {
           { onConflict: 'store_id,normalized_barcode' }
         );
       }
+
+      // Persist daily rate-limit usage counters to DB when service role is active
+      if (hasServiceRoleKey() && supabaseAdmin && response.providersQueried.length > 0) {
+        const dayKey = new Date().toISOString().slice(0, 10);
+        const tomorrowReset = new Date(Date.now() + 86_400_000).toISOString();
+        for (const pid of response.providersQueried) {
+          const adapter = this.adapters.find((a) => a.id === pid);
+          const rl = adapter?.getRateLimitStatus();
+          if (rl) {
+            await supabaseAdmin.from('api_rate_limits').upsert(
+              [
+                {
+                  provider_id: pid,
+                  window_key: dayKey,
+                  window_type: 'day',
+                  request_count: rl.dailyUsed,
+                  limit_max: rl.dailyLimit,
+                  remaining_quota: rl.remainingQuota,
+                  reset_at: tomorrowReset,
+                  updated_at: new Date().toISOString(),
+                },
+              ],
+              { onConflict: 'provider_id,window_key,window_type' }
+            );
+          }
+        }
+      }
     } catch {
       // Non-blocking DB logging
     }
@@ -694,6 +801,7 @@ export class BarcodeLookupService {
     barcode: string;
     storeId?: string;
     userId?: string;
+    accessToken?: string;
     industryHint?: BusinessIndustry;
     categoryHint?: string;
     countryHint?: string;
@@ -702,6 +810,7 @@ export class BarcodeLookupService {
     bypassCache?: boolean;
   }): Promise<BarcodeLookupResponse> {
     const started = Date.now();
+    await this.syncProviderConfigsFromDb(input.accessToken);
     const parsed = parseAndValidateBarcode(input.barcode, input.formatHint);
     const detectedIndustry = detectIndustryFromHints(parsed, input.industryHint, input.categoryHint);
 
@@ -710,6 +819,7 @@ export class BarcodeLookupService {
       parsed,
       storeId: input.storeId,
       userId: input.userId,
+      accessToken: input.accessToken,
       industryHint: input.industryHint,
       categoryHint: input.categoryHint,
       countryHint: input.countryHint || 'IN',
@@ -722,7 +832,7 @@ export class BarcodeLookupService {
         ...res,
         lookupLatencyMs: Date.now() - started,
       };
-      await this.recordLookupLogAndUnknown(full, input.storeId, input.userId, detectedIndustry);
+      await this.recordLookupLogAndUnknown(full, input.storeId, input.userId, detectedIndustry, input.accessToken);
       return full;
     };
 
@@ -745,7 +855,7 @@ export class BarcodeLookupService {
 
     // Step 5: Organization inventory first (unless explicitly testing external providers)
     if (!input.preferExternal) {
-      const orgHit = await this.lookupOrganizationInventory(parsed.lookupCandidates, input.storeId);
+      const orgHit = await this.lookupOrganizationInventory(parsed.lookupCandidates, input.storeId, input.accessToken);
       if (orgHit) {
         return finish({
           found: true,
@@ -776,7 +886,7 @@ export class BarcodeLookupService {
       }
 
       // Step 6: Global shared catalogue second
-      const globalHit = await this.lookupGlobalCatalogue(parsed.lookupCandidates, parsed.canonicalGtin14);
+      const globalHit = await this.lookupGlobalCatalogue(parsed.lookupCandidates, parsed.canonicalGtin14, input.accessToken);
       if (globalHit) {
         return finish({
           found: true,
@@ -802,7 +912,7 @@ export class BarcodeLookupService {
         product: StandardProductResponse | null;
         sourceRecords: SourceRecordEntry[];
         conflictingRecords: SourceRecordEntry[];
-      }>(cacheKey);
+      }>(cacheKey, input.accessToken);
       if (cached) {
         return finish({
           found: Boolean(cached.product),
@@ -895,6 +1005,7 @@ export class BarcodeLookupService {
           providerId: merged.primary.source,
           found: true,
           ttlSeconds: getProviderMetadata(merged.primary.source)?.cacheTtlSeconds || 604800,
+          accessToken: input.accessToken,
         }
       );
 
@@ -932,6 +1043,7 @@ export class BarcodeLookupService {
         providerId: queried[0] || 'internal_catalog',
         found: false,
         ttlSeconds: 600,
+        accessToken: input.accessToken,
       }
     );
 
@@ -960,7 +1072,7 @@ export class BarcodeLookupService {
       throw new AppError(parsed.validationReason || 'Invalid barcode value', 400, 'INVALID_BARCODE');
     }
 
-    const storeId = await this.resolveStoreIdForUser(input.user_id, input.store_id);
+    const storeId = await this.resolveStoreIdForUser(input.user_id, input.store_id, input.accessToken);
 
     // Clear unknown queue entry in memory
     const uKey = `${storeId || 'default'}:${parsed.cleanCode}`;
@@ -969,7 +1081,8 @@ export class BarcodeLookupService {
       existingUnknown.status = input.publish_to_shared_catalogue ? 'published' : 'registered';
     }
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) {
+    const db = getEffectiveDbClient(input.accessToken);
+    if (!isSupabaseConfigured() || !db) {
       const created = {
         id: crypto.randomUUID(),
         store_id: storeId || 'local-store',
@@ -994,7 +1107,7 @@ export class BarcodeLookupService {
       throw new AppError('Authorized store workspace is required to register a product.', 400, 'STORE_REQUIRED');
     }
 
-    const { data: createdProd, error: insertErr } = await supabaseAdmin
+    const { data: createdProd, error: insertErr } = await db
       .from('products')
       .insert([
         {
@@ -1019,7 +1132,7 @@ export class BarcodeLookupService {
       throw new AppError(insertErr.message, 400, 'REGISTRATION_FAILED', insertErr);
     }
 
-    await supabaseAdmin.from('product_barcodes').upsert(
+    await db.from('product_barcodes').upsert(
       [
         {
           product_id: createdProd.id,
@@ -1034,7 +1147,7 @@ export class BarcodeLookupService {
     );
 
     if (input.quantity && input.quantity > 0 && input.batch_no) {
-      await supabaseAdmin.from('batches').insert([
+      await db.from('batches').insert([
         {
           store_id: storeId,
           product_id: createdProd.id,
@@ -1050,7 +1163,7 @@ export class BarcodeLookupService {
       ]);
     }
 
-    await supabaseAdmin
+    await db
       .from('barcode_unknown_queue')
       .update({
         status: 'registered',
@@ -1067,7 +1180,7 @@ export class BarcodeLookupService {
       (input.user_role === 'super_admin' || input.user_role === 'owner' || input.user_role === 'admin')
     ) {
       const status = input.user_role === 'super_admin' ? 'approved' : 'pending';
-      const { data: catRow } = await supabaseAdmin
+      const { data: catRow } = await db
         .from('catalogue_products')
         .upsert(
           [
@@ -1109,7 +1222,8 @@ export class BarcodeLookupService {
     };
   }
 
-  async getIntegrationsDashboard(storeId?: string) {
+  async getIntegrationsDashboard(storeId?: string, accessToken?: string) {
+    await this.syncProviderConfigsFromDb(accessToken);
     const { activeAdapters, referenceMatrix } = this.getProvidersOverview();
     const cacheStats = sharedBarcodeCache.getStats();
 
@@ -1121,9 +1235,10 @@ export class BarcodeLookupService {
     let cachedProductCount = cacheStats.memoryEntries;
     let unknownBarcodeCount = Array.from(this.unknownQueue.values()).filter((u) => u.status === 'open').length;
 
-    if (isSupabaseConfigured() && supabaseAdmin) {
+    const db = getEffectiveDbClient(accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        let logQuery = supabaseAdmin
+        let logQuery = db
           .from('barcode_lookup_logs')
           .select('found, matched_scope, cache_hit', { count: 'exact' })
           .limit(500);
@@ -1140,13 +1255,13 @@ export class BarcodeLookupService {
           externalHits = logsData.filter((l) => l.matched_scope === 'external_api').length;
         }
 
-        const { count: dbCacheCount } = await supabaseAdmin
+        const { count: dbCacheCount } = await db
           .from('api_response_cache')
           .select('cache_key', { count: 'exact', head: true })
           .gt('expires_at', new Date().toISOString());
         if (typeof dbCacheCount === 'number') cachedProductCount = dbCacheCount;
 
-        let unkQuery = supabaseAdmin
+        let unkQuery = db
           .from('barcode_unknown_queue')
           .select('id', { count: 'exact', head: true })
           .eq('status', 'open');
@@ -1174,7 +1289,7 @@ export class BarcodeLookupService {
     };
   }
 
-  async toggleProviderConfig(providerId: string, enabled: boolean, userId?: string) {
+  async toggleProviderConfig(providerId: string, enabled: boolean, userId?: string, accessToken?: string) {
     const adapter = this.adapters.find((a) => a.id === providerId);
     if (!adapter) {
       throw new AppError(`Unknown barcode provider '${providerId}'`, 404, 'PROVIDER_NOT_FOUND');
@@ -1182,9 +1297,10 @@ export class BarcodeLookupService {
 
     setProviderRuntimeOverride(providerId, { enabledOverride: enabled });
 
-    if (isSupabaseConfigured() && supabaseAdmin) {
+    const db = getEffectiveDbClient(accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        await supabaseAdmin
+        await db
           .from('api_provider_configs')
           .update({ enabled, updated_by: userId || null, updated_at: new Date().toISOString() })
           .eq('provider_id', providerId);
@@ -1196,10 +1312,11 @@ export class BarcodeLookupService {
     return adapter.getProviderStatus();
   }
 
-  async getLookupHistory(storeId?: string, limit = 50): Promise<LookupLogItem[]> {
-    if (isSupabaseConfigured() && supabaseAdmin) {
+  async getLookupHistory(storeId?: string, limit = 50, accessToken?: string): Promise<LookupLogItem[]> {
+    const db = getEffectiveDbClient(accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        let q = supabaseAdmin
+        let q = db
           .from('barcode_lookup_logs')
           .select('*')
           .order('created_at', { ascending: false })
@@ -1216,10 +1333,11 @@ export class BarcodeLookupService {
       .slice(0, limit);
   }
 
-  async getUnknownBarcodes(storeId?: string, limit = 50): Promise<UnknownBarcodeEntry[]> {
-    if (isSupabaseConfigured() && supabaseAdmin) {
+  async getUnknownBarcodes(storeId?: string, limit = 50, accessToken?: string): Promise<UnknownBarcodeEntry[]> {
+    const db = getEffectiveDbClient(accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        let q = supabaseAdmin
+        let q = db
           .from('barcode_unknown_queue')
           .select('raw_barcode, normalized_barcode, symbology, industry_hint, store_id, scan_count, status, first_seen_at, last_seen_at')
           .eq('status', 'open')
@@ -1238,11 +1356,12 @@ export class BarcodeLookupService {
       .slice(0, limit);
   }
 
-  async searchCombinedProducts(queryText: string, storeId?: string, limit = 30) {
+  async searchCombinedProducts(queryText: string, storeId?: string, limit = 30, accessToken?: string) {
     const clean = sanitizePostgrestSearch(queryText.trim());
     if (!clean) return { items: [] };
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) {
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db) {
       const lower = clean.toLowerCase();
       const matched = initialProducts
         .filter(
@@ -1256,7 +1375,7 @@ export class BarcodeLookupService {
       return { items: matched };
     }
 
-    let q = supabaseAdmin
+    let q = db
       .from('products')
       .select('id, store_id, name, brand, category, unit, barcode, selling_price, stock_quantity, image_url')
       .or(`name.ilike.%${clean}%,barcode.ilike.%${clean}%,brand.ilike.%${clean}%`)

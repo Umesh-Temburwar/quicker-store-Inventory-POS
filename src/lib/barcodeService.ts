@@ -38,6 +38,8 @@ export interface BarcodeSearchResult {
   externalLicense?: string;
   confidenceScore?: number;
   gs1Data?: Gs1ExtractedMetadata | null;
+  backendError?: string;
+  backendHttpStatus?: number;
 }
 
 /**
@@ -145,7 +147,10 @@ export function productBelongsToBarcode(
  * PHASE 102 / 110: Prioritizes the caller's STATE Shared Catalogue (own state) for
  * in-state product discovery; world-wide / cross-state fallback is removed.
  */
-export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<BarcodeSearchResult> {
+export async function searchProductByBarcodeOnline(
+  rawBarcode: string,
+  options?: { industry?: string; category?: string; storeId?: string; preferExternal?: boolean }
+): Promise<BarcodeSearchResult> {
   const clean = normalizeBarcodeInput(rawBarcode);
   if (!clean || !supabase) {
     return { found: false, product: null, barcode: clean, source: 'local' };
@@ -424,11 +429,11 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
 
   // 6. Universal Multi-Industry Barcode Database Engine (Backend Express API fallback)
   try {
-    const engineRes = await lookupBarcodeViaUniversalEngine(clean);
+    const engineRes = await lookupBarcodeViaUniversalEngine(clean, options);
     if (engineRes.found && engineRes.product) {
       return engineRes;
     }
-    if (engineRes.gs1Data) {
+    if (engineRes.gs1Data || engineRes.backendError) {
       return {
         found: false,
         product: null,
@@ -436,6 +441,8 @@ export async function searchProductByBarcodeOnline(rawBarcode: string): Promise<
         source: 'local',
         validation: validateBarcode(engineRes.barcode || clean),
         gs1Data: engineRes.gs1Data,
+        backendError: engineRes.backendError,
+        backendHttpStatus: engineRes.backendHttpStatus,
       };
     }
   } catch {
@@ -478,7 +485,7 @@ export async function lookupBarcodeViaUniversalEngine(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5500);
+  const timer = setTimeout(() => controller.abort(), 10500);
   try {
     const res = await fetch(`${getApiBaseUrl()}/barcode/lookup`, {
       method: 'POST',
@@ -493,7 +500,18 @@ export async function lookupBarcodeViaUniversalEngine(
       }),
     });
     if (!res.ok) {
-      return { found: false, product: null, barcode: clean, source: 'local' };
+      const errBody = await res.json().catch(() => null);
+      const errMsg =
+        errBody?.error?.message ||
+        `Barcode lookup backend returned HTTP ${res.status}`;
+      return {
+        found: false,
+        product: null,
+        barcode: clean,
+        source: 'local',
+        backendError: errMsg,
+        backendHttpStatus: res.status,
+      };
     }
     const json = (await res.json()) as {
       data?: {
@@ -566,8 +584,14 @@ export async function lookupBarcodeViaUniversalEngine(
       confidenceScore: p.confidence_score,
       gs1Data: payload.gs1Data || null,
     };
-  } catch {
-    return { found: false, product: null, barcode: clean, source: 'local' };
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.name === 'AbortError'
+        ? 'Barcode lookup request timed out after 10.5s'
+        : err instanceof Error
+        ? err.message
+        : 'Barcode backend unreachable';
+    return { found: false, product: null, barcode: clean, source: 'local', backendError: msg };
   } finally {
     clearTimeout(timer);
   }

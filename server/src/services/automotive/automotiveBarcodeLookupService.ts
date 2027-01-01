@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { supabaseAdmin, isSupabaseConfigured } from '../../config/supabase.js';
+import { getEffectiveDbClient, isSupabaseConfigured } from '../../config/supabase.js';
 import { AppError } from '../../utils/AppError.js';
 import { sanitizePostgrestSearch } from '../../utils/sanitize.js';
 import {
@@ -45,6 +45,7 @@ export interface RegisterAutomotivePartInput {
   supplier_name?: string;
   store_id?: string;
   user_id?: string;
+  accessToken?: string;
 }
 
 interface StoredAutoPartRecord {
@@ -259,6 +260,7 @@ export class AutomotiveBarcodeLookupService {
     category?: AutomotiveCategory;
     storeId?: string;
     userId?: string;
+    accessToken?: string;
   }): Promise<AutomotiveLookupResult> {
     const cleanBarcodeInput = (input.barcode || '').trim();
     const parsedBarcode = cleanBarcodeInput ? parseAndValidateBarcode(cleanBarcodeInput) : null;
@@ -294,6 +296,7 @@ export class AutomotiveBarcodeLookupService {
       query: textQuery,
       category: input.category,
       storeId: input.storeId,
+      accessToken: input.accessToken,
     });
 
     if (internalMatches.length > 0) {
@@ -346,6 +349,7 @@ export class AutomotiveBarcodeLookupService {
         barcode: cleanBarcodeInput,
         storeId: input.storeId,
         userId: input.userId,
+        accessToken: input.accessToken,
         industryHint: 'auto_parts',
         categoryHint: input.category || 'Car Spare Parts',
       });
@@ -411,11 +415,13 @@ export class AutomotiveBarcodeLookupService {
     query: string;
     category?: string;
     storeId?: string;
+    accessToken?: string;
   }): Promise<StoredAutoPartRecord[]> {
     const qLower = filters.query.toLowerCase();
     const mfrLower = filters.manufacturer.toLowerCase();
+    const db = getEffectiveDbClient(filters.accessToken);
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) {
+    if (!isSupabaseConfigured() || !db) {
       return this.inMemoryParts.filter((rec) => {
         if (rec.store_id && filters.storeId && rec.store_id !== filters.storeId && !rec.response.verified) {
           return false;
@@ -446,7 +452,7 @@ export class AutomotiveBarcodeLookupService {
       });
     }
 
-    let q = supabaseAdmin
+    let q = db
       .from('automotive_parts')
       .select(
         '*, fitments:automotive_vehicle_fitments(make_name, model_name, variant_name, year_from, year_to, fitment_position, verified), cross_refs:automotive_cross_references(reference_part_number, normalized_reference_number, brand_name, reference_type, verified)'
@@ -530,7 +536,7 @@ export class AutomotiveBarcodeLookupService {
     id: string;
     productId: string | null;
   }> {
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(input.user_id, input.store_id);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(input.user_id, input.store_id, input.accessToken);
     const parsedBarcode = input.barcode ? parseAndValidateBarcode(input.barcode) : null;
     if (parsedBarcode && parsedBarcode.identifierType === 'INVALID') {
       throw new AppError(parsedBarcode.validationReason || 'Invalid barcode', 400, 'INVALID_BARCODE');
@@ -566,7 +572,8 @@ export class AutomotiveBarcodeLookupService {
       verified: true,
     };
 
-    if (!isSupabaseConfigured() || !supabaseAdmin) {
+    const db = getEffectiveDbClient(input.accessToken);
+    if (!isSupabaseConfigured() || !db) {
       const id = crypto.randomUUID();
       const productId = input.selling_price ? crypto.randomUUID() : null;
       this.inMemoryParts.unshift({
@@ -587,7 +594,7 @@ export class AutomotiveBarcodeLookupService {
 
     let productId: string | null = null;
     if (input.selling_price && input.selling_price > 0) {
-      const { data: prodRow } = await supabaseAdmin
+      const { data: prodRow } = await db
         .from('products')
         .insert([
           {
@@ -610,7 +617,7 @@ export class AutomotiveBarcodeLookupService {
       productId = prodRow?.id || null;
     }
 
-    const { data: autoRow, error: autoErr } = await supabaseAdmin
+    const { data: autoRow, error: autoErr } = await db
       .from('automotive_parts')
       .insert([
         {
@@ -642,7 +649,7 @@ export class AutomotiveBarcodeLookupService {
     }
 
     if (cleanBarcode) {
-      await supabaseAdmin.from('automotive_part_barcodes').upsert(
+      await db.from('automotive_part_barcodes').upsert(
         [
           {
             automotive_part_id: autoRow.id,
@@ -657,7 +664,7 @@ export class AutomotiveBarcodeLookupService {
     }
 
     if (normOem) {
-      await supabaseAdmin.from('automotive_oem_numbers').upsert(
+      await db.from('automotive_oem_numbers').upsert(
         [
           {
             automotive_part_id: autoRow.id,
@@ -671,7 +678,7 @@ export class AutomotiveBarcodeLookupService {
     }
 
     if (input.cross_references && input.cross_references.length > 0) {
-      await supabaseAdmin.from('automotive_cross_references').upsert(
+      await db.from('automotive_cross_references').upsert(
         input.cross_references.map((c) => ({
           automotive_part_id: autoRow.id,
           reference_part_number: c.part_number.trim(),
@@ -685,7 +692,7 @@ export class AutomotiveBarcodeLookupService {
     }
 
     if (compat.length > 0) {
-      await supabaseAdmin.from('automotive_vehicle_fitments').insert(
+      await db.from('automotive_vehicle_fitments').insert(
         compat.map((v) => ({
           automotive_part_id: autoRow.id,
           make_name: v.make,

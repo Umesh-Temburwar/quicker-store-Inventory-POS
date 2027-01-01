@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
+import { supabaseClient, isSupabaseConfigured, getEffectiveDbClient } from '../config/supabase.js';
 import { ENV } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
@@ -96,16 +96,43 @@ export const authMiddleware = async (
       throw new AppError('Invalid user identifier in token', 401, 'INVALID_TOKEN');
     }
 
-    // Fetch user profile from Supabase profiles table (matches either id or auth_user_id per Phase 12 schema)
-    const { data: profile, error: profileError } = await supabaseClient
+    // Fetch user profile using service role OR caller's verified JWT so strict RLS on
+    // `public.profiles` never blocks legitimate owners/cashiers and downgrades them to 'customer'.
+    const dbClient = getEffectiveDbClient(token) || supabaseClient;
+    const { data: profile, error: profileError } = await dbClient
       .from('profiles')
-      .select('id, full_name, role, is_active')
+      .select('id, full_name, role, is_active, store_id')
       .or(`id.eq.${userData.user.id},auth_user_id.eq.${userData.user.id}`)
       .limit(1)
       .maybeSingle();
 
-    if (profileError || !profile) {
-      // Never honor arbitrary privileged user_metadata roles if no profile exists;
+    if (profileError && profileError.code !== 'PGRST116') {
+      throw new AppError('Unable to verify user profile authorization', 503, 'PROFILE_LOOKUP_FAILED');
+    }
+
+    if (!profile) {
+      // Check multi-business memberships before falling back to customer
+      const { data: membership } = await dbClient
+        .from('business_memberships')
+        .select('store_id, role')
+        .eq('auth_user_id', userData.user.id)
+        .eq('status', 'active')
+        .limit(1)
+        .maybeSingle();
+
+      if (membership?.role) {
+        req.user = {
+          id: userData.user.id,
+          email: userData.user.email || '',
+          role: normalizeUserRole(membership.role),
+          fullName: userData.user.user_metadata?.full_name || undefined,
+          storeId: membership.store_id || undefined,
+          accessToken: token,
+        };
+        return next();
+      }
+
+      // Never honor arbitrary privileged user_metadata roles if no profile/membership exists;
       // only 'customer' or explicit rider metadata can fallback safely without profile elevation
       const rawMetaRole = userData.user.user_metadata?.role as string | undefined;
       const safeRole: UserRole = rawMetaRole === 'delivery_boy' ? 'delivery_boy' : 'customer';
@@ -114,6 +141,7 @@ export const authMiddleware = async (
         email: userData.user.email || '',
         role: safeRole,
         fullName: userData.user.user_metadata?.full_name || 'Customer',
+        accessToken: token,
       };
       return next();
     }
@@ -122,13 +150,29 @@ export const authMiddleware = async (
       throw new AppError('Account is suspended or inactive', 403, 'ACCOUNT_SUSPENDED');
     }
 
-    const normalizedRole = normalizeUserRole(profile.role);
+    let resolvedRoleText = profile.role;
+    let resolvedStoreId = profile.store_id || undefined;
+    if (!resolvedRoleText) {
+      const { data: membership } = await dbClient
+        .from('business_memberships')
+        .select('store_id, role')
+        .eq('auth_user_id', userData.user.id)
+        .eq('status', 'active')
+        .limit(1)
+        .maybeSingle();
+      if (membership?.role) resolvedRoleText = membership.role;
+      if (!resolvedStoreId && membership?.store_id) resolvedStoreId = membership.store_id;
+    }
+
+    const normalizedRole = normalizeUserRole(resolvedRoleText);
 
     req.user = {
       id: profile.id,
       email: userData.user.email || '',
       role: normalizedRole,
       fullName: profile.full_name || undefined,
+      storeId: resolvedStoreId,
+      accessToken: token,
     };
 
     next();

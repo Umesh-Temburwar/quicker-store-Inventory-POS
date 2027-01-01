@@ -19,13 +19,15 @@ export const lookupByCodeParam = async (
       typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
     const resolvedStoreId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      requestedStoreId
+      requestedStoreId,
+      req.user?.accessToken
     );
 
     const result = await sharedBarcodeLookupService.lookupBarcode({
       barcode: code,
       storeId: resolvedStoreId,
       userId: req.user?.id,
+      accessToken: req.user?.accessToken,
       industryHint:
         typeof req.query.industry === 'string'
           ? (req.query.industry as BusinessIndustry)
@@ -61,13 +63,15 @@ export const lookupByBody = async (
 
     const resolvedStoreId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      body.store_id
+      body.store_id,
+      req.user?.accessToken
     );
 
     const result = await sharedBarcodeLookupService.lookupBarcode({
       barcode: body.barcode,
       storeId: resolvedStoreId,
       userId: req.user?.id,
+      accessToken: req.user?.accessToken,
       industryHint: body.industry,
       categoryHint: body.category,
       countryHint: body.country,
@@ -92,6 +96,7 @@ export const registerManualProduct = async (
       ...req.body,
       user_id: req.user?.id,
       user_role: req.user?.role,
+      accessToken: req.user?.accessToken,
     });
     sendSuccess(res, result, 'Product registered successfully', 201);
   } catch (error) {
@@ -122,9 +127,10 @@ export const getIntegrationsOverview = async (
       typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      requestedStoreId
+      requestedStoreId,
+      req.user?.accessToken
     );
-    const data = await sharedBarcodeLookupService.getIntegrationsDashboard(storeId);
+    const data = await sharedBarcodeLookupService.getIntegrationsDashboard(storeId, req.user?.accessToken);
     sendSuccess(res, data, 'Integrations dashboard fetched successfully');
   } catch (error) {
     next(error);
@@ -142,7 +148,8 @@ export const toggleProvider = async (
     const updated = await sharedBarcodeLookupService.toggleProviderConfig(
       providerId,
       enabled,
-      req.user?.id
+      req.user?.id,
+      req.user?.accessToken
     );
     sendSuccess(res, updated, `Provider '${providerId}' updated`);
   } catch (error) {
@@ -161,9 +168,10 @@ export const getHistory = async (
     const limit = Number(req.query.limit || 50);
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      requestedStoreId
+      requestedStoreId,
+      req.user?.accessToken
     );
-    const items = await sharedBarcodeLookupService.getLookupHistory(storeId, limit);
+    const items = await sharedBarcodeLookupService.getLookupHistory(storeId, limit, req.user?.accessToken);
     sendSuccess(res, { items }, 'Barcode lookup history fetched');
   } catch (error) {
     next(error);
@@ -181,9 +189,10 @@ export const getUnknownBarcodes = async (
     const limit = Number(req.query.limit || 50);
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      requestedStoreId
+      requestedStoreId,
+      req.user?.accessToken
     );
-    const items = await sharedBarcodeLookupService.getUnknownBarcodes(storeId, limit);
+    const items = await sharedBarcodeLookupService.getUnknownBarcodes(storeId, limit, req.user?.accessToken);
     sendSuccess(res, { items }, 'Unknown barcode queue fetched');
   } catch (error) {
     next(error);
@@ -202,9 +211,10 @@ export const searchProductsCombined = async (
     const limit = Math.min(100, Math.max(1, Number(req.query.limit || 30)));
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
-      requestedStoreId
+      requestedStoreId,
+      req.user?.accessToken
     );
-    const data = await sharedBarcodeLookupService.searchCombinedProducts(q, storeId, limit);
+    const data = await sharedBarcodeLookupService.searchCombinedProducts(q, storeId, limit, req.user?.accessToken);
     sendSuccess(res, data, 'Products search completed');
   } catch (error) {
     next(error);

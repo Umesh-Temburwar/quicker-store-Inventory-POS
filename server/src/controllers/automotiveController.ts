@@ -26,7 +26,7 @@ export const lookupAutomotive = async (
       store_id?: string;
     };
 
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, body.store_id);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, body.store_id, req.user?.accessToken);
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: body.barcode,
       oemNumber: body.oem_number,
@@ -36,6 +36,7 @@ export const lookupAutomotive = async (
       category: body.category,
       storeId,
       userId: req.user?.id,
+      accessToken: req.user?.accessToken,
     });
 
     sendSuccess(res, result, result.found ? 'Automotive part matched' : 'No matching part found');
@@ -54,12 +55,13 @@ export const lookupAutomotiveByBarcode = async (
     if (!code) throw new AppError('Barcode parameter required', 400, 'INVALID_BARCODE');
 
     const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken);
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: code,
       category: typeof req.query.category === 'string' ? (req.query.category as AutomotiveCategory) : undefined,
       storeId,
       userId: req.user?.id,
+      accessToken: req.user?.accessToken,
     });
 
     sendSuccess(res, result, result.found ? 'Automotive part matched' : 'No matching part found');
@@ -75,7 +77,7 @@ export const searchAutomotive = async (
 ): Promise<void> => {
   try {
     const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id : undefined;
-    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId);
+    const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(req.user?.id, requestedStoreId, req.user?.accessToken);
 
     const result = await sharedAutomotiveBarcodeService.lookupAutomotivePart({
       barcode: typeof req.query.barcode === 'string' ? req.query.barcode : undefined,
@@ -86,6 +88,7 @@ export const searchAutomotive = async (
       category: typeof req.query.category === 'string' ? (req.query.category as AutomotiveCategory) : undefined,
       storeId,
       userId: req.user?.id,
+      accessToken: req.user?.accessToken,
     });
 
     sendSuccess(res, result, 'Automotive search completed');
@@ -103,6 +106,7 @@ export const registerAutomotivePart = async (
     const data = await sharedAutomotiveBarcodeService.registerAutomotivePart({
       ...req.body,
       user_id: req.user?.id,
+      accessToken: req.user?.accessToken,
     });
     sendSuccess(res, data, 'Automotive spare part registered', 201);
   } catch (error) {

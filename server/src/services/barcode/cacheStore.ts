@@ -1,4 +1,4 @@
-import { supabaseAdmin, isSupabaseConfigured } from '../../config/supabase.js';
+import { getEffectiveDbClient, isSupabaseConfigured } from '../../config/supabase.js';
 
 interface MemoryCacheEntry<T> {
   value: T;
@@ -24,7 +24,7 @@ export class BarcodeCacheStore {
     }
   }
 
-  async get<T>(cacheKey: string): Promise<T | null> {
+  async get<T>(cacheKey: string, accessToken?: string): Promise<T | null> {
     const mem = this.memoryCache.get(cacheKey);
     if (mem) {
       if (mem.expiresAtMs > Date.now()) {
@@ -36,9 +36,10 @@ export class BarcodeCacheStore {
       this.memoryCache.delete(cacheKey);
     }
 
-    if (isSupabaseConfigured() && supabaseAdmin) {
+    const db = getEffectiveDbClient(accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await db
           .from('api_response_cache')
           .select('response_payload, expires_at, hit_count')
           .eq('cache_key', cacheKey)
@@ -53,7 +54,7 @@ export class BarcodeCacheStore {
             expiresAtMs,
             createdAtMs: Date.now(),
           });
-          void supabaseAdmin
+          void db
             .from('api_response_cache')
             .update({ hit_count: Number(data.hit_count || 0) + 1, updated_at: new Date().toISOString() })
             .eq('cache_key', cacheKey);
@@ -77,6 +78,7 @@ export class BarcodeCacheStore {
       found: boolean;
       ttlSeconds: number;
       httpStatus?: number;
+      accessToken?: string;
     }
   ): Promise<void> {
     const ttlMs = Math.max(60, meta.ttlSeconds) * 1000;
@@ -89,9 +91,10 @@ export class BarcodeCacheStore {
     });
     this.totalCachedWrites += 1;
 
-    if (isSupabaseConfigured() && supabaseAdmin) {
+    const db = getEffectiveDbClient(meta.accessToken);
+    if (isSupabaseConfigured() && db) {
       try {
-        await supabaseAdmin.from('api_response_cache').upsert(
+        await db.from('api_response_cache').upsert(
           [
             {
               cache_key: cacheKey,

@@ -203,7 +203,9 @@ export const BarcodeIntegrationsDashboard: React.FC = () => {
             }
           : {
               found: false,
-              error: 'No external database matched this barcode.',
+              error: res.backendError
+                ? `${res.backendError}${res.backendHttpStatus ? ` (HTTP ${res.backendHttpStatus})` : ''}`
+                : 'No external database matched this barcode.',
             }
       );
       await loadAll();
