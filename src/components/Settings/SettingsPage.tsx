@@ -34,6 +34,7 @@ interface SettingsPageProps {
   onOpenBrandLogos?: () => void;
   onOpenWorkerManager?: () => void;
   onOpenImageHealth?: () => void;
+  onOpenBarcodeIntegrations?: () => void;
   onOpenAppDownload: () => void;
   onCheckAppUpdate?: () => Promise<any>;
   isCheckingAppUpdate?: boolean;
@@ -59,6 +60,7 @@ const SettingsPageInner: React.FC<SettingsPageProps> = ({
   onOpenBrandLogos,
   onOpenWorkerManager,
   onOpenImageHealth,
+  onOpenBarcodeIntegrations,
   onOpenAppDownload,
   onCheckAppUpdate,
   isCheckingAppUpdate = false,
@@ -352,6 +354,7 @@ const SettingsPageInner: React.FC<SettingsPageProps> = ({
                 onOpenCategoryPhotos={onOpenCategoryPhotos}
                 onOpenBrandLogos={onOpenBrandLogos}
                 onOpenImageHealth={onOpenImageHealth}
+                onOpenBarcodeIntegrations={onOpenBarcodeIntegrations}
               />
             )}
           </>

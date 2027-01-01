@@ -92,6 +92,9 @@ export const canAccessView = (
     case 'billing':
       // Owner-only catalog image administration & SaaS billing
       return false;
+    case 'barcode-integrations':
+      // Universal Barcode Search & Global Catalogue access for all authorized store users
+      return p.inventory_view || p.inventory_edit || p.pos;
     case 'dashboard':
     case 'analytics':
     case 'sales':
@@ -101,6 +104,8 @@ export const canAccessView = (
       return p.pos;
     case 'inventory':
       return p.inventory_view || p.inventory_edit;
+    case 'automotive-parts':
+      return p.inventory_view || p.inventory_edit || p.pos;
     case 'expiry':
     case 'reorder':
     case 'damages':

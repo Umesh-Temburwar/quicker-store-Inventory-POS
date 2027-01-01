@@ -41,7 +41,7 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
       return activeView === 'udhar';
     }
     if (tabId === 'menu') {
-      return isMobileSidebarOpen || ['purchases', 'damages', 'expenses', 'analytics', 'returns', 'settings', 'image-health', 'supplier-pdf-import'].includes(activeView);
+      return isMobileSidebarOpen || ['purchases', 'damages', 'expenses', 'analytics', 'returns', 'settings', 'image-health', 'barcode-integrations', 'automotive-parts', 'supplier-pdf-import'].includes(activeView);
     }
     return false;
   };
@@ -139,7 +139,9 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
                     'analytics',
                     'returns',
                     'settings',
-                    'image-health'
+                    'image-health',
+                    'barcode-integrations',
+                    'automotive-parts'
                   ].includes(activeView);
 
                   if (isMenuPageActive && !isMobileSidebarOpen && getMainScrollTop() > 40) {

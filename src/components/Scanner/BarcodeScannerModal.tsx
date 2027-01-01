@@ -15,6 +15,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Product } from '../../types';
 import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 import {
+  formatBarcodeSourceLabel,
   getBarcodeCandidates,
   normalizeBarcodeInput,
   productBelongsToBarcode,
@@ -903,9 +904,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-[#8FA69C] mt-0.5 truncate">
                       {matchedSource === 'catalogue'
-                        ? `Database match • Set rate & qty on Stock In`
+                        ? `Source: ${formatBarcodeSourceLabel(matchedProduct.source, 'global_catalog')} • Set rate & qty on Stock In`
                         : matchedProduct.selling_price > 0
-                        ? `Rate: ₹${matchedProduct.selling_price} / ${matchedProduct.unit} | Stock: ${matchedProduct.stock_quantity} ${matchedProduct.unit}`
+                        ? `Source: ${formatBarcodeSourceLabel(matchedProduct.source, matchedSource || undefined)} | Rate: ₹${matchedProduct.selling_price} / ${matchedProduct.unit} | Stock: ${matchedProduct.stock_quantity} ${matchedProduct.unit}`
                         : `Stock: ${matchedProduct.stock_quantity} ${matchedProduct.unit} • Set rate on Stock In`}
                     </div>
                   </div>

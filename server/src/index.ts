@@ -122,8 +122,9 @@ const healthHandler = (_req: Request, res: Response) => {
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
 
-// API Routes
+// API Routes (v1 primary + /api alias for compatibility)
 app.use('/api/v1', apiRoutes);
+app.use('/api', apiRoutes);
 
 // 404 Handler for undefined routes
 app.use((_req: Request, res: Response) => {

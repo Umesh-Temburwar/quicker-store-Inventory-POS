@@ -18,6 +18,7 @@ export interface AuthUser {
   fullName?: string;
   phone?: string;
   storeId?: string;
+  accessToken?: string;
 }
 
 declare global {

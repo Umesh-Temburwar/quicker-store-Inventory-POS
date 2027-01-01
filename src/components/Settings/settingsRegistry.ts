@@ -674,6 +674,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ownerOnly: true,
   },
   {
+    id: 'data-barcode-integrations',
+    groupId: 'data-sync',
+    sectionId: 'settings-data',
+    anchorId: 'settings-data',
+    title: 'Barcode Database & API Integrations',
+    description: 'Configure universal barcode providers, quotas, cache & unknown barcodes',
+    keywords: ['barcode', 'api', 'integrations', 'openfoodfacts', 'wikidata', 'fda', 'isbn', 'gtin'],
+    aliases: ['barcode engine', 'external catalog'],
+    ownerOnly: true,
+  },
+  {
     id: 'data-backup-restore',
     groupId: 'data-sync',
     sectionId: 'settings-data',

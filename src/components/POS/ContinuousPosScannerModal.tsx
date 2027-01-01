@@ -292,7 +292,9 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
     const existingPromise = inFlightLookupRef.current.get(cacheKey);
     if (existingPromise) return existingPromise;
 
-    const req = searchProductByBarcodeOnline(cleanBarcode)
+    const req = searchProductByBarcodeOnline(cleanBarcode, {
+      storeId: storeIdRef.current || undefined,
+    })
       .then((res) => {
         if (storeIdRef.current === (scopePrefix === 'global' ? storeIdRef.current : scopePrefix)) {
           lookupCacheRef.current.set(cacheKey, res);
@@ -412,14 +414,16 @@ export const ContinuousPosScannerModal: React.FC<ContinuousPosScannerModalProps>
 
         const foundProd = onlineRes.product;
 
-        // Shared catalogue items have 0 shop stock & NULL private prices — do NOT fake stock or auto-bill!
+        // Shared catalogue or external database items have 0 shop stock & NULL private prices — do NOT fake stock or auto-bill!
         if (onlineRes.source === 'catalogue' || foundProd.stock_quantity <= 0 || foundProd.selling_price <= 0) {
-          const isFromSharedCat = onlineRes.source === 'catalogue';
+          const isFromExternalOrShared = onlineRes.source === 'catalogue' || Boolean(onlineRes.externalSource);
           emitScanFeedback({
-            kind: isFromSharedCat ? 'catalogue_zero_stock' : 'out_of_stock',
+            kind: isFromExternalOrShared ? 'catalogue_zero_stock' : 'out_of_stock',
             barcode: normalized,
             productName: foundProd.name,
-            message: isFromSharedCat
+            message: onlineRes.externalSource
+              ? `"${foundProd.name}" found via ${onlineRes.externalSource} (0 stock in your shop). Receive stock in Inventory before billing.`
+              : onlineRes.source === 'catalogue'
               ? `"${foundProd.name}" is in State Catalogue (0 local stock in your shop). Receive stock in Inventory before billing.`
               : foundProd.stock_quantity <= 0
               ? `"${foundProd.name}" is out of stock (0 available).`
