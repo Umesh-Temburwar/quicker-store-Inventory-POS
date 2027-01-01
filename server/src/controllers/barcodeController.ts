@@ -20,7 +20,8 @@ export const lookupByCodeParam = async (
     const resolvedStoreId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       requestedStoreId,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
 
     const result = await sharedBarcodeLookupService.lookupBarcode({
@@ -35,6 +36,7 @@ export const lookupByCodeParam = async (
       categoryHint: typeof req.query.category === 'string' ? req.query.category : undefined,
       countryHint: typeof req.query.country === 'string' ? req.query.country : undefined,
       preferExternal: req.query.prefer_external === 'true',
+      includeExternal: req.query.include_external === 'true',
       bypassCache: req.query.bypass_cache === 'true',
     });
 
@@ -58,13 +60,15 @@ export const lookupByBody = async (
       country?: string;
       format_hint?: BarcodeSymbology;
       prefer_external?: boolean;
+      include_external?: boolean;
       bypass_cache?: boolean;
     };
 
     const resolvedStoreId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       body.store_id,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
 
     const result = await sharedBarcodeLookupService.lookupBarcode({
@@ -77,6 +81,7 @@ export const lookupByBody = async (
       countryHint: body.country,
       formatHint: body.format_hint,
       preferExternal: body.prefer_external,
+      includeExternal: body.include_external,
       bypassCache: body.bypass_cache,
     });
 
@@ -128,7 +133,8 @@ export const getIntegrationsOverview = async (
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       requestedStoreId,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
     const data = await sharedBarcodeLookupService.getIntegrationsDashboard(storeId, req.user?.accessToken);
     sendSuccess(res, data, 'Integrations dashboard fetched successfully');
@@ -169,7 +175,8 @@ export const getHistory = async (
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       requestedStoreId,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
     const items = await sharedBarcodeLookupService.getLookupHistory(storeId, limit, req.user?.accessToken);
     sendSuccess(res, { items }, 'Barcode lookup history fetched');
@@ -190,7 +197,8 @@ export const getUnknownBarcodes = async (
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       requestedStoreId,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
     const items = await sharedBarcodeLookupService.getUnknownBarcodes(storeId, limit, req.user?.accessToken);
     sendSuccess(res, { items }, 'Unknown barcode queue fetched');
@@ -212,7 +220,8 @@ export const searchProductsCombined = async (
     const storeId = await sharedBarcodeLookupService.resolveStoreIdForUser(
       req.user?.id,
       requestedStoreId,
-      req.user?.accessToken
+      req.user?.accessToken,
+      req.user?.authUserId
     );
     const data = await sharedBarcodeLookupService.searchCombinedProducts(q, storeId, limit, req.user?.accessToken);
     sendSuccess(res, data, 'Products search completed');

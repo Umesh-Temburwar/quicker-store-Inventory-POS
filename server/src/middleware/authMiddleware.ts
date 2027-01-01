@@ -123,6 +123,7 @@ export const authMiddleware = async (
       if (membership?.role) {
         req.user = {
           id: userData.user.id,
+          authUserId: userData.user.id,
           email: userData.user.email || '',
           role: normalizeUserRole(membership.role),
           fullName: userData.user.user_metadata?.full_name || undefined,
@@ -138,6 +139,7 @@ export const authMiddleware = async (
       const safeRole: UserRole = rawMetaRole === 'delivery_boy' ? 'delivery_boy' : 'customer';
       req.user = {
         id: userData.user.id,
+        authUserId: userData.user.id,
         email: userData.user.email || '',
         role: safeRole,
         fullName: userData.user.user_metadata?.full_name || 'Customer',
@@ -168,6 +170,7 @@ export const authMiddleware = async (
 
     req.user = {
       id: profile.id,
+      authUserId: userData.user.id,
       email: userData.user.email || '',
       role: normalizedRole,
       fullName: profile.full_name || undefined,

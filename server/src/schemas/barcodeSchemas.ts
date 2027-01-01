@@ -52,6 +52,7 @@ export const barcodeLookupBodySchema = z.object({
   country: z.string().trim().max(10).optional(),
   format_hint: z.enum(SYMBOLOGIES).optional(),
   prefer_external: z.boolean().optional(),
+  include_external: z.boolean().optional(),
   bypass_cache: z.boolean().optional(),
 });
 
