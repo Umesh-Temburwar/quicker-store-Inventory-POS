@@ -17,8 +17,11 @@ import { clearProviderRuntimeOverrides } from '../services/barcode/adapters/base
 import { BarcodeLookupService } from '../services/barcode/barcodeLookupService.js';
 import { getEffectiveDbClient } from '../config/supabase.js';
 import { normalizeUserRole } from '../middleware/authMiddleware.js';
+import { OpenGtindbAdapter } from '../services/barcode/adapters/commercialAdapters.js';
 
 const OWNER_TOKEN = 'dev-token-owner';
+const STORE_B_CASHIER_TOKEN = 'dev-token-cashier-bob';
+const SUPER_ADMIN_TOKEN = 'dev-token-super_admin';
 const CASHIER_TOKEN = 'dev-token-cashier';
 const CUSTOMER_TOKEN = 'dev-token-customer';
 
@@ -391,5 +394,155 @@ describe('Universal Barcode Database Engine — Parser, Matching, Adapters, Cach
     expect(normalizeUserRole('Store Admin')).toBe('store_admin');
     expect(normalizeUserRole('Inventory Staff')).toBe('inventory_staff');
     expect(getEffectiveDbClient('fake-jwt-token')).toBeNull();
+  });
+
+  it('never marks external API results as verified global records and supports opt-in OpenGTINDB', async () => {
+    const svc = new BarcodeLookupService();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const u = String(input);
+        if (u.includes('openfoodfacts.org')) {
+          return new Response(
+            JSON.stringify({
+              status: 1,
+              product: {
+                code: '3017620422003',
+                product_name: 'Nutella Hazelnut Spread 400g',
+                brands: 'Ferrero',
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('opengtindb.org')) {
+          return new Response('error=0\nname=Test Werkzeug\nvendor=Bosch\nmaincat=Hardware\n', {
+            status: 200,
+          });
+        }
+        return new Response('{}', { status: 404 });
+      })
+    );
+
+    const extHit = await svc.lookupBarcode({
+      barcode: '3017620422003',
+      industryHint: 'grocery',
+      preferExternal: true,
+    });
+    expect(extHit.found).toBe(true);
+    expect(extHit.product?.source).toBe('open_food_facts');
+    // Crucial requirement: external hits MUST NOT be falsely flagged verified: true
+    expect(extHit.product?.verified).toBe(false);
+
+    // OpenGTINDB dormant without credentials
+    delete process.env.OPENGTINDB_USER_ID;
+    delete process.env.OPENGTINDB_ENABLED;
+    const ogAdapter = new OpenGtindbAdapter();
+    expect(ogAdapter.isEnabled()).toBe(false);
+
+    process.env.OPENGTINDB_USER_ID = 'test-user-id';
+    process.env.OPENGTINDB_ENABLED = 'true';
+    const ogRes = await ogAdapter.lookupBarcode({
+      rawBarcode: '4006381333931',
+      parsed: parseAndValidateBarcode('4006381333931'),
+    });
+    expect(ogRes.found).toBe(true);
+    expect(ogRes.product?.product_name).toBe('Test Werkzeug');
+    delete process.env.OPENGTINDB_USER_ID;
+    delete process.env.OPENGTINDB_ENABLED;
+  });
+
+  it('allows cross-store global catalogue discovery between Store A and Store B while isolating store stock/prices/suppliers', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+
+    const STORE_A_ID = '11111111-1111-4111-8111-111111111111';
+    const STORE_B_ID = '22222222-2222-4222-8222-222222222222';
+    const TEST_BARCODE = '8901491101837';
+
+    // Store A registers product privately with sensitive price, stock, and supplier
+    const regStoreA = await request(app)
+      .post('/api/v1/barcode/manual-registration')
+      .set('Authorization', `Bearer ${OWNER_TOKEN}`)
+      .send({
+        barcode: TEST_BARCODE,
+        product_name: 'Lay Classic Salted Chips 52g',
+        brand: 'Lays',
+        category: 'Snacks',
+        purchase_price: 15,
+        selling_price: 20,
+        quantity: 80,
+        supplier_name: 'CONFIDENTIAL_STORE_A_DISTRIBUTOR',
+        store_id: STORE_A_ID,
+      });
+    expect(regStoreA.status).toBe(201);
+
+    // Store A submits public metadata only for global verification -> starts 'pending'
+    const submitRes = await request(app)
+      .post('/api/v1/barcode/submit-global')
+      .set('Authorization', `Bearer ${OWNER_TOKEN}`)
+      .send({
+        barcode: TEST_BARCODE,
+        product_name: 'Lay Classic Salted Chips 52g',
+        brand: 'Lays',
+        category: 'Snacks',
+        manufacturer: 'PepsiCo India',
+        store_id: STORE_A_ID,
+      });
+    expect(submitRes.status).toBe(201);
+    expect(submitRes.body.data.verificationStatus).toBe('pending');
+    const submissionId = submitRes.body.data.id as string;
+
+    // Unapproved pending item is NOT yet visible in Store B's global search
+    const beforeApprovalSearch = await request(app)
+      .get('/api/v1/barcode/global-search?q=Lay+Classic')
+      .set('Authorization', `Bearer ${STORE_B_CASHIER_TOKEN}`);
+    expect(beforeApprovalSearch.status).toBe(200);
+    expect(beforeApprovalSearch.body.data.items).toHaveLength(0);
+
+    // Store owner / cashier cannot self-approve; only super_admin can approve
+    const forbiddenApprove = await request(app)
+      .patch(`/api/v1/barcode/global-verify/${submissionId}`)
+      .set('Authorization', `Bearer ${OWNER_TOKEN}`);
+    expect(forbiddenApprove.status).toBe(403);
+
+    const approveRes = await request(app)
+      .patch(`/api/v1/barcode/global-verify/${submissionId}`)
+      .set('Authorization', `Bearer ${SUPER_ADMIN_TOKEN}`);
+    expect(approveRes.status).toBe(200);
+
+    // Now Store B Cashier searches the same barcode
+    const storeBLookup = await request(app)
+      .post('/api/v1/barcode/lookup')
+      .set('Authorization', `Bearer ${STORE_B_CASHIER_TOKEN}`)
+      .send({ barcode: TEST_BARCODE, store_id: STORE_B_ID });
+
+    expect(storeBLookup.status).toBe(200);
+    expect(storeBLookup.body.data.found).toBe(true);
+    expect(storeBLookup.body.data.matchedScope).toBe('global_catalog');
+    expect(storeBLookup.body.data.product.product_name).toBe('Lay Classic Salted Chips 52g');
+    expect(storeBLookup.body.data.product.verified).toBe(true);
+    // CRITICAL: Store A private stock, purchase price, selling price & supplier MUST NEVER appear in Store B response!
+    expect(storeBLookup.body.data.localProduct).toBeNull();
+    const serialized = JSON.stringify(storeBLookup.body);
+    expect(serialized).not.toContain('CONFIDENTIAL_STORE_A_DISTRIBUTOR');
+    expect(serialized).not.toContain('"selling_price":20');
+    expect(serialized).not.toContain('"purchase_price":15');
+    expect(serialized).not.toContain('"stock_quantity":80');
+
+    // Store B can also find it via cross-store global-search without leaking Store A secrets
+    const storeBGlobalSearch = await request(app)
+      .get('/api/v1/barcode/global-search?q=Lay+Classic')
+      .set('Authorization', `Bearer ${STORE_B_CASHIER_TOKEN}`);
+    expect(storeBGlobalSearch.status).toBe(200);
+    expect(storeBGlobalSearch.body.data.items.length).toBeGreaterThanOrEqual(1);
+    expect(storeBGlobalSearch.body.data.items[0].product_name).toBe('Lay Classic Salted Chips 52g');
+    expect(JSON.stringify(storeBGlobalSearch.body)).not.toContain('CONFIDENTIAL_STORE_A_DISTRIBUTOR');
+
+    // Ensure /providers never leaks backend secret environment variables
+    const provRes = await request(app)
+      .get('/api/v1/barcode/providers')
+      .set('Authorization', `Bearer ${STORE_B_CASHIER_TOKEN}`);
+    expect(provRes.status).toBe(200);
+    expect(JSON.stringify(provRes.body)).not.toContain('SUPABASE_SERVICE_ROLE_KEY');
   });
 });

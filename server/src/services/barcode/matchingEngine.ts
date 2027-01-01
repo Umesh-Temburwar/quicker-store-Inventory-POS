@@ -196,7 +196,8 @@ export function resolveMatchedProviderRecords(
       product: {
         ...entry.product,
         confidence_score: confidence,
-        verified: parsed.hasValidCheckDigit && confidence >= 70,
+        // External provider results must NEVER be falsely presented as verified global records
+        verified: Boolean(entry.product.verified || entry.sourceCode === 'internal_catalog'),
       },
     };
   });

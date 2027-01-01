@@ -6,11 +6,24 @@ import { requireRole } from '../middleware/rbacMiddleware.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import {
   barcodeLookupBodySchema,
+  globalSubmissionSchema,
   historyQuerySchema,
   manualRegistrationSchema,
 } from '../schemas/barcodeSchemas.js';
 
 const router = Router();
+
+const AUTHORIZED_STAFF_ROLES = [
+  'admin',
+  'owner',
+  'store_admin',
+  'store_manager',
+  'manager',
+  'cashier',
+  'inventory_staff',
+  'packer',
+  'super_admin',
+] as const;
 
 const barcodeLookupLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -30,44 +43,64 @@ router.use(authMiddleware);
 
 router.get(
   '/history',
-  requireRole('admin', 'owner', 'manager', 'cashier', 'inventory_staff', 'super_admin'),
+  requireRole(...AUTHORIZED_STAFF_ROLES),
   validateQuery(historyQuerySchema),
   barcodeController.getHistory
 );
 
 router.get(
   '/providers',
-  requireRole('admin', 'owner', 'manager', 'super_admin'),
+  requireRole(...AUTHORIZED_STAFF_ROLES),
   barcodeController.getProvidersList
 );
 
 router.get(
   '/unknown',
-  requireRole('admin', 'owner', 'manager', 'inventory_staff', 'super_admin'),
+  requireRole(...AUTHORIZED_STAFF_ROLES),
   validateQuery(historyQuerySchema),
   barcodeController.getUnknownBarcodes
+);
+
+router.get(
+  '/global-search',
+  barcodeLookupLimiter,
+  requireRole(...AUTHORIZED_STAFF_ROLES),
+  barcodeController.searchGlobalCatalogue
 );
 
 router.post(
   '/lookup',
   barcodeLookupLimiter,
-  requireRole('admin', 'owner', 'manager', 'cashier', 'inventory_staff', 'packer', 'super_admin'),
+  requireRole(...AUTHORIZED_STAFF_ROLES),
   validateBody(barcodeLookupBodySchema),
   barcodeController.lookupByBody
 );
 
 router.post(
   '/manual-registration',
-  requireRole('admin', 'owner', 'manager', 'inventory_staff', 'super_admin'),
+  requireRole('admin', 'owner', 'store_admin', 'store_manager', 'manager', 'inventory_staff', 'super_admin'),
   validateBody(manualRegistrationSchema),
   barcodeController.registerManualProduct
 );
 
-// Must stay AFTER static routes (/history, /providers, /unknown, /lookup, /manual-registration)
+router.post(
+  '/submit-global',
+  requireRole(...AUTHORIZED_STAFF_ROLES),
+  validateBody(globalSubmissionSchema),
+  barcodeController.submitGlobalVerification
+);
+
+router.patch(
+  '/global-verify/:id',
+  requireRole('super_admin'),
+  barcodeController.approveGlobalVerification
+);
+
+// Must stay AFTER static routes (/history, /providers, /unknown, /global-search, /lookup, /manual-registration, /submit-global)
 router.get(
   '/:code',
   barcodeLookupLimiter,
-  requireRole('admin', 'owner', 'manager', 'cashier', 'inventory_staff', 'packer', 'super_admin'),
+  requireRole(...AUTHORIZED_STAFF_ROLES),
   barcodeController.lookupByCodeParam
 );
 

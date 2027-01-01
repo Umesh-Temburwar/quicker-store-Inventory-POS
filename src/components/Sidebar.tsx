@@ -39,6 +39,7 @@ import {
   Building2,
   Plus,
   Wrench,
+  Globe,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -296,6 +297,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         label: 'Auto Spare Parts',
         tooltip: 'Automotive Barcode, OEM & VIN Lookup',
         icon: Wrench,
+        group: 'inventory'
+      },
+      {
+        id: 'barcode-integrations',
+        label: 'Universal Barcode Search',
+        tooltip: 'Global Catalogue & External Barcode Databases',
+        icon: Globe,
         group: 'inventory'
       },
       {

@@ -37,9 +37,47 @@ export interface BarcodeSearchResult {
   externalSource?: string;
   externalLicense?: string;
   confidenceScore?: number;
+  verified?: boolean;
+  matchedScope?: string;
+  manufacturer?: string;
+  attributes?: Record<string, string | number | boolean | string[]>;
   gs1Data?: Gs1ExtractedMetadata | null;
   backendError?: string;
   backendHttpStatus?: number;
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  internal_catalog: 'QUIKER Global Catalogue',
+  open_food_facts: 'Open Food Facts',
+  open_beauty_facts: 'Open Beauty Facts',
+  open_products_facts: 'Open Products Facts',
+  open_pet_food_facts: 'Open Pet Food Facts',
+  wikidata: 'Wikidata',
+  openfda_ndc: 'openFDA NDC',
+  dailymed: 'DailyMed',
+  open_library: 'Open Library',
+  google_books: 'Google Books',
+  upcitemdb: 'UPCitemdb',
+  barcode_lookup: 'Barcode Lookup',
+  ean_search: 'EAN-Search',
+  go_upc: 'Go-UPC',
+  opengtindb: 'OpenGTINDB',
+};
+
+export function formatBarcodeSourceLabel(
+  sourceCode?: string,
+  matchedScope?: string
+): string {
+  if (matchedScope === 'organization_inventory' || sourceCode === 'products' || sourceCode === 'product_barcodes' || sourceCode === 'local') {
+    return 'Your Store Inventory';
+  }
+  if (matchedScope === 'global_catalog' || sourceCode === 'catalogue') {
+    return 'QUIKER Global Catalogue';
+  }
+  if (sourceCode && SOURCE_LABELS[sourceCode]) {
+    return SOURCE_LABELS[sourceCode];
+  }
+  return sourceCode || 'QUIKER Global Catalogue';
 }
 
 /**
@@ -534,6 +572,8 @@ export async function lookupBarcodeViaUniversalEngine(
           source?: string;
           source_license?: string;
           confidence_score?: number;
+          verified?: boolean;
+          attributes?: Record<string, string | number | boolean | string[]>;
         } | null;
       };
     };
@@ -582,6 +622,13 @@ export async function lookupBarcodeViaUniversalEngine(
       externalSource: p.source,
       externalLicense: p.source_license,
       confidenceScore: p.confidence_score,
+      verified:
+        isOrgHit ||
+        payload.matchedScope === 'global_catalog' ||
+        Boolean(p.verified),
+      matchedScope: payload.matchedScope,
+      manufacturer: p.manufacturer || undefined,
+      attributes: p.attributes,
       gs1Data: payload.gs1Data || null,
     };
   } catch (err) {
@@ -629,6 +676,53 @@ export async function fetchBarcodeLookupHistory(storeId?: string, limit = 50) {
   if (!res.ok) return [];
   const json = await res.json();
   return json?.data?.items || [];
+}
+
+export async function searchGlobalCatalogue(queryText: string, limit = 30): Promise<
+  Array<{
+    id: string;
+    barcode: string;
+    product_name: string;
+    brand: string;
+    category: string;
+    manufacturer: string;
+    unit: string;
+    image_url: string;
+    source: string;
+    source_license: string;
+    verified: boolean;
+  }>
+> {
+  const headers = await getBackendAuthHeaders();
+  if (!headers || !queryText.trim()) return [];
+  const params = new URLSearchParams({ q: queryText.trim(), limit: String(limit) });
+  const res = await fetch(`${getApiBaseUrl()}/barcode/global-search?${params.toString()}`, { headers });
+  if (!res.ok) return [];
+  const json = await res.json();
+  return json?.data?.items || [];
+}
+
+export async function submitProductForGlobalVerification(input: {
+  barcode: string;
+  product_name: string;
+  brand?: string;
+  category: string;
+  manufacturer?: string;
+  unit?: string;
+  description?: string;
+  image_url?: string;
+  store_id?: string;
+}) {
+  const headers = await getBackendAuthHeaders();
+  if (!headers) throw new Error('Authentication required');
+  const res = await fetch(`${getApiBaseUrl()}/barcode/submit-global`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(input),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error?.message || 'Failed to submit for global verification');
+  return json.data as { id: string; verificationStatus: 'pending' | 'approved' };
 }
 
 export async function fetchUnknownBarcodesQueue(storeId?: string, limit = 50) {

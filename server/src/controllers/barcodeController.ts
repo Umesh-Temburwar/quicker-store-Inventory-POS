@@ -220,3 +220,53 @@ export const searchProductsCombined = async (
     next(error);
   }
 };
+
+export const searchGlobalCatalogue = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : typeof req.query.search === 'string' ? req.query.search : '';
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 30)));
+    const data = await sharedBarcodeLookupService.searchGlobalCatalogue(q, limit, req.user?.accessToken);
+    sendSuccess(res, data, 'Global catalogue search completed');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const submitGlobalVerification = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const data = await sharedBarcodeLookupService.submitForGlobalVerification({
+      ...req.body,
+      user_id: req.user?.id,
+      user_role: req.user?.role,
+      accessToken: req.user?.accessToken,
+    });
+    sendSuccess(res, data, 'Submitted for global catalogue verification', 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const approveGlobalVerification = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const data = await sharedBarcodeLookupService.approveGlobalSubmission(
+      req.params.id,
+      req.user?.role,
+      req.user?.accessToken
+    );
+    sendSuccess(res, data, 'Global catalogue submission approved');
+  } catch (error) {
+    next(error);
+  }
+};

@@ -29,6 +29,7 @@ import {
   BarcodeLookupAdapter,
   EANSearchAdapter,
   GoUPCAdapter,
+  OpenGtindbAdapter,
   UPCitemdbAdapter,
 } from './adapters/commercialAdapters.js';
 import { initialProducts, initialCategories, initialBrands, initialUnits, initialBatches } from '../storeFallback.js';
@@ -87,6 +88,21 @@ export interface ManualRegistrationInput {
   accessToken?: string;
 }
 
+export interface GlobalSubmissionInput {
+  barcode: string;
+  product_name: string;
+  brand?: string;
+  category: string;
+  manufacturer?: string;
+  unit?: string;
+  description?: string;
+  image_url?: string;
+  store_id?: string;
+  user_id?: string;
+  user_role?: string;
+  accessToken?: string;
+}
+
 const ADAPTER_INSTANCES: readonly BaseBarcodeProviderAdapter[] = [
   new OpenFoodFactsAdapter(),
   new OpenBeautyFactsAdapter(),
@@ -101,12 +117,39 @@ const ADAPTER_INSTANCES: readonly BaseBarcodeProviderAdapter[] = [
   new BarcodeLookupAdapter(),
   new EANSearchAdapter(),
   new GoUPCAdapter(),
+  new OpenGtindbAdapter(),
 ];
+
+interface InMemoryStoreRecord {
+  id: string;
+  store_id: string;
+  name: string;
+  brand: string;
+  category: string;
+  sku: string;
+  barcode: string;
+  purchase_price: number;
+  selling_price: number;
+  stock_quantity: number;
+  unit: string;
+  image_url: string;
+  supplier_name?: string;
+  created_at: string;
+}
+
+interface InMemoryGlobalRecord {
+  id: string;
+  verification_status: 'pending' | 'approved' | 'rejected';
+  submitted_by_store_id: string | null;
+  product: StandardProductResponse;
+}
 
 export class BarcodeLookupService {
   private readonly adapters: readonly BaseBarcodeProviderAdapter[];
   private readonly recentLogs: LookupLogItem[] = [];
   private readonly unknownQueue = new Map<string, UnknownBarcodeEntry>();
+  private readonly inMemoryStoreProducts: InMemoryStoreRecord[] = [];
+  private readonly inMemoryGlobalCatalog: InMemoryGlobalRecord[] = [];
   private providerConfigsHydrated = false;
   private inMemoryTelemetry = {
     totalSearches: 0,
@@ -221,6 +264,46 @@ export class BarcodeLookupService {
 
     const db = getEffectiveDbClient(accessToken);
     if (!isSupabaseConfigured() || !db) {
+      // Strictly check store-scoped in-memory inventory first (cross-store private data NEVER leaks!)
+      if (storeId) {
+        const scopedMatch = this.inMemoryStoreProducts.find(
+          (p) => p.store_id === storeId && candidates.includes(p.barcode.trim().toUpperCase())
+        );
+        if (scopedMatch) {
+          return {
+            product: {
+              barcode: scopedMatch.barcode,
+              product_name: scopedMatch.name,
+              brand: scopedMatch.brand,
+              category: scopedMatch.category,
+              description: '',
+              image_url: scopedMatch.image_url,
+              manufacturer: scopedMatch.brand,
+              country: '',
+              quantity: '',
+              unit: scopedMatch.unit,
+              ingredients: [],
+              nutrition: {},
+              attributes: { sku: scopedMatch.sku },
+              source: 'internal_catalog',
+              source_url: '',
+              source_license: 'Organization Private Inventory',
+              verified: true,
+              confidence_score: 100,
+            },
+            localProduct: {
+              id: scopedMatch.id,
+              name: scopedMatch.name,
+              sku: scopedMatch.sku,
+              barcode: scopedMatch.barcode,
+              selling_price: scopedMatch.selling_price,
+              stock_quantity: scopedMatch.stock_quantity,
+              unit: scopedMatch.unit,
+            },
+          };
+        }
+      }
+
       const match = initialProducts.find(
         (p) => p.is_active && p.barcode && candidates.includes(p.barcode.trim().toUpperCase())
       );
@@ -367,7 +450,31 @@ export class BarcodeLookupService {
     accessToken?: string
   ): Promise<{ product: StandardProductResponse; sourceRecords: SourceRecordEntry[] } | null> {
     const db = getEffectiveDbClient(accessToken);
-    if (!isSupabaseConfigured() || !db || candidates.length === 0) return null;
+    if (!isSupabaseConfigured() || !db) {
+      const hit = this.inMemoryGlobalCatalog.find(
+        (g) =>
+          g.verification_status === 'approved' &&
+          candidates.includes(g.product.barcode.trim().toUpperCase())
+      );
+      if (!hit) return null;
+      return {
+        product: hit.product,
+        sourceRecords: [
+          {
+            sourceCode: 'internal_catalog',
+            displayName: 'QUIKER Global Catalogue',
+            licenseClass: 'A',
+            sourceLicense: hit.product.source_license,
+            attributionText: null,
+            commercialAllowed: true,
+            fetchedAt: new Date().toISOString(),
+            confidenceScore: 95,
+            product: hit.product,
+          },
+        ],
+      };
+    }
+    if (candidates.length === 0) return null;
 
     try {
       const { data: barcodeMatches } = await db
@@ -564,8 +671,9 @@ export class BarcodeLookupService {
               source_url: primary.source_url || null,
               source_license: primary.source_license,
               confidence_score: primary.confidence_score,
-              verification_status: primary.verified && conflictingRecords.length === 0 ? 'approved' : 'pending',
-              verified_at: primary.verified && conflictingRecords.length === 0 ? new Date().toISOString() : null,
+              // External API hits are saved as 'pending' and NEVER auto-approved as verified global records
+              verification_status: 'pending',
+              verified_at: null,
               source_reference: `API:${primary.source}`,
             },
           ])
@@ -1083,9 +1191,10 @@ export class BarcodeLookupService {
 
     const db = getEffectiveDbClient(input.accessToken);
     if (!isSupabaseConfigured() || !db) {
+      const effectiveStore = storeId || 'local-store';
       const created = {
         id: crypto.randomUUID(),
-        store_id: storeId || 'local-store',
+        store_id: effectiveStore,
         name: input.product_name.trim(),
         brand: input.brand?.trim() || '',
         category: input.category.trim(),
@@ -1100,7 +1209,44 @@ export class BarcodeLookupService {
         image_url: input.image_url || '',
         created_at: new Date().toISOString(),
       };
-      return { product: created, publishedToCatalogue: false };
+      this.inMemoryStoreProducts.unshift({
+        ...created,
+        supplier_name: input.supplier_name,
+      });
+
+      let publishedToCatalogue = false;
+      let submissionStatus: 'pending' | 'approved' | null = null;
+      if (input.publish_to_shared_catalogue && parsed.externalSearchable) {
+        const status = input.user_role === 'super_admin' ? 'approved' : 'pending';
+        submissionStatus = status;
+        this.inMemoryGlobalCatalog.unshift({
+          id: crypto.randomUUID(),
+          verification_status: status,
+          submitted_by_store_id: effectiveStore,
+          product: {
+            barcode: parsed.cleanCode,
+            product_name: created.name,
+            brand: created.brand,
+            category: created.category,
+            description: '',
+            image_url: created.image_url,
+            manufacturer: created.manufacturer,
+            country: '',
+            quantity: '',
+            unit: created.unit,
+            ingredients: [],
+            nutrition: {},
+            attributes: {},
+            source: 'internal_catalog',
+            source_url: '',
+            source_license: 'Verified Store Submission',
+            verified: status === 'approved',
+            confidence_score: status === 'approved' ? 95 : 70,
+          },
+        });
+        publishedToCatalogue = status === 'approved';
+      }
+      return { product: created, publishedToCatalogue, submissionStatus };
     }
 
     if (!storeId) {
@@ -1354,6 +1500,241 @@ export class BarcodeLookupService {
     return Array.from(this.unknownQueue.values())
       .filter((u) => u.status === 'open' && (!storeId || u.store_id === storeId))
       .slice(0, limit);
+  }
+
+  /**
+   * Submits an unknown or store product's non-sensitive metadata for Global Catalogue
+   * verification (no stock, prices, suppliers, or store private info is shared).
+   */
+  async submitForGlobalVerification(input: GlobalSubmissionInput) {
+    const parsed = parseAndValidateBarcode(input.barcode);
+    if (!parsed.cleanCode || parsed.identifierType === 'INVALID') {
+      throw new AppError(parsed.validationReason || 'Invalid barcode value', 400, 'INVALID_BARCODE');
+    }
+
+    const storeId = await this.resolveStoreIdForUser(input.user_id, input.store_id, input.accessToken);
+    const status: 'pending' | 'approved' = input.user_role === 'super_admin' ? 'approved' : 'pending';
+
+    const uKey = `${storeId || 'default'}:${parsed.cleanCode}`;
+    const existingUnknown = this.unknownQueue.get(uKey);
+    if (existingUnknown) {
+      existingUnknown.status = status === 'approved' ? 'published' : 'registered';
+    }
+
+    const db = getEffectiveDbClient(input.accessToken);
+    if (!isSupabaseConfigured() || !db) {
+      const existingIdx = this.inMemoryGlobalCatalog.findIndex(
+        (g) => g.product.barcode.toUpperCase() === parsed.cleanCode.toUpperCase()
+      );
+      const id = existingIdx >= 0 ? this.inMemoryGlobalCatalog[existingIdx].id : crypto.randomUUID();
+      const product: StandardProductResponse = {
+        barcode: parsed.cleanCode,
+        product_name: input.product_name.trim(),
+        brand: input.brand?.trim() || '',
+        category: input.category.trim(),
+        description: input.description?.trim() || '',
+        image_url: input.image_url?.trim() || '',
+        manufacturer: input.manufacturer?.trim() || input.brand?.trim() || '',
+        country: '',
+        quantity: '',
+        unit: input.unit?.trim() || 'Piece',
+        ingredients: [],
+        nutrition: {},
+        attributes: {},
+        source: 'internal_catalog',
+        source_url: '',
+        source_license: 'Verified Global Catalogue Submission',
+        verified: status === 'approved',
+        confidence_score: status === 'approved' ? 95 : 70,
+      };
+      const rec: InMemoryGlobalRecord = {
+        id,
+        verification_status: status,
+        submitted_by_store_id: storeId || null,
+        product,
+      };
+      if (existingIdx >= 0) this.inMemoryGlobalCatalog[existingIdx] = rec;
+      else this.inMemoryGlobalCatalog.unshift(rec);
+      return { id, verificationStatus: status, product };
+    }
+
+    const { data: existingCat } = await db
+      .from('catalogue_products')
+      .select('id, verification_status')
+      .eq('manufacturer_gtin', parsed.cleanCode)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingCat?.id && existingCat.verification_status === 'approved') {
+      return {
+        id: String(existingCat.id),
+        verificationStatus: 'approved' as const,
+        alreadyVerified: true,
+      };
+    }
+
+    const { data: upserted, error } = await db
+      .from('catalogue_products')
+      .upsert(
+        [
+          {
+            product_name: input.product_name.trim(),
+            brand: input.brand?.trim() || null,
+            category: input.category.trim(),
+            manufacturer_gtin: parsed.cleanCode,
+            gtin_normalized: parsed.canonicalGtin14,
+            symbology: parsed.symbology,
+            identifier_type: parsed.identifierType,
+            manufacturer: input.manufacturer?.trim() || input.brand?.trim() || null,
+            unit: input.unit?.trim() || 'Piece',
+            description: input.description?.trim() || null,
+            image_url: input.image_url?.trim() || null,
+            source_code: 'internal_catalog',
+            source_license: 'Submitted Store Product Metadata',
+            confidence_score: status === 'approved' ? 95 : 70,
+            verification_status: status,
+            verified_at: status === 'approved' ? new Date().toISOString() : null,
+            submitted_by_store_id: storeId || null,
+            submitted_by: input.user_id || null,
+          },
+        ],
+        { onConflict: 'manufacturer_gtin' }
+      )
+      .select('id')
+      .single();
+
+    if (error) {
+      throw new AppError(error.message, 400, 'GLOBAL_SUBMISSION_FAILED', error);
+    }
+
+    if (parsed.externalSearchable) {
+      await db.from('catalogue_product_barcodes').upsert(
+        [
+          {
+            catalogue_product_id: upserted.id,
+            barcode_value: parsed.cleanCode,
+            normalized_gtin: parsed.canonicalGtin14,
+            gs1_company_prefix: parsed.gs1CompanyPrefixHint,
+            symbology: parsed.symbology,
+            barcode_type:
+              parsed.symbology === 'UPC_A'
+                ? 'UPC-12'
+                : parsed.symbology === 'EAN_8'
+                ? 'EAN-8'
+                : 'EAN-13',
+            is_primary: true,
+          },
+        ],
+        { onConflict: 'barcode_value' }
+      );
+    }
+
+    if (storeId) {
+      await db
+        .from('barcode_unknown_queue')
+        .update({
+          status: status === 'approved' ? 'published' : 'registered',
+          catalogue_product_id: upserted.id,
+        })
+        .eq('store_id', storeId)
+        .eq('normalized_barcode', parsed.cleanCode);
+    }
+
+    return {
+      id: String(upserted.id),
+      verificationStatus: status,
+    };
+  }
+
+  /**
+   * Super Admin approval of a pending Global Catalogue submission.
+   */
+  async approveGlobalSubmission(catalogueProductId: string, userRole?: string, accessToken?: string) {
+    if (userRole !== 'super_admin') {
+      throw new AppError('Only Super Admin can approve global catalogue entries.', 403, 'FORBIDDEN');
+    }
+
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db) {
+      const idx = this.inMemoryGlobalCatalog.findIndex((g) => g.id === catalogueProductId);
+      if (idx < 0) throw new AppError('Global submission not found', 404, 'NOT_FOUND');
+      this.inMemoryGlobalCatalog[idx].verification_status = 'approved';
+      this.inMemoryGlobalCatalog[idx].product = {
+        ...this.inMemoryGlobalCatalog[idx].product,
+        verified: true,
+        confidence_score: 95,
+      };
+      return { id: catalogueProductId, verificationStatus: 'approved' as const };
+    }
+
+    const { data, error } = await db
+      .from('catalogue_products')
+      .update({
+        verification_status: 'approved',
+        verified_at: new Date().toISOString(),
+        confidence_score: 95,
+      })
+      .eq('id', catalogueProductId)
+      .select('id, manufacturer_gtin')
+      .single();
+
+    if (error || !data) {
+      throw new AppError(error?.message || 'Global submission not found', 404, 'NOT_FOUND');
+    }
+    return { id: String(data.id), verificationStatus: 'approved' as const };
+  }
+
+  /**
+   * Cross-store read-only search across verified Global Catalogue metadata only.
+   * NEVER exposes private store stock, purchase/selling prices, suppliers, or sales.
+   */
+  async searchGlobalCatalogue(queryText: string, limit = 30, accessToken?: string) {
+    const clean = sanitizePostgrestSearch(queryText.trim());
+    if (!clean) return { items: [] };
+
+    const db = getEffectiveDbClient(accessToken);
+    if (!isSupabaseConfigured() || !db) {
+      const lower = clean.toLowerCase();
+      const matched = this.inMemoryGlobalCatalog
+        .filter(
+          (g) =>
+            g.verification_status === 'approved' &&
+            (g.product.product_name.toLowerCase().includes(lower) ||
+              g.product.brand.toLowerCase().includes(lower) ||
+              g.product.barcode.toLowerCase().includes(lower) ||
+              g.product.category.toLowerCase().includes(lower))
+        )
+        .slice(0, limit)
+        .map((g) => ({ id: g.id, ...g.product }));
+      return { items: matched };
+    }
+
+    const { data, error } = await db
+      .from('catalogue_products')
+      .select('id, product_name, brand, category, manufacturer_gtin, manufacturer, unit, image_url, description, source_code, source_license, confidence_score')
+      .eq('verification_status', 'approved')
+      .or(`product_name.ilike.%${clean}%,manufacturer_gtin.ilike.%${clean}%,brand.ilike.%${clean}%,manufacturer.ilike.%${clean}%`)
+      .limit(limit);
+
+    if (error) throw new AppError(error.message, 500, 'DATABASE_ERROR', error);
+
+    const items = (data || []).map((row) => ({
+      id: String(row.id),
+      barcode: String(row.manufacturer_gtin || ''),
+      product_name: String(row.product_name || ''),
+      brand: String(row.brand || ''),
+      category: String(row.category || 'General Retail'),
+      manufacturer: String(row.manufacturer || row.brand || ''),
+      unit: String(row.unit || 'Piece'),
+      image_url: String(row.image_url || ''),
+      description: String(row.description || ''),
+      source: String(row.source_code || 'internal_catalog'),
+      source_license: String(row.source_license || 'QUIKER Global Catalogue'),
+      verified: true,
+      confidence_score: Number(row.confidence_score || 92),
+    }));
+
+    return { items };
   }
 
   async searchCombinedProducts(queryText: string, storeId?: string, limit = 30, accessToken?: string) {

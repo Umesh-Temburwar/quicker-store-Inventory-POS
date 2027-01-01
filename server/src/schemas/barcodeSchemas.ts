@@ -83,3 +83,15 @@ export const historyQuerySchema = z.object({
   store_id: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+export const globalSubmissionSchema = z.object({
+  barcode: z.string().trim().min(3, 'Barcode is required').max(128),
+  product_name: z.string().trim().min(2, 'Product name is required').max(180),
+  brand: z.string().trim().max(120).optional(),
+  category: z.string().trim().min(1, 'Category is required').max(120),
+  manufacturer: z.string().trim().max(120).optional(),
+  unit: z.string().trim().max(64).optional(),
+  description: z.string().trim().max(500).optional(),
+  image_url: z.string().url().optional().or(z.literal('')),
+  store_id: z.string().uuid().optional(),
+});

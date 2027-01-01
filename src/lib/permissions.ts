@@ -89,10 +89,12 @@ export const canAccessView = (
       return true;
     case 'photo-db':
     case 'image-health':
-    case 'barcode-integrations':
     case 'billing':
-      // Owner-only catalog image administration, API integrations & SaaS billing
+      // Owner-only catalog image administration & SaaS billing
       return false;
+    case 'barcode-integrations':
+      // Universal Barcode Search & Global Catalogue access for all authorized store users
+      return p.inventory_view || p.inventory_edit || p.pos;
     case 'dashboard':
     case 'analytics':
     case 'sales':

@@ -11,13 +11,13 @@ router.use(authMiddleware);
 
 router.get(
   '/',
-  requireRole('admin', 'owner', 'super_admin'),
+  requireRole('admin', 'owner', 'store_admin', 'store_manager', 'manager', 'cashier', 'inventory_staff', 'super_admin'),
   barcodeController.getIntegrationsOverview
 );
 
 router.get(
   '/status',
-  requireRole('admin', 'owner', 'super_admin'),
+  requireRole('admin', 'owner', 'store_admin', 'store_manager', 'manager', 'cashier', 'inventory_staff', 'super_admin'),
   barcodeController.getIntegrationsOverview
 );
 
